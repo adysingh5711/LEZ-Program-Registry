@@ -1,0 +1,4 @@
+# Channel matches LEZ v0.4.0-rc3 (see pins.env)
+[toolchain]
+channel = "1.98.1"
+profile = "default"
