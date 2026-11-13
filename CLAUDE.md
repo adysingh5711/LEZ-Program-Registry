@@ -24,3 +24,7 @@
 ## Graph and UI
 - After every major feature, launch a Haiku agent that runs `/graphify ./` to update the graph.
 - UI changes: run /impeccable evaluation first, then implement. Direction for now: royal minimalism with royal abstract shapes and patterns.
+
+## Originality and docs
+- Originality: make our own architecture decisions based on our own solution. Other submissions such as jefdiesel/lez-program-registry may be read for ideas only; never copy their code, structure or text (it breaks the spirit of open source). Implement our own flavour, and note any borrowed idea in an ADR with our rationale.
+- Docs location: all rough docs, notes, plans and scratch writing go in docs/ideation/ only (gitignored), so nothing unnecessary is pushed.
