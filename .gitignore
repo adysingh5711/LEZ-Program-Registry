@@ -31,3 +31,8 @@ design/
 # Local planning notes (not for the repo)
 docs/ideation/
 docs/superpowers/
+
+# Local wallet and build output
+.lez/
+/artifacts/*.tmp
+/e2e/out/
