@@ -26,5 +26,7 @@ pub mod marks;
 pub use marks::{Mark, is_trusted, local_mark, set_mark};
 pub mod storage;
 pub use storage::{BlobError, Blobs, Cid, CtlBlobs, MemBlobs, Pinned, canonical_json, idl_sha256, pin_entry, publish_idl, upload_archive};
+pub mod manifest;
+pub use manifest::{Action, Manifest, plan};
 pub mod write;
 pub use write::{Effect, KeysAvailable, Plan, Quote, Receipt, RegisterArgs, Submit, UpdateArgs, Wallet, find_entry, keys_available, quote, quote_update, register, update};

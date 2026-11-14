@@ -1,3 +1,4 @@
+pub mod apply;
 pub mod config;
 pub mod idl;
 pub mod list;

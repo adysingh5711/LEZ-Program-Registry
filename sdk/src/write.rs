@@ -17,6 +17,7 @@ use wallet::{AccountIdentity, AccountMention, DryRunReport, ExecutionFailureKind
 /// How long to look for the entry after a send. Blocks are 2 s locally and about 15 s on a live net.
 const POLL: Duration = Duration::from_secs(90);
 
+#[derive(Debug, PartialEq, Eq)]
 pub struct RegisterArgs {
     pub kind: Kind,
     pub program: Id,

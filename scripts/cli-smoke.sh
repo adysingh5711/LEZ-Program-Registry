@@ -124,4 +124,36 @@ MONTH=$(date -u +%Y-%m)
 echo "# team accounts" > "$XDG_CACHE_HOME/exclude.txt"; echo "$AUTHOR  # smoke author" >> "$XDG_CACHE_HOME/exclude.txt"
 [ "$("$CLI" --json stats --exclude "$XDG_CACHE_HOME/exclude.txt" | j "d['total']")" = 0 ] || fail "stats --exclude should drop the only author"
 
+step "apply from lez-registry.toml (dry run, register, up to date, update)"
+# A second fixture program would need another deploy, so apply manages a third-party entry for the same program.
+mkdir -p "$XDG_CACHE_HOME/apply"
+cat > "$XDG_CACHE_HOME/apply/lez-registry.toml" <<TOML
+program = "$P"
+kind = "third-party"
+name = "$NAME-apply"
+version = "0.1.0"
+author_label = "smoke"
+description = "apply smoke"
+tags = ["smoke"]
+idl = "$REPO/idl/registry.json"
+source_url = "https://example.invalid/hello"
+commit = "0123abc"
+TOML
+MF=$XDG_CACHE_HOME/apply/lez-registry.toml
+"$CLI" apply -f "$MF" --author "$AUTHOR" --dry-run | tee "$XDG_CACHE_HOME/apply.txt"; grep -q '^register' "$XDG_CACHE_HOME/apply.txt" || fail "apply --dry-run should plan a register"
+# CI mode: no wallet at all, still a plan.
+NOW=$(env -u LEE_WALLET_HOME_DIR "$CLI" apply -f "$MF" --author "$AUTHOR" --dry-run); echo "$NOW"
+echo "$NOW" | grep -q '^register' || fail "dry run without a wallet"
+OUT=$("$CLI" --json apply -f "$MF" --author "$AUTHOR" | tail -1); echo "$OUT"
+[ "$(echo "$OUT" | j "d['effect']")" = applied ] || fail "apply register effect is not applied"
+"$CLI" apply -f "$MF" --author "$AUTHOR" | tee "$XDG_CACHE_HOME/apply.txt"; grep -q '^up to date' "$XDG_CACHE_HOME/apply.txt" || fail "second apply should be up to date"
+sed -i.bak 's/^version = .*/version = "0.2.0"/' "$MF"
+"$CLI" apply -f "$MF" --author "$AUTHOR" | tee "$XDG_CACHE_HOME/apply.txt"; grep -q '^update: .*(version)' "$XDG_CACHE_HOME/apply.txt" || fail "apply should patch only the version"
+"$CLI" apply -f "$MF" --author "$AUTHOR" > "$XDG_CACHE_HOME/apply.txt"; grep -q '^up to date' "$XDG_CACHE_HOME/apply.txt" || fail "apply after update should be up to date"
+sed -i.bak 's/^name = .*/name = "renamed"/' "$MF"
+"$CLI" apply -f "$MF" --author "$AUTHOR" --dry-run && fail "a changed name should be refused" || echo "name change refused (exit $?), as expected"
+sed -i.bak -e 's/^kind = .*/kind = "deployer"/' -e "s/^name = .*/name = \"$NAME\"/" "$MF"
+ERR=$("$CLI" apply -f "$MF" --author "11111111111111111111111111111112" --dry-run 2>&1) && fail "another author should be refused"
+echo "$ERR" | grep -q 'third-party' && echo "other author refused with the hint" || fail "other author should get the third-party hint: $ERR"
+
 echo; echo "PASS: cli-smoke"

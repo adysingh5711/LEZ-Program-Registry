@@ -46,8 +46,8 @@ enum Command {
     Register(cmd::register::Cmd),
     /// Patch an entry you authored
     Update(cmd::update::Cmd),
-    /// Apply a pending update
-    Apply,
+    /// Register or update from lez-registry.toml
+    Apply(cmd::apply::Cmd),
     /// Metadata, kind, freshness, IDL status, local mark
     Show(cmd::show::Cmd),
     /// Enumerate entries from the local index
@@ -79,6 +79,7 @@ fn main() -> ExitCode {
         Command::Config { action } => cmd::config::run(action, cli.network, cli.json).map(|()| ExitCode::SUCCESS),
         Command::Register(c) => cmd::register::run(c, cli.network, cli.json),
         Command::Update(c) => cmd::update::run(c, cli.network, cli.json),
+        Command::Apply(c) => cmd::apply::run(c, cli.network, cli.json),
         Command::Idl { action } => cmd::idl::run(action, cli.network, cli.json),
         Command::Show(c) => cmd::show::run(c, cli.network, cli.json),
         Command::List => cmd::list::run(cli.network, cli.json),

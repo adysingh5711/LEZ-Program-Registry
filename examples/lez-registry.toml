@@ -1,0 +1,32 @@
+# lez-registry.toml: the registry entry for the hello fixture (e2e/fixtures/hello).
+# Run `lez-registry apply --author <your account> --dry-run` to see what would change,
+# then `lez-registry apply --author <your account>` to send it. A second run says "up to date".
+
+# The program account holding the deployed code (base58).
+program = "REPLACE_WITH_PROGRAM_ACCOUNT"
+# "deployer" (default) or "third-party" (you list a program you did not deploy).
+kind = "deployer"
+
+# The name is frozen after the first registration.
+name = "hello"
+version = "0.1.0"
+author_label = "Example Author"
+description = "Hello-world program used to try the registry."
+tags = ["example"]
+
+# IDL JSON file, path relative to this file. Uploaded to Logos Storage only when it changed.
+idl = "../idl/registry.json"
+
+source_url = "https://example.invalid/hello"
+commit = "0123abc"
+
+# Optional: a source archive already on Logos Storage, with its SHA-256.
+# source_archive = "zDv..."
+# source_sha256 = "<64 hex digits>"
+
+# How to rebuild the program.
+[build]
+builder = ""
+manifest_path = "e2e/fixtures/hello/Cargo.toml"
+bin = "hello"
+features = ""
