@@ -97,12 +97,12 @@ Item {
             }
             Text { text: "Register"; topPadding: theme.s2; color: theme.textMuted; font.pixelSize: theme.sizeBody }
             CopyBlock {
-                theme: p.theme; width: parent.width
+                theme: p.theme; width: parent.width; primary: false
                 command: "lez-registry register --program <PROGRAM_ID> --author <YOUR_ACCOUNT_ID> --name <NAME> --version <VERSION> --description \"<TEXT>\" --author-label \"<LABEL>\" --source-url <REPO_URL> --commit <COMMIT>"
             }
             Text { text: "Update"; topPadding: theme.s2; color: theme.textMuted; font.pixelSize: theme.sizeBody }
             CopyBlock {
-                theme: p.theme; width: parent.width
+                theme: p.theme; width: parent.width; primary: false
                 command: "lez-registry update --program <PROGRAM_ID> --author <YOUR_ACCOUNT_ID> --version <VERSION>"
             }
             Text {

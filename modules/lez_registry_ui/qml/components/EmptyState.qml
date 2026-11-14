@@ -17,7 +17,7 @@ Item {
     }
     Column {
         anchors.centerIn: parent
-        width: Math.min(parent.width - 2 * theme.s6, 480)
+        width: Math.min(parent.width - 2 * theme.s6, 560)
         spacing: theme.s3
         Text {
             width: parent.width

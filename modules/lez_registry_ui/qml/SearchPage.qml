@@ -78,6 +78,7 @@ Item {
             }
         }
         Row {
+            x: -theme.s4   // the tab labels line up with the field above; the hit areas reach past it
             spacing: theme.s1
             Action { id: nameTab; theme: p.theme; text: "Name"; bordered: false; active: p.field === "name"; onTriggered: { p.field = "name"; p.load() }
                 KeyNavigation.tab: authorTab }
@@ -88,9 +89,10 @@ Item {
         }
         Text {
             width: parent.width
-            color: p.error !== "" ? theme.danger : p.source !== "live" ? theme.info : theme.textMuted
+            color: p.error !== "" ? theme.danger : theme.textMuted   // a cache age is a known fact, not "could not conclude"
             font.pixelSize: theme.sizeSmall
             wrapMode: Text.Wrap
+            textFormat: Text.PlainText   // core errors carry remote text
             text: p.loading ? "Reading the chain"
                 : p.error !== "" ? p.error
                 : p.entries.length + (p.entries.length === 1 ? " entry" : " entries")
@@ -148,6 +150,7 @@ Item {
                     text: row.modelData.name
                     width: Math.min(implicitWidth, parent.width - ver.implicitWidth - theme.s2)
                     elide: Text.ElideRight
+                    textFormat: Text.PlainText   // names come from the chain: never rich text
                     color: theme.text
                     font.family: theme.display
                     font.pixelSize: theme.sizeH2
@@ -158,6 +161,7 @@ Item {
                     x: nm.width + theme.s2
                     y: nm.baselineOffset - baselineOffset
                     text: row.modelData.version
+                    textFormat: Text.PlainText
                     color: theme.textMuted
                     font.family: theme.mono
                     font.pixelSize: theme.sizeSmall
@@ -166,7 +170,7 @@ Item {
             Row {
                 anchors { left: parent.left; leftMargin: theme.s5; bottom: parent.bottom; bottomMargin: 7; right: kind.left; rightMargin: theme.s3 }
                 spacing: theme.s3
-                Text { text: row.modelData.author_label; color: theme.textMuted; font.pixelSize: theme.sizeSmall; elide: Text.ElideRight; width: Math.min(implicitWidth, 140) }
+                Text { text: row.modelData.author_label; textFormat: Text.PlainText; color: theme.textMuted; font.pixelSize: theme.sizeSmall; elide: Text.ElideRight; width: Math.min(implicitWidth, 140) }
                 Text { text: p.shortId(row.modelData.program); color: theme.textFaint; font.family: theme.mono; font.pixelSize: theme.sizeSmall }
                 Text { visible: row.modelData.no_program === true; text: "no program on chain"; color: theme.info; font.pixelSize: theme.sizeSmall }
             }
@@ -190,7 +194,15 @@ Item {
         theme: p.theme
         anchors { left: parent.left; right: parent.right; top: rule.bottom; bottom: parent.bottom }
         title: p.error !== "" ? "The registry could not be read" : p.query === "" ? "No entries yet" : "No entry matches"
-        line: p.error !== "" ? "Check the sequencer URL in settings, then search again." : p.query === "" ? "Registered programs appear here." : "Try another " + p.field + ", or paste a program ID."
+        line: p.error !== "" ? "Check the sequencer URL in settings, then retry." : p.query === "" ? "Registered programs appear here." : "Try another " + p.field + ", or paste a program ID."
         lineColor: p.error !== "" ? theme.danger : theme.textMuted
+        Action {
+            visible: p.error !== ""
+            theme: p.theme
+            anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter; verticalCenterOffset: 72 }
+            text: "Retry"
+            primary: true
+            onTriggered: p.load()
+        }
     }
 }

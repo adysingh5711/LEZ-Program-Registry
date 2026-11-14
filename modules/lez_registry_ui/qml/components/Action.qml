@@ -8,6 +8,7 @@ Item {
     property bool primary: false
     property bool active: false          // a toggle that is on: gold underline
     property bool bordered: true
+    property bool link: false            // gold text, no box: navigation back
     signal triggered()
     activeFocusOnTab: true
     implicitHeight: theme.controlHeight
@@ -30,7 +31,7 @@ Item {
         anchors.centerIn: parent
         text: a.text
         font.pixelSize: a.theme.sizeBody
-        color: a.primary ? a.theme.goldInk : a.active ? a.theme.text : a.theme.textMuted
+        color: a.primary ? a.theme.goldInk : a.link ? (hover.hovered ? a.theme.goldBright : a.theme.gold) : a.active ? a.theme.text : a.theme.textMuted
     }
     Rectangle {   // active underline
         visible: a.active && !a.primary

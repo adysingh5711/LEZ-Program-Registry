@@ -46,6 +46,21 @@ Item {
         })
     }
     onProgramChanged: load()
+    Keys.onEscapePressed: if (showBack) back()
+
+    // A focused control below the fold scrolls into view (a Flickable does not do this by itself).
+    function reveal(item) {
+        for (var a = item; a; a = a.parent) if (a === body) {
+            var y = item.mapToItem(scroll.contentItem, 0, 0).y
+            if (y < scroll.contentY + theme.s4) scroll.contentY = Math.max(0, y - theme.s4)
+            else if (y + item.height > scroll.contentY + scroll.height - theme.s4) scroll.contentY = y + item.height - scroll.height + theme.s4
+            return
+        }
+    }
+    Connections {
+        target: p.Window.window
+        function onActiveFocusItemChanged() { if (p.Window.window.activeFocusItem) p.reveal(p.Window.window.activeFocusItem) }
+    }
     Component.onCompleted: load()
 
     Rectangle { anchors.fill: parent; color: theme.panel }
@@ -57,6 +72,7 @@ Item {
         anchors { left: parent.left; top: parent.top; leftMargin: theme.s5 - theme.s4; topMargin: theme.s2 }
         text: "Back to list"
         bordered: false
+        link: true
         onTriggered: p.back()
     }
 
@@ -82,7 +98,7 @@ Item {
         visible: p.error !== ""
         anchors.centerIn: parent
         spacing: theme.s3
-        Text { text: p.error; color: theme.danger; font.pixelSize: theme.sizeBody; width: Math.min(p.width - 2 * theme.s6, 520); wrapMode: Text.Wrap }
+        Text { text: p.error; textFormat: Text.PlainText; color: theme.danger; font.pixelSize: theme.sizeBody; width: Math.min(p.width - 2 * theme.s6, 520); wrapMode: Text.Wrap }
         Action { theme: p.theme; text: "Retry"; onTriggered: p.load() }
     }
 
@@ -107,14 +123,19 @@ Item {
                 Text {
                     id: nm
                     text: p.entry ? p.entry.name : ""
+                    textFormat: Text.PlainText   // names come from the chain: never rich text
+                    width: Math.min(implicitWidth, body.width - ver.implicitWidth - theme.s3)
+                    elide: Text.ElideRight
                     color: theme.text
                     font.family: theme.display
                     font.pixelSize: theme.sizeH1
                     font.weight: Font.DemiBold
                 }
                 Text {
+                    id: ver
                     y: nm.baselineOffset - baselineOffset
                     text: p.entry ? p.entry.version : ""
+                    textFormat: Text.PlainText
                     color: theme.textMuted
                     font.family: theme.mono
                     font.pixelSize: theme.sizeData
@@ -158,6 +179,7 @@ Item {
                 visible: p.entry && p.entry.tags.length > 0
                 width: parent.width
                 text: p.entry ? "Tags: " + p.entry.tags.join(", ") : ""
+                textFormat: Text.PlainText
                 color: theme.textMuted
                 font.pixelSize: theme.sizeSmall
                 wrapMode: Text.Wrap
@@ -191,10 +213,15 @@ Item {
                 Field { theme: p.theme; label: "IDL SHA-256"; value: p.entry ? p.entry.idl_sha256 : ""; mono: true }
             }
 
-            Text {
-                text: "Third-party entries" + (p.resolved ? " (" + p.resolved.third_party_count + ")" : "")
-                topPadding: theme.s4
-                color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold
+            Row {   // the count is set in the sans: the display face has old-style numerals that read as letters
+                spacing: theme.s2
+                Text { text: "Third-party entries"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
+                Text {
+                    visible: p.resolved !== null
+                    y: theme.s4 + 6
+                    text: p.resolved ? "(" + p.resolved.third_party_count + ")" : ""
+                    color: theme.textMuted; font.family: theme.mono; font.pixelSize: theme.sizeData
+                }
             }
             Text {
                 visible: p.resolved && p.resolved.third_party_count === 0
@@ -213,14 +240,26 @@ Item {
                         height: theme.rowHeight
                         Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: theme.edge }
                         Text {
-                            x: 0; y: 8
-                            width: parent.width - kb.width - theme.s3
+                            id: tpn
+                            x: 0; y: 6
+                            width: Math.min(implicitWidth, parent.width - kb.width - tpv.implicitWidth - 2 * theme.s3)
                             elide: Text.ElideRight
-                            text: tp.modelData.name + "  " + tp.modelData.version
+                            textFormat: Text.PlainText
+                            text: tp.modelData.name
                             color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold
                         }
                         Text {
+                            id: tpv
+                            x: tpn.width + theme.s2; y: tpn.y + tpn.baselineOffset - baselineOffset
+                            textFormat: Text.PlainText
+                            text: tp.modelData.version
+                            color: theme.textMuted; font.family: theme.mono; font.pixelSize: theme.sizeSmall
+                        }
+                        Text {
                             x: 0; anchors.bottom: parent.bottom; anchors.bottomMargin: 7
+                            width: parent.width - kb.width - theme.s3
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
                             text: tp.modelData.author_label + "   " + p.stamp(tp.modelData.updated_at_ms)
                             color: theme.textMuted; font.pixelSize: theme.sizeSmall
                         }

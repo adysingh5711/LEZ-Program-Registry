@@ -1,5 +1,5 @@
-// Loads the UI view against a mocked core (Main.qml's `mock` hook), drives both pages and renders PNGs.
-//   scripts/ui-check.sh [out dir]
+// Loads the UI view against a mocked core (Main.qml's `mock` hook), walks every screen and state and renders PNGs.
+//   scripts/ui-shots.sh [out dir]
 import QtQuick
 
 Item {
@@ -9,6 +9,7 @@ Item {
     height: 800
     property string out: args[2]
     property string tag: args[3]
+    property string docs: args[4]
 
     readonly property string pA: "7Xb9kQe2mWvRt4Yp8LdN3sHcZu5JfGaVxTq6BkMr1ZkA"
     readonly property string pB: "3RcDf8LmQw2YtHn6VxKp9ZsBe4JaGuTq5MrNb7WkXvEh"
@@ -22,6 +23,7 @@ Item {
             registered_at_ms: 1760000000000, updated_at_ms: 1761000000000, revision: 3, seq: 4 }
     }
     function mock(method, args, done) {
+        if (method === "resolveProgram" && args.program === "slow") return          // never answers: the loading state
         if (method === "listEntries" || method === "searchEntries") {
             var es = [entry("deployer", pA, "counter", "Alice"), entry("deployer", pB, "guestbook with a long program name", "Bob Labs"), entry("third-party", pB, "guestbook notes", "Carol")]
             es[2].no_program = false
@@ -30,11 +32,20 @@ Item {
             done({ source: { cache_age_secs: 42 }, count: es.length, entries: es })
         } else if (method === "resolveProgram") {
             if (args.program === "nothing") { done({ registered: false, entry: null, kind: null, freshness: "no-program", third_party_count: 0, header_immutable: false, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "no-program", verified: false } }); return }
+            if (args.program === "bad") { done("error: sequencer unreachable: connection refused"); return }
+            if (args.program === "layout") { done({ registered: false, entry: null, kind: null, freshness: "unknown", third_party_count: 0, header_immutable: false, unsupported_layout: 9, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "unknown", verified: false } }); return }
             var good = args.program === pA     // pA: IDL available and a local mark. Anything else: a corrupt IDL, not verified.
             var e = entry("deployer", args.program, "counter", "Alice")
-            done({ registered: true, entry: e, kind: "deployer", freshness: "fresh", third_party_count: 1, header_immutable: false, unsupported_layout: null,
-                idl: good ? { status: "available", idl: idlDoc } : { status: "parse-error", reason: "expected value at line 1 column 1" },
-                source: "live", label: { text: "counter", kind: "deployer", freshness: "fresh", verified: good } })
+            var fresh = args.program === "stale" ? "stale" : args.program === "cached" ? "unknown" : "fresh"
+            var idl = good || args.program === "plain" ? { status: "available", idl: idlDoc } : args.program === "stale" ? { status: "unresolvable", reason: "storage node has no such content" } : { status: "parse-error", reason: "expected value at line 1 column 1" }
+            if (args.program === "hostile") {   // untrusted chain text: markup, a very long name, no spaces
+                e.name = "<b>bold</b><img src='http://127.0.0.1:9/x.png'/> " + "very-long-program-name-without-breaks-".repeat(5)
+                e.author_label = "<i>Mallory</i>"; e.version = "<u>9.9.9</u>"
+                e.description = "<h1>Not a heading</h1> <a href='http://example.org'>not a link</a> " + "unbroken".repeat(30)
+                e.tags = ["<b>x</b>", "a-tag-with-no-breaks-" + "z".repeat(60)]
+            }
+            done({ registered: true, entry: e, kind: "deployer", freshness: fresh, third_party_count: 1, header_immutable: false, unsupported_layout: null,
+                idl: idl, source: args.program === "cached" ? { cache_age_secs: 7300 } : "live", label: { text: "counter", kind: "deployer", freshness: fresh, verified: good } })
         } else if (method === "localMark")
             done({ mark: args.program === pA ? { image_id: "ab12", commit: "0123456789abcdef0123456789abcdef01234567", builder: "risczero/risc0-guest-builder:r0.1.88", at_ms: 1761500000000 } : null })
         else if (method === "thirdPartyEntries")
@@ -56,26 +67,53 @@ Item {
         var c = Qt.createComponent(args[0])
         if (c.status !== Component.Ready) { console.warn(c.errorString()); Qt.quit(); return }
         view = c.createObject(win, { mock: win.mock, width: win.width, height: win.height })
-        next.start()
+        shot()
     }
-    // Each step: [shot name, action to run after the shot]. The tall (…-full) shots show
-    // the lower part of the entry page (IDL, third-party list, verify block) without scrolling.
+    // Each step: [name, height, docs name or "", setup]. A step's setup runs first, then the page settles and is shot.
+    // The tall shots show the lower part of a page (IDL, third-party list, verify block) without scrolling.
+    // `docs` names the six committed README shots (wide only).
+    function find(it, ok) {   // first descendant that satisfies ok()
+        for (var k = 0; k < it.children.length; k++) {
+            var c = it.children[k]
+            if (ok(c)) return c
+            var d = find(c, ok)
+            if (d) return d
+        }
+        return null
+    }
+    function search(q) { var t = find(view, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined }); if (t) t.text = q }
+    function go(sel, v) { return function () { view.view = v || "registry"; view.selected = sel } }
+    readonly property int tall: 1900
     readonly property var plan: [
-        ["1-list", function () { view.selected = win.pA }],
-        ["2-entry", function () { view.height = 2300 }],
-        ["2b-entry-full", function () { view.height = win.height; view.selected = win.pB }],
-        ["3-entry-corrupt-idl", function () { view.height = 2300 }],
-        ["3b-entry-corrupt-idl-full", function () { view.height = win.height; view.selected = "nothing" }],
-        ["4-unregistered", function () { view.selected = ""; view.view = "settings" }],
-        ["5-settings", function () { view.height = 1300 }],
-        ["5b-settings-full", function () { view.height = win.height; view.view = "about" }],
-        ["6-about", function () { view.height = 1500 }],
-        ["6b-about-full", function () { Qt.quit() }]
+        ["01-list", 800, "01-search", function () { search(""); go("")() }],
+        ["02-list-empty", 800, "", function () { search("zzz") }],
+        ["03-list-error", 800, "", function () { search("boom") }],
+        ["04-entry-verified", tall, "04-entry-verified", function () { search(""); go(pA)() }],
+        ["04b-entry-idl-available", tall, "02-entry-idl-available", go("plain")],
+        ["05-entry-idl-unavailable", tall, "03-entry-idl-unavailable", go(pB)],
+        ["06-entry-stale-idl-unresolvable", tall, "", go("stale")],
+        ["07-entry-cached-unknown", tall, "", go("cached")],
+        ["08-entry-hostile-text", tall, "", go("hostile")],
+        ["09-entry-loading", 800, "", go("slow")],
+        ["10-entry-error", 800, "", go("bad")],
+        ["11-entry-no-entry", 800, "", go("nothing")],
+        ["12-entry-unsupported-layout", 800, "", go("layout")],
+        ["13-settings", 1200, "05-settings", go("", "settings")],
+        ["14-about", 1500, "06-about", go("", "about")]
     ]
     property int at: 0
     function shot() {
         var st = plan[at++]
-        view.grabToImage(function (r) { r.saveToFile(out + "/" + tag + "-" + st[0] + ".png"); st[1](); if (at < plan.length) next.restart() })
+        st[3]()
+        view.height = st[1]
+        settle.restart()
     }
-    Timer { id: next; interval: 700; onTriggered: win.shot() }
+    Timer { id: settle; interval: 800; onTriggered: {
+        var st = plan[at - 1]
+        view.grabToImage(function (r) {
+            r.saveToFile(out + "/" + tag + "-" + st[0] + ".png")
+            if (tag === "wide" && st[2] !== "") r.saveToFile(docs + "/" + st[2] + ".png")
+            if (at < plan.length) shot(); else Qt.quit()
+        })
+    } }
 }

@@ -42,6 +42,15 @@ Item {
                 selectedTextColor: theme.goldInk
                 Accessible.name: "IDL JSON"
             }
+            Rectangle {   // fade: the collapsed block ends in a soft edge, never a half-cut line
+                visible: !ip.expanded && json.height + 2 * theme.s3 > ip.collapsedMax
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: theme.s6
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Qt.alpha(theme.raised, 0) }
+                    GradientStop { position: 1; color: theme.raised }
+                }
+            }
         }
         Action {
             visible: json.height + 2 * theme.s3 > ip.collapsedMax

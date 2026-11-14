@@ -163,7 +163,7 @@ Item {
                 }
                 Action { id: addBtn; theme: p.theme; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: "Trust this account"; onTriggered: p.addPublisher() }
             }
-            Text { visible: p.addError !== ""; text: p.addError; color: theme.danger; font.pixelSize: theme.sizeBody }
+            Text { visible: p.addError !== ""; text: p.addError; textFormat: Text.PlainText; color: theme.danger; font.pixelSize: theme.sizeBody }
 
             Row {
                 topPadding: theme.s5
@@ -176,7 +176,7 @@ Item {
                     Text { id: savedText; anchors.verticalCenter: parent.verticalCenter; text: p.saved; color: theme.ok; font.pixelSize: theme.sizeBody }
                 }
             }
-            Text { visible: p.error !== ""; width: parent.width; text: p.error; color: theme.danger; font.pixelSize: theme.sizeBody; wrapMode: Text.Wrap; topPadding: theme.s2 }
+            Text { visible: p.error !== ""; width: parent.width; text: p.error; textFormat: Text.PlainText; color: theme.danger; font.pixelSize: theme.sizeBody; wrapMode: Text.Wrap; topPadding: theme.s2 }
         }
     }
 }
