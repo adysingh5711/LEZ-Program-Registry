@@ -1,0 +1,15 @@
+# Cycle counts of the registry guest, per hop (P1-10). Host only. Method: LEZ tools/cycle_bench.
+[package]
+name = "registry_bench"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+anyhow = "1"
+borsh = { version = "1", features = ["derive"] }
+lee = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3" }
+lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3", features = ["host"] }
+registry_core = { path = "../program/registry_core" }
+risc0-zkvm = { version = "3.0.5", default-features = false, features = ["std"] }
