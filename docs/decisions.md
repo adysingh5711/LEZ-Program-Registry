@@ -317,6 +317,10 @@ Decision:
 - New image id: `dcf7ff2f5d6941ffd0a9fd78b663b2faf84fe057331752399d90b89da5267efa`.
   `artifacts/` and `docs/cycles.md` are regenerated. Only a local deploy
   existed, so the change cost one local redeploy.
+- Later change (2026-11-15): the id became `eab0e6e6...9dac` after the
+  workspace `cargo fmt` pass moved panic line numbers in the guest. The id depends on
+  formatting only through the guest and `registry_core` sources, so a pass over the
+  SDK, CLI or UI crates cannot move it. `artifacts/` and `docs/cycles.md` follow.
 
 Effect on work items:
 
