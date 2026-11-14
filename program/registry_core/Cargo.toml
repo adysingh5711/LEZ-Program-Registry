@@ -1,0 +1,10 @@
+[package]
+name = "registry_core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+# No LEZ and no host dependency: the guest, the SDK and the CLI all link this crate.
+[dependencies]
+borsh = { version = "1", features = ["derive"] }
+sha2 = "0.10.8"
