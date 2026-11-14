@@ -271,3 +271,8 @@ what they depend on.
 - D-5: publish `docs/design.md`.
 - D-6: accept a read-only Core Module in v1.
 - D-7: build nothing for PR #188 until it merges.
+
+## User decisions before phase 1 (2026-11-14)
+
+- D-1: the hybrid of ADR-01 is accepted (raw actor guest, stock SPEL for `generate-idl` and `inspect` only). We will ask the LP-0023 maintainers to accept this reading.
+- D-2 to D-7: plan defaults kept (continue to M6; local sequencer until testnet 0.4; header mutable until submission, then frozen; public `docs/design.md`; read-only Core Module in v1; nothing for PR #188 until it merges).
