@@ -81,10 +81,11 @@ pub fn sync_at(chain: &impl Chain, cfg: &Config, full: bool, path: &Path) -> Res
         );
     }
     // The oldest new entry must link to the newest cached one, or the chain was rebuilt under us.
-    if let Some(prev) = index.entries.get(&have.wrapping_sub(1)).filter(|_| have > 0) {
-        if have < root.count && ptr.map(|a| a.0) != Some(prev.addr) {
-            return sync_at(chain, cfg, true, path);
-        }
+    if let Some(prev) = index.entries.get(&have.wrapping_sub(1)).filter(|_| have > 0)
+        && have < root.count
+        && ptr.map(|a| a.0) != Some(prev.addr)
+    {
+        return sync_at(chain, cfg, true, path);
     }
     finish(index, path)
 }
@@ -319,7 +320,7 @@ mod tests {
     }
 
     #[test]
-    fn longer_chain_with_other_history_rebuilds() {
+    fn longer_chain_with_broken_link_is_an_error() {
         // cache holds 0..3; the live chain has 5 entries whose seq 2 lies elsewhere
         let d = tempfile::tempdir().unwrap();
         let path = d.path().join("idx.json");
