@@ -18,3 +18,5 @@ pub mod offline;
 pub use offline::{Source, list, list_at, resolve_or_cache, resolve_or_cache_at};
 pub mod disclosure;
 pub use disclosure::DISCLOSURES;
+pub mod marks;
+pub use marks::{Mark, is_trusted, local_mark, set_mark};
