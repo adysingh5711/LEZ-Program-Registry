@@ -15,6 +15,7 @@ Rectangle {
         anchors { left: parent.left; right: btn.left; verticalCenter: parent.verticalCenter; leftMargin: theme.s4; rightMargin: theme.s3 }
         text: c.command
         readOnly: true
+        textFormat: TextEdit.PlainText   // chain data is untrusted: never rich text (it could fetch images)
         selectByMouse: true
         wrapMode: TextEdit.WrapAnywhere
         color: theme.text

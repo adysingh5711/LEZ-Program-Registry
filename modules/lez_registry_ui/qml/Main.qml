@@ -1,5 +1,5 @@
 // LEZ Program Registry view. QML-only: every call to the Core Module goes through call() below.
-// Screens: SearchPage and EntryPage here; settings, about and the IDL panel follow (P4-06b).
+// Screens: SearchPage and EntryPage (the registry view), SettingsPage and AboutPage, switched from the header.
 import QtQuick
 import "components"
 
@@ -37,6 +37,8 @@ Item {
     readonly property Theme tokens: theme   // children take `theme: root.tokens` (a child's own `theme` property shadows the id)
 
     property string selected: ""          // program ID open in the detail pane
+    property string view: "registry"      // registry | settings | about
+    readonly property bool registry: view === "registry"
     readonly property bool split: width >= theme.splitWidth
 
     Rectangle { anchors.fill: parent; color: theme.page }
@@ -63,6 +65,22 @@ Item {
             font.pixelSize: theme.sizeHero
             font.weight: Font.DemiBold
         }
+        // Navigation sits on a solid panel chip: no pattern behind text (DESIGN.md pattern rule 3).
+        Rectangle {
+            id: nav
+            anchors { right: parent.right; rightMargin: 168; verticalCenter: parent.verticalCenter }
+            width: navRow.width + 2 * theme.s2
+            height: theme.controlHeight + 2 * theme.s2
+            color: theme.panel
+            Row {
+                id: navRow
+                anchors.centerIn: parent
+                spacing: theme.s1
+                Action { id: navRegistry; theme: root.tokens; text: "Registry"; bordered: false; active: root.view === "registry"; KeyNavigation.tab: navSettings; onTriggered: root.view = "registry" }
+                Action { id: navSettings; theme: root.tokens; text: "Settings"; bordered: false; active: root.view === "settings"; KeyNavigation.tab: navAbout; onTriggered: root.view = "settings" }
+                Action { id: navAbout; theme: root.tokens; text: "About"; bordered: false; active: root.view === "about"; onTriggered: root.view = "about" }
+            }
+        }
         Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: theme.edge }
     }
 
@@ -71,19 +89,30 @@ Item {
         theme: root.tokens
         core: root.call
         selected: root.selected
-        visible: root.split || root.selected === ""
+        visible: root.registry && (root.split || root.selected === "")
         anchors { left: parent.left; top: header.bottom; bottom: parent.bottom }
         width: root.split ? Math.round(parent.width * 0.4) : parent.width
         onOpened: function (program) { root.selected = program }
     }
-    Rectangle { visible: root.split; x: search.width; y: header.height; width: 1; height: parent.height - header.height; color: theme.edge }
+    Rectangle { visible: root.registry && root.split; x: search.width; y: header.height; width: 1; height: parent.height - header.height; color: theme.edge }
     EntryPage {
         theme: root.tokens
         core: root.call
         program: root.selected
         showBack: !root.split
-        visible: root.split || root.selected !== ""
+        visible: root.registry && (root.split || root.selected !== "")
         anchors { left: root.split ? search.right : parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; leftMargin: root.split ? 1 : 0 }
         onBack: root.selected = ""
+    }
+    SettingsPage {
+        theme: root.tokens
+        core: root.call
+        visible: root.view === "settings"
+        anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom }
+    }
+    AboutPage {
+        theme: root.tokens
+        visible: root.view === "about"
+        anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom }
     }
 }

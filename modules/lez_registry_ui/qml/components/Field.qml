@@ -25,6 +25,7 @@ Item {
         width: f.width - x
         text: f.value
         readOnly: true
+        textFormat: TextEdit.PlainText   // chain data is untrusted: never rich text (it could fetch images)
         selectByMouse: true
         wrapMode: TextEdit.WrapAnywhere
         color: theme.text

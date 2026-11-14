@@ -30,26 +30,52 @@ Item {
             done({ source: { cache_age_secs: 42 }, count: es.length, entries: es })
         } else if (method === "resolveProgram") {
             if (args.program === "nothing") { done({ registered: false, entry: null, kind: null, freshness: "no-program", third_party_count: 0, header_immutable: false, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "no-program", verified: false } }); return }
+            var good = args.program === pA     // pA: IDL available and a local mark. Anything else: a corrupt IDL, not verified.
             var e = entry("deployer", args.program, "counter", "Alice")
             done({ registered: true, entry: e, kind: "deployer", freshness: "fresh", third_party_count: 1, header_immutable: false, unsupported_layout: null,
-                idl: { status: "unresolvable", reason: "storage down" }, source: "live", label: { text: "counter", kind: "deployer", freshness: "fresh", verified: true } })
-        } else if (method === "thirdPartyEntries")
+                idl: good ? { status: "available", idl: idlDoc } : { status: "parse-error", reason: "expected value at line 1 column 1" },
+                source: "live", label: { text: "counter", kind: "deployer", freshness: "fresh", verified: good } })
+        } else if (method === "localMark")
+            done({ mark: args.program === pA ? { image_id: "ab12", commit: "0123456789abcdef0123456789abcdef01234567", builder: "risczero/risc0-guest-builder:r0.1.88", at_ms: 1761500000000 } : null })
+        else if (method === "thirdPartyEntries")
             done({ count: 1, entries: [entry("third-party", args.program, "counter notes", "Carol")] })
-        else done("error: mock has no " + method)
+        else if (method === "getConfig")
+            done({ config: cfg, config_path: "/home/user/.config/lez-registry/config.json" })
+        else if (method === "setConfig") {
+            if (args.registry_id === "bad") { done("error: registry_id: invalid base58"); return }
+            cfg = args; done({ config: cfg, config_path: "/home/user/.config/lez-registry/config.json" })
+        } else done("error: mock has no " + method)
     }
+    property var cfg: ({ sequencer_url: "http://127.0.0.1:3040", storage_ctl: null, storage_ctl_dir: null, registry_id: pA,
+        allow_git: false, allow_crates_io: true, allow_image_pull: false, trusted_publishers: [pB, "9QmZx3LdKe7RtVw2YpHn5BsJcUf4GaXq8TrNk6MbWvEs"] })
+    readonly property var idlDoc: { var ins = []; for (var i = 0; i < 6; i++) ins.push({ name: "increment_" + i, accounts: [{ name: "counter", writable: true }, { name: "owner", signer: true }], args: [{ name: "by", type: "u64" }] })
+        return { version: "0.1.0", name: "counter", instructions: ins } }
 
     property Item view   // created with `mock` as an initial property, so the first load already uses it
     Component.onCompleted: {
         var c = Qt.createComponent(args[0])
         if (c.status !== Component.Ready) { console.warn(c.errorString()); Qt.quit(); return }
         view = c.createObject(win, { mock: win.mock, width: win.width, height: win.height })
-        step1.start()
+        next.start()
     }
-    property int step: 0
-    function shot(name, then) {
-        view.grabToImage(function (r) { r.saveToFile(out + "/" + tag + "-" + name + ".png"); then() })
+    // Each step: [shot name, action to run after the shot]. The tall (…-full) shots show
+    // the lower part of the entry page (IDL, third-party list, verify block) without scrolling.
+    readonly property var plan: [
+        ["1-list", function () { view.selected = win.pA }],
+        ["2-entry", function () { view.height = 2300 }],
+        ["2b-entry-full", function () { view.height = win.height; view.selected = win.pB }],
+        ["3-entry-corrupt-idl", function () { view.height = 2300 }],
+        ["3b-entry-corrupt-idl-full", function () { view.height = win.height; view.selected = "nothing" }],
+        ["4-unregistered", function () { view.selected = ""; view.view = "settings" }],
+        ["5-settings", function () { view.height = 1300 }],
+        ["5b-settings-full", function () { view.height = win.height; view.view = "about" }],
+        ["6-about", function () { view.height = 1500 }],
+        ["6b-about-full", function () { Qt.quit() }]
+    ]
+    property int at: 0
+    function shot() {
+        var st = plan[at++]
+        view.grabToImage(function (r) { r.saveToFile(out + "/" + tag + "-" + st[0] + ".png"); st[1](); if (at < plan.length) next.restart() })
     }
-    Timer { id: step1; interval: 600; onTriggered: win.shot("1-list", function () { view.selected = win.pA; step2.start() }) }
-    Timer { id: step2; interval: 600; onTriggered: win.shot("2-entry", function () { view.selected = "nothing"; step3.start() }) }
-    Timer { id: step3; interval: 600; onTriggered: win.shot("3-unregistered", function () { Qt.quit() }) }
+    Timer { id: next; interval: 700; onTriggered: win.shot() }
 }

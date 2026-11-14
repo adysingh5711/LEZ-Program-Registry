@@ -14,6 +14,7 @@ Item {
 
     property var resolved: null           // the resolveProgram reply
     property var thirdParty: []
+    property var mark: null               // localMark reply's mark: set only when the core confirms it against the live image
     property bool loading: false
     property string error: ""
     property int seq: 0
@@ -24,6 +25,7 @@ Item {
     function load() {
         resolved = null
         thirdParty = []
+        mark = null
         error = ""
         if (program === "") return
         var mine = ++seq
@@ -33,6 +35,10 @@ Item {
             loading = false
             if (typeof r === "string") { error = r; return }
             resolved = r
+            if (r.entry !== null)
+                core("localMark", { program: program }, function (m) {
+                    if (mine === seq && typeof m !== "string") mark = m.mark
+                })
             if (r.third_party_count > 0)
                 core("thirdPartyEntries", { program: program }, function (t) {
                     if (mine === seq && typeof t !== "string") thirdParty = t.entries || []
@@ -128,6 +134,14 @@ Item {
                     tone: p.label && p.label.verified ? theme.ok : theme.textMuted
                     wash: p.label && p.label.verified ? theme.okWash : Qt.alpha(theme.textMuted, 0.14)
                 }
+                Badge {
+                    theme: p.theme
+                    readonly property bool ok: p.resolved && p.resolved.idl && p.resolved.idl.status === "available"
+                    label: ok ? "IDL available" : "IDL unavailable"
+                    variant: ok ? "open" : "dash"
+                    tone: ok ? theme.textMuted : theme.info
+                    wash: ok ? Qt.alpha(theme.textMuted, 0.14) : theme.infoWash
+                }
                 Badge { visible: p.resolved && p.resolved.header_immutable === true; theme: p.theme; label: "Header immutable" }
             }
 
@@ -215,6 +229,9 @@ Item {
                 }
             }
 
+            Text { text: "Interface (IDL)"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
+            IdlPanel { theme: p.theme; width: parent.width; idl: p.resolved ? p.resolved.idl : null }
+
             Text { text: "Verify this program"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
             Text {
                 width: Math.min(parent.width, 640)
@@ -223,6 +240,8 @@ Item {
                 font.pixelSize: theme.sizeBody
                 wrapMode: Text.Wrap
             }
+            VerifiedSeal { visible: p.mark !== null; theme: p.theme; width: parent.width; mark: p.mark }
+            Text { visible: p.mark === null; text: "Not verified on this machine."; color: theme.textMuted; font.pixelSize: theme.sizeBody }
             CopyBlock { theme: p.theme; width: parent.width; command: "lez-registry verify " + p.program }
         }
 
