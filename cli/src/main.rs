@@ -62,7 +62,7 @@ enum Command {
     /// Reproducible build of a local checkout
     Build(cmd::build::Cmd),
     /// Rebuild and compare a registered program
-    Verify,
+    Verify(cmd::verify::Cmd),
     /// Refresh the local index
     Sync(cmd::sync::Cmd),
     /// Re-host IDLs and source archives on your storage node
@@ -88,11 +88,8 @@ fn main() -> ExitCode {
         Command::Pin(c) => cmd::pin::run(c, cli.network, cli.json),
         Command::Stats(c) => cmd::stats::run(c, cli.network, cli.json),
         Command::Sync(c) => cmd::sync::run(c, cli.network, cli.json),
+        Command::Verify(c) => cmd::verify::run(c, cli.network, cli.json),
         Command::Doctor => cmd::doctor::run(cli.network, cli.json),
-        _ => {
-            eprintln!("not yet");
-            return ExitCode::from(1);
-        }
     };
     match result {
         Ok(code) => code,

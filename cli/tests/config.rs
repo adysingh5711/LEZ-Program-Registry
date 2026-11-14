@@ -40,9 +40,10 @@ fn set_trust_untrust_persist() {
 }
 
 #[test]
-fn stubs_say_not_yet() {
+fn verify_needs_a_valid_program_id() {
     let d = tempfile::tempdir().unwrap();
-    let o = run(d.path(), &["verify"]);
+    assert!(!run(d.path(), &["verify"]).status.success());
+    let o = run(d.path(), &["verify", "not-an-id"]);
     assert!(!o.status.success());
-    assert!(String::from_utf8_lossy(&o.stderr).contains("not yet"));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("not a 32-byte base58 id"));
 }

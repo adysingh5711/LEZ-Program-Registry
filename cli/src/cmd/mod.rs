@@ -11,6 +11,7 @@ pub mod show;
 pub mod stats;
 pub mod sync;
 pub mod update;
+pub mod verify;
 
 use crate::Network;
 use clap::Args;

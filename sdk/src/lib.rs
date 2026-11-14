@@ -33,4 +33,4 @@ pub use write::{Effect, KeysAvailable, Plan, Quote, Receipt, RegisterArgs, Submi
 pub mod doctor;
 pub use doctor::{Check, Status, checks};
 pub mod verify;
-pub use verify::{Sandbox, Scan, SourceOrigin, VerifyError, archive, fetch_source, image_id, user_elf, rebuild, rebuild_with, scan};
+pub use verify::{MATCH_MEANS, Opts, Report, Sandbox, Scan, SourceOrigin, Verdict, VerifyError, verify, verify_with, archive, fetch_source, image_id, user_elf, rebuild, rebuild_with, scan};

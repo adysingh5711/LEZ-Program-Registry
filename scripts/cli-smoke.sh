@@ -124,6 +124,39 @@ MONTH=$(date -u +%Y-%m)
 echo "# team accounts" > "$XDG_CACHE_HOME/exclude.txt"; echo "$AUTHOR  # smoke author" >> "$XDG_CACHE_HOME/exclude.txt"
 [ "$("$CLI" --json stats --exclude "$XDG_CACHE_HOME/exclude.txt" | j "d['total']")" = 0 ] || fail "stats --exclude should drop the only author"
 
+step "verify: the registry rebuilds to Match, a one-line change gives Mismatch"
+# Our own source, archived (git archive plus vendored guest dependencies) and pointed at by the registry's entry.
+GUEST=(--manifest program/methods/guest/Cargo.toml --bin registry)
+BUILDER=$(. pins.env; echo "$BUILDER_TAG")
+arch() { "$CLI" --json build --archive --src "$1" --commit HEAD "${GUEST[@]}"; }
+A=$(arch "$REPO"); echo "$A"
+OWNER=$("$CLI" --json show "$REGP" | j "d['author']")
+"$CLI" update --program "$REGP" --author "$OWNER" --refresh-image --commit "$(git rev-parse HEAD)" --source-archive "$(echo "$A" | j "d['cid']")" \
+  --source-sha256 "$(echo "$A" | j "d['sha256']")" --builder "$BUILDER" --manifest "${GUEST[1]}" --bin registry
+"$CLI" show "$REGP" | grep -q '^local mark   none' || fail "a mark exists before the first verify"
+V=$("$CLI" --json verify "$REGP" --elf); echo "$V"
+[ "$(echo "$V" | j "d['verdict']")" = Match ] || fail "verify $REGP should be Match"
+[ "$(echo "$V" | j "str(d['elf_equal'])+' '+str(d['mark_written'])+' '+(d['rebuilt_image_id']==d['live_image_id']==d['entry_image_id']).__str__()")" = "True True True" ] || fail "verify fields: $V"
+"$CLI" verify "$REGP" --elf | tee "$XDG_CACHE_HOME/verify.txt" > /dev/null || fail "verify text run"
+grep -q '^Match$' "$XDG_CACHE_HOME/verify.txt" && grep -q '^re-run  ' "$XDG_CACHE_HOME/verify.txt" && grep -q 'It does not mean the source is safe' "$XDG_CACHE_HOME/verify.txt" || fail "verify report text"
+"$CLI" show "$REGP" | grep -q '^local mark   verified' || fail "show should list the local mark after a Match"
+
+# A copy of the source with one string changed, registered as a third-party entry about the same program.
+MOD=$REPO/.lez/smoke/modified-source
+git clone -q --local "$REPO" "$MOD"
+sed -i.bak 's/lpr:root:v1/lpr:root:v2/' "$MOD/program/registry_core/src/seeds.rs"
+git -C "$MOD" -c user.name=smoke -c user.email=smoke@example.invalid commit -qam "smoke: one-line change"
+B=$(arch "$MOD"); echo "$B"
+TP=(--program "$REGP" --author "$AUTHOR" --commit "$(git -C "$MOD" rev-parse HEAD)" --source-archive "$(echo "$B" | j "d['cid']")" --source-sha256 "$(echo "$B" | j "d['sha256']")"
+    --builder "$BUILDER" --manifest "${GUEST[1]}" --bin registry)
+if "$CLI" --json register --third-party --name "$NAME-modified" --version 0.1.0 --description "smoke: modified source" --author-label smoke \
+     --idl idl/registry.json "${TP[@]}" >/dev/null 2>&1; then echo "registered third-party entry"; else
+  "$CLI" update --third-party "${TP[@]}" >/dev/null; echo "updated third-party entry"; fi
+V=$("$CLI" --json verify "$REGP" --third-party "$AUTHOR" || true); echo "$V" # Mismatch exits 1
+[ "$(echo "$V" | j "d['verdict']")" = Mismatch ] || fail "verify of the modified source should be Mismatch"
+[ "$(echo "$V" | j "str(d['rebuilt_image_id']!=d['live_image_id'])+' '+str(d['mark_written'])")" = "True False" ] || fail "mismatch fields: $V"
+"$CLI" verify "$REGP" --third-party "$AUTHOR" && fail "Mismatch should exit non-zero" || echo "Mismatch exits $?, as expected"
+
 step "apply from lez-registry.toml (dry run, register, up to date, update)"
 # A second fixture program would need another deploy, so apply manages a third-party entry for the same program.
 mkdir -p "$XDG_CACHE_HOME/apply"

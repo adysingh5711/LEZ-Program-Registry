@@ -19,11 +19,13 @@ pub struct Sandbox {
     pub builder_tar: Option<PathBuf>,
     pub memory: String,
     pub cpus: u32,
+    /// Write the build output (stdout and stderr) to this file instead of the caller's stderr.
+    pub log: Option<PathBuf>,
 }
 
 impl Default for Sandbox {
     fn default() -> Self {
-        Self { allow_crates_io: false, allow_image_pull: false, builder_tar: None, memory: "8g".into(), cpus: 4 }
+        Self { allow_crates_io: false, allow_image_pull: false, builder_tar: None, memory: "8g".into(), cpus: 4, log: None }
     }
 }
 
@@ -128,7 +130,15 @@ pub fn rebuild_with(src_dir: &Path, cfg: &BuildConfig, out_dir: &Path, sb: &Sand
         c.args(["--features", &cfg.features]);
     }
     c.env("CARGO_TARGET_DIR", &target).env("RISC0_DOCKER_CONTAINER_TAG", tag).env("PATH", path);
-    c.stdout(std::io::stderr()); // build chatter must not mix into the caller's stdout (`build --json`)
+    match &sb.log {
+        Some(log) => {
+            let f = std::fs::File::create(log).map_err(|e| err(format!("{}: {e}", log.display())))?;
+            c.stdout(f.try_clone().map_err(|e| err(e.to_string()))?).stderr(f);
+        }
+        None => {
+            c.stdout(std::io::stderr()); // build chatter must not mix into the caller's stdout (`build --json`)
+        }
+    }
     let st = c.status().map_err(|e| err(format!("cargo risczero: {e} (cargo-risczero and Docker are needed)")))?;
     if !st.success() {
         return Err(err(format!("cargo risczero build failed ({st})")));
