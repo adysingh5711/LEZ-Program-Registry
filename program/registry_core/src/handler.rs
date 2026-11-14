@@ -5,6 +5,7 @@ use crate::codec::{DecodeError, decode_record, encode_record};
 use crate::ctx::{Ctx, Effects};
 use crate::limits::{self, LimitError};
 use crate::msg::{EntryFields, Internal, Msg};
+use crate::patch::{Patch, apply_patch, check_patch};
 use crate::records::*;
 use crate::seeds::{pda, root_seed, tp_seed};
 
@@ -23,6 +24,10 @@ pub enum RegError {
     /// An internal message came from outside the registry or the wrong actor.
     ForgedInternal,
     Unauthorized,
+    /// `Apply` came from an account other than the entry's author.
+    NotAuthor,
+    /// No entry at the target of an `Update`.
+    NotFound,
     /// The slot already holds a deployer entry.
     SlotTaken,
     /// The message reached the wrong account.
@@ -32,8 +37,6 @@ pub enum RegError {
     FieldEmpty(&'static str),
     /// Stored state does not decode as the expected record.
     BadState(String),
-    /// Not built yet (later work items).
-    Unsupported,
 }
 
 impl core::fmt::Display for RegError {
@@ -101,7 +104,7 @@ pub fn handle(ctx: &Ctx, input: Input) -> Result<Effects, RegError> {
             }
             match m {
                 Msg::Register { kind, program, fields, now_ms } => register(ctx, kind, program, fields, now_ms),
-                Msg::Update { .. } => Err(RegError::Unsupported), // P1-06
+                Msg::Update { kind, program, patch, now_ms } => update(ctx, kind, program, patch, now_ms),
             }
         }
         Input::Internal(m) => {
@@ -112,7 +115,7 @@ pub fn handle(ctx: &Ctx, input: Input) -> Result<Effects, RegError> {
                 Internal::Append { entry } => append(ctx, entry),
                 Internal::Place { entry } => place(ctx, entry),
                 Internal::Store { entry } => store(ctx, entry),
-                Internal::Apply { .. } => Err(RegError::Unsupported), // P1-06
+                Internal::Apply { patch, now_ms } => apply(ctx, patch, now_ms),
             }
         }
     }
@@ -236,4 +239,50 @@ fn store(ctx: &Ctx, entry: Entry) -> Result<Effects, RegError> {
         return Err(RegError::SlotTaken);
     }
     Ok(Effects { new_state: encode_record(&State::ThirdParty(entry)), forward: None, window: None })
+}
+
+/// Hop 1 of an update, at the author actor `(A, REG)`. Its own state does not change.
+fn update(ctx: &Ctx, kind: Kind, program: AccountId, patch: Patch, now_ms: u64) -> Result<Effects, RegError> {
+    if !ctx.is_authorized {
+        return Err(RegError::Unauthorized);
+    }
+    check_patch(&patch).map_err(limit_err)?;
+    let target = entry_addr(&ctx.self_program, kind, &program, &ctx.receiver);
+    Ok(Effects {
+        new_state: ctx.pre_state.to_vec(),
+        forward: Some((target, Internal::Apply { patch, now_ms })),
+        window: Some((now_ms, now_ms.saturating_add(WINDOW_MS))),
+    })
+}
+
+/// Hop 2 of an update, at the slot or the third-party PDA. Sent by the author actor only.
+fn apply(ctx: &Ctx, patch: Patch, now_ms: u64) -> Result<Effects, RegError> {
+    let from = ctx.from.ok_or(RegError::ForgedInternal)?;
+    let patch_entry = |e: &mut Entry| -> Result<(), RegError> {
+        if ctx.receiver != entry_addr(&ctx.self_program, e.kind, &e.program, &e.author) {
+            return Err(RegError::BadTarget);
+        }
+        if from != e.author {
+            return Err(RegError::NotAuthor);
+        }
+        apply_patch(e, patch.clone()).map_err(limit_err)?;
+        e.revision += 1;
+        e.updated_at_ms = now_ms;
+        Ok(())
+    };
+    if ctx.pre_state.is_empty() {
+        return Err(RegError::NotFound);
+    }
+    let new_state = match decode_record(ctx.pre_state)? {
+        State::Account(mut a) => {
+            patch_entry(a.canonical.as_mut().ok_or(RegError::NotFound)?)?;
+            State::Account(a)
+        }
+        State::ThirdParty(mut e) => {
+            patch_entry(&mut e)?;
+            State::ThirdParty(e)
+        }
+        State::Root(_) => return Err(RegError::BadTarget),
+    };
+    Ok(Effects { new_state: encode_record(&new_state), forward: None, window: None })
 }

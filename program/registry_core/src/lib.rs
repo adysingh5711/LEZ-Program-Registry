@@ -13,6 +13,6 @@ pub use codec::{DecodeError, decode_record, encode_record};
 pub use records::*;
 pub use limits::{LimitError, validate_fields};
 pub use msg::{EntryFields, Internal, Msg};
-pub use patch::{Patch, apply_patch};
+pub use patch::{Patch, apply_patch, check_patch};
 pub use ctx::{Ctx, Effects};
 pub use handler::{Input, RegError, WINDOW_MS, entry_addr, handle, root_addr};

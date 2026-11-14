@@ -16,6 +16,7 @@ pub struct Chain {
     pub signers: HashSet<AccountId>,
 }
 
+#[derive(Debug)]
 pub struct Outcome {
     /// Intersection of all windows set by the hops.
     pub window: Option<(u64, u64)>,
