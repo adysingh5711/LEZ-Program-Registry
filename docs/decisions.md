@@ -327,3 +327,100 @@ Effect on work items:
   enters the image.
 - P5-07: the two-runner check compares against `artifacts/image_id.txt` as planned.
 - Rule for publishers (P5-11 guide): give the guest its own lockfile and commit it.
+
+## Basecamp module route (2026-11-14)
+
+### ADR-14 Core Module: a thin Rust crate behind the builder's `cdylib` interface, with a committed contract
+
+Question (T9): how does `logos-module-builder` 0.3.3 turn `registry_ffi` into
+a `type: "core"` module?
+
+One fact changes the question. At 0.3.3, `interface: "cdylib"` does not wrap
+any C ABI we bring. It means the module exports the Logos module C ABI
+(`logos_module_dispatch`, `logos_module_get_methods` and others). For a Rust
+crate the builder generates that ABI from a contract (`codegen.rust`). So the
+builder cannot take `lpr_call` and `lpr_free` as they are. Every route needs
+a small layer that names the ten methods. The choice is the language of that
+layer and where the contract lives.
+
+| Option | Verdict |
+|---|---|
+| A. `cdylib`, Rust first: the trait is in the crate and the contract is derived from it (`codegen.rust.trait`, the shape Pukaar uses) | Rejected. The method name on the wire is the Rust name, and the generator calls it in snake case. A trait method named `resolveProgram` does not compile. The module would expose `resolve_program`, a second spelling next to the ten names of `registry_ffi` |
+| B. `cdylib`, contract first: a committed `lez_registry.lidl`, the builder generates the trait, our crate implements it (`codegen.lidl` plus `codegen.rust.crate`) | **Chosen** |
+| C. `universal`: a C++ class that forwards to `lpr_call`, with the Rust library built by our own flake code (the shape of the faucet, `lez_core`, guestbook and counter) | Rejected for now. It adds a second language and a hand-written Rust build in the flake. Storage calls (P4-04) would be C++ with callbacks into the Rust `Blobs` trait. Kept as the fallback |
+| D. Write the module C ABI by hand inside `registry_ffi` | Rejected. It repeats what the builder generates and must follow the protocol version by hand |
+
+Evidence:
+
+- Builder at tag 0.3.3 (`3a64943f`): `docs/configuration.md` (`interface`,
+  `codegen`), `lib/mkLogosModule.nix` (Rust authoring), `templates/rust-module`
+  and the doctest `cross-language-composition-reverse` (a contract-first Rust
+  module).
+- Our spike: a `lez_registry` skeleton with three methods. The call function
+  sits in a second crate outside the module folder, as `registry_ffi` does.
+  `nix build .#lgx` with builder 0.3.3 on aarch64-darwin passes (24 s with a
+  warm store). The `.lgx` holds the plugin, the manifest and the `.lidl`.
+- The plugin exports every `logos_module_*` symbol and passes Pukaar's load
+  check (no unresolved symbol, `dlopen` works).
+- A call through `logos_module_dispatch("resolveProgram", ["{\"program\":\"abc\"}"])`
+  returns the JSON text from the Rust function. `resolve_program` returns
+  `unknown_method`. So the wire names are the names in the `.lidl`.
+- Option A with `resolveProgram` in the trait: the build fails (`E0599`, no
+  method `resolve_program`).
+- Not covered by the spike: the real `registry_ffi` with its LEZ dependency
+  tree inside the Nix build, a load in `logoscore` or Basecamp, and Linux.
+  P4-01 and P4-03 cover the first two. P4-08 covers Linux.
+
+Decision:
+
+- `modules/lez_registry/metadata.json`: `"type": "core"`, `"interface": "cdylib"`,
+  `"codegen": { "lidl": "lez_registry.lidl", "rust": { "crate": "rust-lib" } }`.
+- `lez_registry.lidl` is the public contract. It has the ten methods with the
+  same names as `registry_ffi::METHODS`. Each is `(args: tstr) -> tstr`. The
+  argument is one JSON object as text. The reply is JSON text, or text that
+  starts with `error: `.
+- `rust-lib/` is a `staticlib` crate with its own `[workspace]` and its own
+  `Cargo.lock`, cut from the root lockfile (same reason as ADR-25). It
+  implements the generated trait `LezRegistryModule`. Each method is one line:
+  `registry_ffi::call("<name>", &args)`. No rule lives in this crate.
+- The module links `registry_ffi` as a Rust library. It does not pass through
+  `lpr_call`. The C ABI (`lpr_call`, `lpr_free`, `registry_ffi.h`) stays the
+  surface for callers outside Basecamp. Both paths run the same `call`
+  function, so the replies are equal.
+- We write no C++. The builder generates the Qt plugin glue.
+- The flake keeps Pukaar's shape: `mkLogosModule`, a source step that copies
+  `ffi/`, `sdk/` and `program/registry_core/` into the crate folder (the
+  builder copies only that folder), and `rustEnv` plus
+  `rustExtraNativeBuildInputs` for the native inputs of the LEZ crates.
+- Fallback: if the LEZ tree cannot be built inside the builder's crate build
+  after the escalation ladder, switch to option C. The `.lidl` and the method
+  names stay, so the UI and integrators see no change.
+
+How callers use it:
+
+- The UI module has one funnel:
+  `logos.callModuleAsync("lez_registry", method, [JSON.stringify(args)], done)`,
+  with `logos.callModule` as the blocking fallback. `done` gets one string. A
+  string that starts with `error: ` is shown as an error. Any other string is
+  parsed as JSON.
+- Another module declares `lez_registry` as a dependency and gets a typed
+  client generated from our `.lidl` (flake output `lidl`, also inside the
+  `.lgx`).
+- From a shell: `logoscore call lez_registry resolveProgram '<json>'`.
+
+Effect on work items:
+
+- P4-01: builds option B from the spike skeleton with all ten methods and the
+  real `registry_ffi`. The expected work is the Nix build of the LEZ crates,
+  not the glue. Rust 1.98.1 needs `nix.rust.toolchain` and a newer
+  `rust-overlay` input: the overlay locked by builder 0.3.3 stops at 1.98.0.
+  Pukaar's vendored `logos-rust-sdk-src` is not needed: the builder stages it.
+- P4-03: the methods exist after P4-01. P4-03 adds the load test (install the
+  `.lgx`, start `logoscore`, call a method, stop it), the `.lgx` check script
+  with one `logos_module_dispatch` call, and the method table. The faucet's
+  C++ test tree is not used. Method names must not be C++ or Rust keywords.
+- P4-04: `ModuleBlobs` lives in the module crate, not in the SDK. The typed
+  `modules().storage_module` client is generated into that crate only. It
+  implements `registry_sdk::Blobs` and is passed to `registry_ffi::dispatch`.
+  ADR-15 is unchanged in substance.
+- P4-05 and P5-13: use the funnel above.
