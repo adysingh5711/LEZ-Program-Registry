@@ -111,7 +111,8 @@ pub fn handle(ctx: &Ctx, input: Input) -> Result<Effects, RegError> {
             match m {
                 Internal::Append { entry } => append(ctx, entry),
                 Internal::Place { entry } => place(ctx, entry),
-                Internal::Store { .. } | Internal::Apply { .. } => Err(RegError::Unsupported), // P1-05, P1-06
+                Internal::Store { entry } => store(ctx, entry),
+                Internal::Apply { .. } => Err(RegError::Unsupported), // P1-06
             }
         }
     }
@@ -186,7 +187,7 @@ fn append(ctx: &Ctx, mut entry: Entry) -> Result<Effects, RegError> {
 }
 
 /// Hop 3, at the slot `(P, REG)`. Sent by Root only.
-fn place(ctx: &Ctx, entry: Entry) -> Result<Effects, RegError> {
+fn place(ctx: &Ctx, mut entry: Entry) -> Result<Effects, RegError> {
     if ctx.receiver != entry.program {
         return Err(RegError::BadTarget);
     }
@@ -206,6 +207,33 @@ fn place(ctx: &Ctx, entry: Entry) -> Result<Effects, RegError> {
             acct.canonical = Some(entry);
             Ok(Effects { new_state: encode_record(&State::Account(acct)), forward: None, window: None })
         }
-        Kind::ThirdParty => Err(RegError::Unsupported), // P1-05
+        Kind::ThirdParty => {
+            // No authorisation on P: a third party writes about a program it does not own (A3).
+            let mut acct = read_account(ctx.pre_state)?;
+            entry.prev_third_party = acct.tp_head;
+            let pda_addr = entry_addr(&ctx.self_program, Kind::ThirdParty, &entry.program, &entry.author);
+            acct.tp_head = Some(pda_addr);
+            acct.tp_count += 1;
+            Ok(Effects {
+                new_state: encode_record(&State::Account(acct)),
+                forward: Some((pda_addr, Internal::Store { entry })),
+                window: None,
+            })
+        }
     }
+}
+
+/// Hop 4, at the third-party PDA. Sent by the slot `(P, REG)` only.
+fn store(ctx: &Ctx, entry: Entry) -> Result<Effects, RegError> {
+    if entry.kind != Kind::ThirdParty || ctx.receiver != entry_addr(&ctx.self_program, entry.kind, &entry.program, &entry.author) {
+        return Err(RegError::BadTarget);
+    }
+    if ctx.from != Some(entry.program) {
+        return Err(RegError::ForgedInternal);
+    }
+    // One entry per (program, author): a used PDA means the author already wrote about P.
+    if !ctx.pre_state.is_empty() {
+        return Err(RegError::SlotTaken);
+    }
+    Ok(Effects { new_state: encode_record(&State::ThirdParty(entry)), forward: None, window: None })
 }
