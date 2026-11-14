@@ -61,3 +61,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: scripts/check-versions.sh
+
+  # Req 20: no telemetry crate in any manifest or lockfile, no analytics host in the sources.
+  telemetry:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/check-no-telemetry.sh
