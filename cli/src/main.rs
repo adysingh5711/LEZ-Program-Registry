@@ -55,7 +55,10 @@ enum Command {
     /// Search the local index
     Search(cmd::search::Cmd),
     /// Publish, fetch or check an IDL
-    Idl,
+    Idl {
+        #[command(subcommand)]
+        action: cmd::idl::Action,
+    },
     /// Reproducible build of a local checkout
     Build,
     /// Rebuild and compare a registered program
@@ -76,6 +79,7 @@ fn main() -> ExitCode {
         Command::Config { action } => cmd::config::run(action, cli.network, cli.json).map(|()| ExitCode::SUCCESS),
         Command::Register(c) => cmd::register::run(c, cli.network, cli.json),
         Command::Update(c) => cmd::update::run(c, cli.network, cli.json),
+        Command::Idl { action } => cmd::idl::run(action, cli.network, cli.json),
         Command::Show(c) => cmd::show::run(c, cli.network, cli.json),
         Command::List => cmd::list::run(cli.network, cli.json),
         Command::Search(c) => cmd::search::run(c, cli.network, cli.json),

@@ -213,6 +213,11 @@ pub fn publish_idl(blobs: &dyn Blobs, bytes: &[u8]) -> Result<(Cid, [u8; 32]), S
     Ok((blobs.put(&canon)?, sha(&canon)))
 }
 
+/// The on-chain `idl_sha256` for these IDL bytes: SHA-256 of the canonical form.
+pub fn idl_sha256(bytes: &[u8]) -> Result<[u8; 32], SdkError> {
+    Ok(sha(&canonical_json(bytes)?))
+}
+
 /// Upload a source archive as is.
 pub fn upload_archive(blobs: &dyn Blobs, bytes: &[u8]) -> Result<(Cid, [u8; 32]), SdkError> {
     Ok((blobs.put(bytes)?, sha(bytes)))
@@ -227,6 +232,13 @@ mod tests {
         let c = canonical_json(br#"{ "b": 1, "a": {"z": [1, 2], "y": null} }"#).unwrap();
         assert_eq!(c, br#"{"a":{"y":null,"z":[1,2]},"b":1}"#);
         assert!(matches!(canonical_json(b"nope"), Err(SdkError::Decode(_))));
+    }
+
+    #[test]
+    fn storage_idl_sha256_ignores_formatting() {
+        let h = idl_sha256(br#"{ "b": 1, "a": 2 }"#).unwrap();
+        assert_eq!(h, idl_sha256(br#"{"a":2,"b":1}"#).unwrap());
+        assert_eq!(h, publish_idl(&MemBlobs::default(), br#"{"b":1,"a":2}"#).unwrap().1);
     }
 
     #[test]

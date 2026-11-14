@@ -1,4 +1,5 @@
 pub mod config;
+pub mod idl;
 pub mod list;
 pub mod register;
 pub mod search;

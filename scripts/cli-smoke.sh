@@ -29,7 +29,8 @@ trap cleanup EXIT
 step "stack"
 if wallet check-health >/dev/null 2>&1; then echo "sequencer already up"; else scripts/lez-local.sh start; STARTED_SEQ=1; fi
 if scripts/storage-local.sh status | grep -qx running; then echo "storage already up"; else scripts/storage-local.sh start; STARTED_STORE=1; fi
-scripts/deploy.sh local | tail -1
+REGP=$(scripts/deploy.sh local | grep '^PROGRAM_ID=' | tail -1); REGP=${REGP#PROGRAM_ID=}
+[ -n "$REGP" ] || fail "registry deploy printed no PROGRAM_ID"
 FIX=$(scripts/deploy-fixture.sh | grep '^PROGRAM_ID=' | tail -1); P=${FIX#PROGRAM_ID=}
 [ -n "$P" ] || fail "fixture deploy printed no PROGRAM_ID"
 echo "fixture program $P"
@@ -80,5 +81,29 @@ step "show after update"
 [ "$("$CLI" --json show "$P" | j "d['version']+' r'+str(d['revision'])")" = "0.2.0 r1" ] || fail "update not visible in show"
 "$CLI" sync --full >/dev/null
 "$CLI" search --name "$NAME" | grep -q "0.2.0" || fail "search shows the old version after sync --full"
+
+step "idl push, get, check (registry's own entry)"
+PUSH=$("$CLI" --json idl push idl/registry.json); echo "$PUSH"
+CID=$(echo "$PUSH" | j "d['cid']"); SHA=$(echo "$PUSH" | j "d['sha256']")
+[ -n "$CID" ] && [ ${#SHA} = 64 ] || fail "idl push output: $PUSH"
+# A rerun finds the entry already on the chain (the registry id survives); the hash is deterministic.
+if "$CLI" show "$REGP" >/dev/null 2>&1; then echo "registry entry already exists"; else
+  OUT=$("$CLI" --json register --program "$REGP" --author "$AUTHOR" --name lez-registry-self --version 0.1.0 --description "the registry's own entry" \
+        --author-label smoke --tag registry --idl-cid "$CID" --idl-sha256 "$SHA" --source-url https://example.invalid/registry --commit 0123abc); echo "$OUT"
+  [ "$(echo "$OUT" | j "d['effect']")" = applied ] || fail "registry self register effect is not applied"
+fi
+"$CLI" idl check "$REGP" --file idl/registry.json | tee "$XDG_CACHE_HOME/check.txt"; grep -q '^match' "$XDG_CACHE_HOME/check.txt" || fail "idl check should match"
+# Same IDL, different formatting: still a match (canonical hash).
+python3 -c "import json; print(json.dumps(json.load(open('idl/registry.json')), indent=3, sort_keys=False))" > "$XDG_CACHE_HOME/reformatted.json"
+[ "$("$CLI" --json idl check "$REGP" --file "$XDG_CACHE_HOME/reformatted.json" | j "d['result']")" = match ] || fail "reformatted IDL should match"
+# A changed IDL: mismatch, exit 1.
+python3 -c "import json; d=json.load(open('idl/registry.json')); d['tampered']=1; print(json.dumps(d))" > "$XDG_CACHE_HOME/tampered.json"
+"$CLI" idl check "$REGP" --file "$XDG_CACHE_HOME/tampered.json" && fail "tampered IDL should not match" || echo "mismatch exits $?, as expected"
+# get: the bytes come back through Logos Storage and are checked against the on-chain hash.
+rm -rf "$XDG_CACHE_HOME/lez-registry/blobs"
+"$CLI" idl get "$REGP" -o "$XDG_CACHE_HOME/got.json"
+[ "$(python3 -c "import hashlib,sys; print(hashlib.sha256(open('$XDG_CACHE_HOME/got.json','rb').read()).hexdigest())")" = "$SHA" ] || fail "idl get bytes differ from the pushed hash"
+"$CLI" idl check "$REGP" --file "$XDG_CACHE_HOME/got.json" | grep -q '^match' || fail "fetched IDL should match"
+"$CLI" idl get "$P" >/dev/null || fail "idl get of the fixture entry"
 
 echo; echo "PASS: cli-smoke"
