@@ -3,7 +3,9 @@
 pub mod archive;
 pub mod rebuild;
 pub use archive::archive;
-pub use rebuild::{image_id, rebuild};
+pub use rebuild::{Sandbox, image_id, rebuild, rebuild_with};
+pub mod scan;
+pub use scan::{Scan, scan};
 pub mod source;
 pub use source::{SourceOrigin, fetch_source};
 

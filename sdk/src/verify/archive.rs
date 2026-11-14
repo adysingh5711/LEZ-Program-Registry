@@ -199,7 +199,6 @@ mod tests {
     #[test]
     #[ignore = "needs Docker and the builder image"]
     fn archive_rebuilds_offline() {
-        use std::os::unix::fs::PermissionsExt;
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let cfg = cfg_for_registry();
         let a = archive(&repo, "HEAD", &cfg).unwrap();
@@ -207,16 +206,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let src = d.path().join("src");
         Archive::new(a.as_slice()).unpack(&src).unwrap();
-        // `docker build` without network: a shim in front of the real docker adds the flag.
-        let real = String::from_utf8(run(Command::new("sh").args(["-c", "command -v docker"]), "which docker").unwrap()).unwrap();
-        let bin = d.path().join("bin");
-        std::fs::create_dir(&bin).unwrap();
-        let shim = bin.join("docker");
-        std::fs::write(&shim, format!("#!/bin/sh\nif [ \"$1\" = build ]; then shift; exec {} build --network none \"$@\"; fi\nexec {} \"$@\"\n", real.trim(), real.trim())).unwrap();
-        std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
-        // SAFETY: the only test that reads PATH concurrently is this one (the others are not ignored and do not rebuild).
-        unsafe { std::env::set_var("PATH", path) };
+        // The tree has vendor/, so rebuild() runs the container with the network off (see rebuild.rs).
         let elf = crate::verify::rebuild(&src, &cfg, &d.path().join("out")).unwrap();
         let id = crate::verify::image_id(&elf).unwrap();
         let want = std::fs::read_to_string(repo.join("artifacts/image_id.txt")).unwrap();

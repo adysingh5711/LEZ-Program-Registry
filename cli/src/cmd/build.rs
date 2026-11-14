@@ -4,7 +4,7 @@ use super::load_config;
 use crate::Network;
 use clap::Args;
 use registry_core::BuildConfig;
-use registry_sdk::{CtlBlobs, archive, doctor::builder_tag, image_id, rebuild, upload_archive};
+use registry_sdk::{CtlBlobs, archive, doctor::builder_tag, image_id, rebuild_with, upload_archive, Sandbox};
 use serde_json::json;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -61,7 +61,9 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
             d
         }
     };
-    let elf = rebuild(&c.src, &cfg, &out).map_err(|e| e.to_string())?;
+    // Your own checkout is not vendored and needs crates.io and maybe the image; `verify` builds with the strict default.
+    let sb = Sandbox { allow_crates_io: true, allow_image_pull: true, ..Sandbox::default() };
+    let elf = rebuild_with(&c.src, &cfg, &out, &sb).map_err(|e| e.to_string())?;
     let id = image_id(&elf).map_err(|e| e.to_string())?;
     if as_json {
         println!("{}", json!({"image_id": id, "elf": elf, "builder": cfg.builder}));
