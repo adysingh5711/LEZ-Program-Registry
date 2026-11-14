@@ -3,3 +3,5 @@
 
 pub mod config;
 pub use config::Config;
+pub mod chain;
+pub use chain::{Chain, ChainError, RpcChain, TxStatus};
