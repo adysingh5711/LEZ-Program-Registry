@@ -1,0 +1,16 @@
+# On-chain guest: a thin actor wrapper on lee_core (ADR-01, ADR-16). All rules live in registry_core.
+# Member of the workspace but not a default member: it builds for riscv32im only, through scripts/build-guest.sh.
+[package]
+name = "registry"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[[bin]]
+name = "registry"
+path = "src/main.rs"
+
+[dependencies]
+lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone.git", tag = "v0.4.0-rc3", default-features = false }
+registry_core = { path = "../../registry_core" }
+borsh = { version = "1", features = ["derive"] }
