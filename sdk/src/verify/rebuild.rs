@@ -140,17 +140,6 @@ pub fn rebuild_with(src_dir: &Path, cfg: &BuildConfig, out_dir: &Path, sb: &Sand
     Ok(elf)
 }
 
-/// Image id of an ELF as 64 lowercase hex digits (the loader's rule, via `r0vm --id`).
-/// ponytail: shells out to r0vm; P3-07 replaces it with the in-process computation.
-pub fn image_id(elf: &Path) -> Result<String, SdkError> {
-    let o = Command::new("r0vm").args(["--id", "--elf"]).arg(elf).output().map_err(|e| err(format!("r0vm: {e}")))?;
-    let id = String::from_utf8_lossy(&o.stdout).trim().to_ascii_lowercase();
-    if !o.status.success() || id.len() != 64 {
-        return Err(err(format!("r0vm --id failed: {}", String::from_utf8_lossy(&o.stderr).trim())));
-    }
-    Ok(id)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

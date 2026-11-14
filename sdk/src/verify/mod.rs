@@ -3,7 +3,9 @@
 pub mod archive;
 pub mod rebuild;
 pub use archive::archive;
-pub use rebuild::{Sandbox, image_id, rebuild, rebuild_with};
+pub use rebuild::{Sandbox, rebuild, rebuild_with};
+pub mod image;
+pub use image::{image_id, user_elf};
 pub mod scan;
 pub use scan::{Scan, scan};
 pub mod source;

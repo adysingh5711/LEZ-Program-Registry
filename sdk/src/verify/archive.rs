@@ -208,7 +208,7 @@ mod tests {
         Archive::new(a.as_slice()).unpack(&src).unwrap();
         // The tree has vendor/, so rebuild() runs the container with the network off (see rebuild.rs).
         let elf = crate::verify::rebuild(&src, &cfg, &d.path().join("out")).unwrap();
-        let id = crate::verify::image_id(&elf).unwrap();
+        let id = hex::encode(crate::verify::image_id(crate::verify::user_elf(&std::fs::read(&elf).unwrap()).unwrap()).unwrap());
         let want = std::fs::read_to_string(repo.join("artifacts/image_id.txt")).unwrap();
         assert_eq!(id, want.trim());
     }
