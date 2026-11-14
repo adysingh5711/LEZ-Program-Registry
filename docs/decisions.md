@@ -61,6 +61,17 @@ Shape choices that make the SPEL IDL complete:
 Recheck at every phase boundary: when SPEL pins rc3 or later, `spel send`
 becomes a documented second client. The guest does not change.
 
+Upgrade path to a SPEL-only client: the hybrid keeps this open. SPEL 0.4 is
+client side only, so the guest and the on-chain layout stay as they are. After
+SPEL pins rc3 or later, four small changes follow. Bump the SPEL pin and
+regenerate the IDL. Let `scripts/deploy.sh` call `spel deploy`. Add a
+`spel.toml` that names the program address and the IDL. Turn on the
+end-to-end step that registers through `spel send`. That step reports SKIP
+until then. The SDK stays on the wallet library, because SPEL has no library
+for quotes, read-back receipts, the index or `verify`. A future SPEL guest
+framework changes one file, the wrapper. The new image needs a header update,
+which is possible only before the freeze (ADR-13).
+
 ### ADR-02, ADR-05, cost and loader check: proven by spikes
 
 | Question | Result | Decision |
