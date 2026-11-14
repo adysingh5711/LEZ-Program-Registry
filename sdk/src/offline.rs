@@ -4,8 +4,10 @@
 use crate::chain::Chain;
 use crate::config::{Config, Id};
 use crate::error::SdkError;
+use crate::idl::{IdlStatus, fetch_idl};
 use crate::index::{self, Index, cache_path, sync_at};
 use crate::resolve::{Freshness, Resolved, resolve};
+use crate::storage::Blobs;
 use registry_core::Kind;
 use std::env;
 use std::path::{Path, PathBuf};
@@ -49,23 +51,23 @@ pub fn list_at(chain: &impl Chain, cfg: &Config, full: bool, path: &Path) -> Res
     }
 }
 
-pub fn resolve_or_cache(chain: &impl Chain, cfg: &Config, program: Id) -> Result<(Resolved, Source), SdkError> {
-    resolve_or_cache_at(chain, cfg, program, &path(cfg)?)
+pub fn resolve_or_cache(chain: &impl Chain, blobs: Option<&dyn Blobs>, cfg: &Config, program: Id) -> Result<(Resolved, Source), SdkError> {
+    resolve_or_cache_at(chain, blobs, cfg, program, &path(cfg)?)
 }
 
-pub fn resolve_or_cache_at(chain: &impl Chain, cfg: &Config, program: Id, path: &Path) -> Result<(Resolved, Source), SdkError> {
-    match resolve(chain, cfg, program) {
+pub fn resolve_or_cache_at(chain: &impl Chain, blobs: Option<&dyn Blobs>, cfg: &Config, program: Id, path: &Path) -> Result<(Resolved, Source), SdkError> {
+    match resolve(chain, blobs, cfg, program) {
         Ok(r) => Ok((r, Source::Live)),
         Err(e @ SdkError::Rpc(_)) => {
             let (idx, src) = cached(path, e)?;
-            Ok((from_index(&idx, program), src))
+            Ok((from_index(&idx, blobs, program), src))
         }
         Err(e) => Err(e),
     }
 }
 
 /// What the index knew at sync time. The header's immutability is not stored, so it reads false.
-fn from_index(idx: &Index, program: Id) -> Resolved {
+fn from_index(idx: &Index, blobs: Option<&dyn Blobs>, program: Id) -> Resolved {
     let mine = || idx.entries.values().filter(|i| i.entry.program.0 == program);
     let deployer = mine().find(|i| i.entry.kind == Kind::Deployer);
     let freshness = deployer.map(|i| match i.live_image_id {
@@ -74,6 +76,7 @@ fn from_index(idx: &Index, program: Id) -> Resolved {
         Some(_) => Freshness::Stale,
     });
     Resolved {
+        idl: deployer.map_or(IdlStatus::NotConfigured, |i| fetch_idl(blobs, &i.entry)),
         entry: deployer.map(|i| i.entry.clone()),
         kind: deployer.map(|i| i.entry.kind),
         freshness,
@@ -147,13 +150,13 @@ mod tests {
 
         let (idx, src) = list_at(&c, &cfg(), false, &path).unwrap();
         assert_eq!((idx.entries.len(), src), (1, Source::Live));
-        assert_eq!(resolve_or_cache_at(&c, &cfg(), P, &path).unwrap().1, Source::Live);
+        assert_eq!(resolve_or_cache_at(&c, None, &cfg(), P, &path).unwrap().1, Source::Live);
 
         c.down.set(true);
         let (idx, src) = list_at(&c, &cfg(), false, &path).unwrap();
         assert_eq!(idx.entries.len(), 1);
         assert!(matches!(src, Source::Cache { age_secs } if age_secs < 60));
-        let (r, src) = resolve_or_cache_at(&c, &cfg(), P, &path).unwrap();
+        let (r, src) = resolve_or_cache_at(&c, None, &cfg(), P, &path).unwrap();
         assert!(matches!(src, Source::Cache { .. }));
         assert_eq!(r.entry.unwrap().name, "counter");
         assert_eq!((r.kind, r.freshness), (Some(Kind::Deployer), Some(Freshness::Fresh)));
@@ -166,7 +169,7 @@ mod tests {
         let c = Flaky::default();
         c.down.set(true);
         assert!(matches!(list_at(&c, &cfg(), false, &path), Err(SdkError::Rpc(_))));
-        assert!(matches!(resolve_or_cache_at(&c, &cfg(), P, &path), Err(SdkError::Rpc(_))));
+        assert!(matches!(resolve_or_cache_at(&c, None, &cfg(), P, &path), Err(SdkError::Rpc(_))));
     }
 
     #[test]
@@ -179,6 +182,6 @@ mod tests {
         // a registry account holding the root record is a decode error, not an outage
         let root = State::Root(Root { layout: LAYOUT, head: None, count: 0 });
         c.inner.set_state(P, REG, encode_record(&root));
-        assert!(matches!(resolve_or_cache_at(&c, &cfg(), P, &path), Err(SdkError::Decode(_))));
+        assert!(matches!(resolve_or_cache_at(&c, None, &cfg(), P, &path), Err(SdkError::Decode(_))));
     }
 }

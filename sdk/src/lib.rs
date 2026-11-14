@@ -8,6 +8,8 @@ pub use chain::{Chain, ChainError, RpcChain, TxStatus};
 pub mod error;
 pub use error::{SdkError, tx_reason};
 pub mod loader;
+pub mod idl;
+pub use idl::{IdlStatus, fetch_idl};
 pub mod resolve;
 pub use resolve::{Freshness, Resolved, resolve};
 pub mod index;

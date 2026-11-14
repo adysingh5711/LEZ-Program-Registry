@@ -6,7 +6,9 @@
 use crate::chain::Chain;
 use crate::config::{Config, Id};
 use crate::error::SdkError;
+use crate::idl::{IdlStatus, fetch_idl};
 use crate::loader::read_header;
+use crate::storage::Blobs;
 use registry_core::{AccountId, DecodeError, Entry, Kind, State, decode_record};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,9 +33,12 @@ pub struct Resolved {
     pub header_immutable: bool,
     /// The registry account holds a layout newer than this client reads (entry is `None`).
     pub unsupported_layout: Option<u8>,
+    /// The IDL behind the entry, or why it is not there. Never fails the lookup. `NotConfigured` when there is no entry.
+    pub idl: IdlStatus,
 }
 
-pub fn resolve(chain: &impl Chain, cfg: &Config, program: Id) -> Result<Resolved, SdkError> {
+/// `blobs` is the user's storage client; `None` still serves an IDL that is in the blob cache.
+pub fn resolve(chain: &impl Chain, blobs: Option<&dyn Blobs>, cfg: &Config, program: Id) -> Result<Resolved, SdkError> {
     let mut unsupported_layout = None;
     let (entry, third_party_count) = match chain.get_actor_state(program, cfg.registry_id)? {
         None => (None, 0),
@@ -55,8 +60,10 @@ pub fn resolve(chain: &impl Chain, cfg: &Config, program: Id) -> Result<Resolved
         (Some(_), None) => None,
         (Some(h), Some(e)) => Some(if h.image_id == e.image_id { Freshness::Fresh } else { Freshness::Stale }),
     };
+    let idl = entry.as_ref().map_or(IdlStatus::NotConfigured, |e| fetch_idl(blobs, e));
     Ok(Resolved {
         kind: entry.as_ref().map(|e| e.kind),
+        idl,
         entry,
         freshness,
         third_party_count,
@@ -105,7 +112,7 @@ mod tests {
         let c = MemChain::default();
         plant_entry(&c, Some(entry([2; 32])), 3);
         plant_header(&c, [2; 32], true);
-        let r = resolve(&c, &cfg(), P).unwrap();
+        let r = resolve(&c, None, &cfg(), P).unwrap();
         assert_eq!(r.entry, Some(entry([2; 32])));
         assert_eq!((r.kind, r.freshness, r.third_party_count, r.header_immutable), (Some(Kind::Deployer), Some(Freshness::Fresh), 3, true));
     }
@@ -115,7 +122,7 @@ mod tests {
         let c = MemChain::default();
         plant_entry(&c, Some(entry([2; 32])), 0);
         plant_header(&c, [3; 32], false);
-        let r = resolve(&c, &cfg(), P).unwrap();
+        let r = resolve(&c, None, &cfg(), P).unwrap();
         assert_eq!((r.freshness, r.header_immutable), (Some(Freshness::Stale), false));
     }
 
@@ -123,21 +130,21 @@ mod tests {
     fn no_header_is_not_a_program() {
         let c = MemChain::default();
         plant_entry(&c, Some(entry([2; 32])), 0);
-        assert_eq!(resolve(&c, &cfg(), P).unwrap().freshness, Some(Freshness::NotAProgram));
+        assert_eq!(resolve(&c, None, &cfg(), P).unwrap().freshness, Some(Freshness::NotAProgram));
         // a segment account is not a header either
         c.set_state(P, LOADER_ID, vec![1, 0, 0, 0, 0, 0]);
-        assert_eq!(resolve(&c, &cfg(), P).unwrap().freshness, Some(Freshness::NotAProgram));
+        assert_eq!(resolve(&c, None, &cfg(), P).unwrap().freshness, Some(Freshness::NotAProgram));
     }
 
     #[test]
     fn unregistered_program_has_no_entry() {
         let c = MemChain::default();
         plant_header(&c, [2; 32], true);
-        let r = resolve(&c, &cfg(), P).unwrap();
+        let r = resolve(&c, None, &cfg(), P).unwrap();
         assert_eq!((r.entry, r.kind, r.freshness, r.third_party_count, r.header_immutable), (None, None, None, 0, true));
         // third-party entries only, no deployer entry
         plant_entry(&c, None, 2);
-        let r = resolve(&c, &cfg(), P).unwrap();
+        let r = resolve(&c, None, &cfg(), P).unwrap();
         assert_eq!((r.entry, r.third_party_count), (None, 2));
     }
 
@@ -146,7 +153,7 @@ mod tests {
         let c = MemChain::default();
         c.set_state(P, REG, vec![0, 9, 9]);
         plant_header(&c, [2; 32], true);
-        let r = resolve(&c, &cfg(), P).unwrap();
+        let r = resolve(&c, None, &cfg(), P).unwrap();
         assert_eq!((r.entry, r.unsupported_layout, r.freshness, r.header_immutable), (None, Some(9), None, true));
     }
 
@@ -156,6 +163,21 @@ mod tests {
         c.set_state(P, REG, vec![0, 9, 9]); // unsupported layout
         let root = State::Root(registry_core::Root { layout: LAYOUT, head: None, count: 0 });
         c.set_state(P, REG, encode_record(&root));
-        assert!(matches!(resolve(&c, &cfg(), P), Err(SdkError::Decode(_))));
+        assert!(matches!(resolve(&c, None, &cfg(), P), Err(SdkError::Decode(_))));
+    }
+
+    #[test]
+    fn idl_never_fails_the_lookup() {
+        use crate::{IdlStatus, storage::MemBlobs};
+        let c = MemChain::default();
+        // a hash no cache holds: with no storage the entry still resolves, the IDL says why not
+        let e = Entry { idl_cid: "cid".into(), idl_sha256: [0xA5; 32], ..entry([2; 32]) };
+        plant_entry(&c, Some(e.clone()), 0);
+        plant_header(&c, [2; 32], true);
+        let r = resolve(&c, None, &cfg(), P).unwrap();
+        assert_eq!((r.entry, r.idl), (Some(e), IdlStatus::NotConfigured));
+        // storage that has nothing: still not an error
+        let r = resolve(&c, Some(&MemBlobs::default()), &cfg(), P).unwrap();
+        assert!(matches!(r.idl, IdlStatus::Unresolvable(_)));
     }
 }
