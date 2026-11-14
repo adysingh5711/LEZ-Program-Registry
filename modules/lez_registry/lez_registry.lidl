@@ -1,0 +1,14 @@
+module lez_registry {
+  version "0.1.0"
+  description "LEZ program registry: JSON text in, JSON text out (or text starting with error: )"
+  method resolveProgram(args: tstr) -> tstr
+  method getIdl(args: tstr) -> tstr
+  method listEntries(args: tstr) -> tstr
+  method searchEntries(args: tstr) -> tstr
+  method entriesByAuthor(args: tstr) -> tstr
+  method thirdPartyEntries(args: tstr) -> tstr
+  method localMark(args: tstr) -> tstr
+  method setLocalMark(args: tstr) -> tstr
+  method getConfig(args: tstr) -> tstr
+  method setConfig(args: tstr) -> tstr
+}

@@ -1,0 +1,23 @@
+{
+  "name": "lez_registry",
+  "display_name": "LEZ Program Registry",
+  "version": "0.1.0",
+  "type": "core",
+  "interface": "cdylib",
+  "category": "blockchain",
+  "description": "Resolve, search and verify programs in the LEZ program registry",
+  "main": "lez_registry_plugin",
+  "dependencies": [],
+  "codegen": { "lidl": "lez_registry.lidl", "rust": { "crate": "rust-lib" } },
+  "nix": {
+    "packages": { "build": [], "runtime": [] },
+    "rust": { "toolchain": "1.98.1", "packages": { "build": ["clang", "pkg-config", "rustPlatform.bindgenHook"], "runtime": [] } },
+    "external_libraries": [],
+    "cmake": { "find_packages": [], "extra_sources": [], "extra_include_dirs": [], "extra_link_libraries": [] },
+    "platforms": [
+      { "when": { "os": "linux" },
+        "packages": { "runtime": ["pcsclite"] },
+        "rust": { "packages": { "runtime": ["pcsclite"] } } }
+    ]
+  }
+}
