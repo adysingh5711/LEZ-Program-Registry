@@ -36,3 +36,4 @@ docs/superpowers/
 .lez/
 /artifacts/*.tmp
 /e2e/out/
+/dist/

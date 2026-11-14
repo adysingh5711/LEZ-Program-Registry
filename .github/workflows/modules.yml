@@ -1,0 +1,36 @@
+name: modules
+
+# Portable .lgx of lez_registry (core) and lez_registry_ui on Linux and macOS.
+# The Rust core build is long, so it runs on a tag, on a module change, or by hand.
+on:
+  push:
+    tags: ["v*"]
+    paths: ["modules/**", "ffi/**", "sdk/**", "program/registry_core/**", "artifacts/image_id.txt", "pins.env", "scripts/*lgx*", ".github/workflows/modules.yml"]
+  pull_request:
+    paths: ["modules/**", "ffi/**", "sdk/**", "program/registry_core/**", "artifacts/image_id.txt", "pins.env", "scripts/*lgx*", ".github/workflows/modules.yml"]
+  workflow_dispatch:
+
+jobs:
+  lgx:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, variant: linux-amd64 }
+          - { runner: macos-latest, variant: macos-arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            extra-substituters = https://cache.nix.logos.co/public
+            extra-trusted-public-keys = public:l4HrXgL4nw246+LBh2SOJyhz64BoGegOYLheT/iIAPU=
+      # nix build .#lgx-portable for both modules, manifest round trip, load check, copy to dist/.
+      - run: scripts/build-lgx.sh all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lgx-${{ matrix.variant }}
+          path: dist/*.lgx
+          if-no-files-found: error
