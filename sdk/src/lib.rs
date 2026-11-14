@@ -10,3 +10,5 @@ pub use error::{SdkError, tx_reason};
 pub mod loader;
 pub mod resolve;
 pub use resolve::{Freshness, Resolved, resolve};
+pub mod index;
+pub use index::{Index, Indexed, sync};

@@ -5837,12 +5837,15 @@ dependencies = [
 name = "registry_sdk"
 version = "0.1.0"
 dependencies = [
+ "borsh",
  "bs58",
+ "hex",
  "lee",
  "registry_core",
  "sequencer_service_protocol",
  "sequencer_service_rpc",
  "serde",
+ "serde_json",
  "tempfile",
  "tokio",
  "toml",
