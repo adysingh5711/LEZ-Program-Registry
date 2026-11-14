@@ -32,3 +32,5 @@ pub mod write;
 pub use write::{Effect, KeysAvailable, Plan, Quote, Receipt, RegisterArgs, Submit, UpdateArgs, Wallet, find_entry, keys_available, quote, quote_update, register, update};
 pub mod doctor;
 pub use doctor::{Check, Status, checks};
+pub mod verify;
+pub use verify::{image_id, rebuild};

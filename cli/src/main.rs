@@ -60,7 +60,7 @@ enum Command {
         action: cmd::idl::Action,
     },
     /// Reproducible build of a local checkout
-    Build,
+    Build(cmd::build::Cmd),
     /// Rebuild and compare a registered program
     Verify,
     /// Refresh the local index
@@ -81,6 +81,7 @@ fn main() -> ExitCode {
         Command::Update(c) => cmd::update::run(c, cli.network, cli.json),
         Command::Apply(c) => cmd::apply::run(c, cli.network, cli.json),
         Command::Idl { action } => cmd::idl::run(action, cli.network, cli.json),
+        Command::Build(c) => cmd::build::run(c, cli.json),
         Command::Show(c) => cmd::show::run(c, cli.network, cli.json),
         Command::List => cmd::list::run(cli.network, cli.json),
         Command::Search(c) => cmd::search::run(c, cli.network, cli.json),

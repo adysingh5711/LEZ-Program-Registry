@@ -12,7 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Image id of the registry guest this SDK was built with: 32 bytes as 64 hex digits.
 const BUILT_IN_IMAGE_ID: &str = include_str!("../../artifacts/image_id.txt");
 /// Builder image tag: `BUILDER_TAG` from pins.env, read when this crate is built.
-fn builder_tag() -> &'static str {
+pub fn builder_tag() -> &'static str {
     include_str!("../../pins.env").lines().find_map(|l| l.strip_prefix("BUILDER_TAG=")).unwrap_or("").trim()
 }
 /// Clock skew limits in ms. Registrations carry a 600 s validity window (spike T5).

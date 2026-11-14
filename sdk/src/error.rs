@@ -15,6 +15,8 @@ pub enum SdkError {
     /// The registry program refused a transaction. Holds the short reason.
     Tx(String),
     Config(String),
+    /// A container build or image id computation failed.
+    Build(String),
     /// A write was asked for with no node to send it to.
     Offline,
 }
@@ -28,6 +30,7 @@ impl std::fmt::Display for SdkError {
             Self::Storage(e) => write!(f, "storage: {e}"),
             Self::Tx(e) => write!(f, "refused: {e}"),
             Self::Config(e) => write!(f, "config: {e}"),
+            Self::Build(e) => write!(f, "build: {e}"),
             Self::Offline => f.write_str("offline: no sequencer to send to"),
         }
     }
