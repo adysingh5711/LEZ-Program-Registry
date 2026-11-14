@@ -1,8 +1,14 @@
 //! Rules and data model of the LEZ program registry. No LEZ or host dependency.
 
 pub mod codec;
+pub mod limits;
+pub mod msg;
+pub mod patch;
 pub mod records;
 pub mod seeds;
 
 pub use codec::{DecodeError, decode_record, encode_record};
 pub use records::*;
+pub use limits::{LimitError, validate_fields};
+pub use msg::{EntryFields, Internal, Msg};
+pub use patch::{Patch, apply_patch};
