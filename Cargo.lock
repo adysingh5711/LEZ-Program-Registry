@@ -3702,6 +3702,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lez-registry"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "registry_sdk",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"

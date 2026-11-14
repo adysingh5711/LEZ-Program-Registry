@@ -1,0 +1,89 @@
+//! `lez-registry`: argument parsing and printing only. All logic lives in `registry_sdk`.
+
+mod cmd;
+
+use clap::{Parser, Subcommand, ValueEnum};
+use registry_sdk::Config;
+use std::process::ExitCode;
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum Network {
+    Local,
+    Testnet,
+}
+
+impl Network {
+    /// The profile used while no config file exists.
+    pub fn defaults(self) -> Config {
+        match self {
+            Network::Local => Config::local(&std::env::current_dir().unwrap_or_default()),
+            Network::Testnet => Config::testnet(),
+        }
+    }
+}
+
+#[derive(Parser)]
+#[command(name = "lez-registry", version, about = "LEZ program registry client")]
+struct Cli {
+    /// Profile used while no config file exists
+    #[arg(long, global = true, value_enum, default_value = "local")]
+    network: Network,
+    /// Print JSON for tools
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Show and change settings, trusted publishers and disclosures
+    Config {
+        #[command(subcommand)]
+        action: cmd::config::Action,
+    },
+    /// Create a deployer or third-party entry
+    Register,
+    /// Patch an entry you authored
+    Update,
+    /// Apply a pending update
+    Apply,
+    /// Metadata, kind, freshness, IDL status, local mark
+    Show,
+    /// Enumerate entries from the local index
+    List,
+    /// Search the local index
+    Search,
+    /// Publish, fetch or check an IDL
+    Idl,
+    /// Reproducible build of a local checkout
+    Build,
+    /// Rebuild and compare a registered program
+    Verify,
+    /// Refresh the local index
+    Sync,
+    /// Re-host IDLs and source archives on your storage node
+    Pin,
+    /// Counts for adoption evidence
+    Stats,
+    /// Check the local setup
+    Doctor,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let result = match cli.command {
+        Command::Config { action } => cmd::config::run(action, cli.network, cli.json),
+        _ => {
+            eprintln!("not yet");
+            return ExitCode::from(1);
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::from(1)
+        }
+    }
+}

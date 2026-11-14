@@ -1,0 +1,18 @@
+[package]
+name = "lez-registry"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[[bin]]
+name = "lez-registry"
+path = "src/main.rs"
+
+[dependencies]
+registry_sdk = { path = "../sdk" }
+# Already in the tree through the LEZ wallet crate (same version, derive feature).
+clap = { version = "4.5", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
