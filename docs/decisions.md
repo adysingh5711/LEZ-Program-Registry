@@ -72,6 +72,8 @@ for quotes, read-back receipts, the index or `verify`. A future SPEL guest
 framework changes one file, the wrapper. The new image needs a header update,
 which is possible only before the freeze (ADR-13).
 
+Recheck: stock SPEL (80a677c) cannot encode `Vec<String>` nested in a struct (`EntryFields.tags`), so `spel send` skips before it reaches the rc3 `-32602` error. When SPEL pins rc3 or later, re-test this encoding as well as the proof request.
+
 ### ADR-02, ADR-05, cost and loader check: proven by spikes
 
 | Question | Result | Decision |

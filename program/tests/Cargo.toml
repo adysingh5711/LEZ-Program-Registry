@@ -1,0 +1,15 @@
+# Runs the built guest (artifacts/registry.bin) through the LEZ host executor. Shared with the bench crate (P1-10).
+[package]
+name = "registry_program_tests"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+anyhow = "1"
+borsh = { version = "1", features = ["derive"] }
+lee = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3" }
+lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3", features = ["host"] }
+registry_core = { path = "../registry_core" }
+risc0-zkvm = { version = "3.0.5", default-features = false, features = ["std"] }

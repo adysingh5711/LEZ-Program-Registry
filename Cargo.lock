@@ -2062,10 +2062,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "borsh",
- "lee",
- "lee_core",
  "registry_core",
- "risc0-zkvm",
+ "registry_program_tests",
 ]
 
 [[package]]
@@ -2078,6 +2076,18 @@ dependencies = [
  "proptest",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "registry_program_tests"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "borsh",
+ "lee",
+ "lee_core",
+ "registry_core",
+ "risc0-zkvm",
 ]
 
 [[package]]

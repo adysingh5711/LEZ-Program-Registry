@@ -2,64 +2,20 @@
 //! with the risc0 executor, the way LEZ `tools/cycle_bench` does. Prints docs/cycles.md to stdout.
 //! Regenerate: `cargo run -p registry_bench --release > docs/cycles.md`
 
-use std::collections::HashMap;
-
-use anyhow::{Result, anyhow};
-use lee::{AccountId as Id, program::Program};
-use lee_core::{
-    RootCall,
-    account::{Actor, ActorState},
-    execution_state::{ExecutionEnvironment, PublicExecutionContext, TransactionEntry, TransitionView, WholeExecution},
-    from_frame,
-    program::{ReceiveInput, Transition},
-};
+use anyhow::Result;
 use registry_core::{
     AccountId as RId, BuildConfig, EntryFields, Kind, Msg, Patch,
     handler::{entry_addr, root_addr},
 };
-use risc0_zkvm::{ExecutorEnv, default_executor};
+use registry_program_tests::{Runner, rid};
 
 // Base fee floor (T7: fee = cycles * 8 + wire_bytes * 8 at the floor) and the wire envelope seen in T7.
 const BASE_FEE: u64 = 8;
 const ENVELOPE: u64 = 1_200; // ponytail: T7 envelope (2 signatures); a one-signature tx is a little smaller
 
-struct Meter<'a> {
-    program: &'a Program,
-    states: HashMap<Actor, ActorState>,
-    rows: Vec<(Id, u64, u32)>, // account, user_cycles, max segment po2
-}
-
-impl ExecutionEnvironment for Meter<'_> {
-    type Error = anyhow::Error;
-    fn handle_message(&mut self, input: &ReceiveInput, _: &TransitionView<'_>) -> Result<Transition> {
-        let mut b = ExecutorEnv::builder();
-        Program::write_receive_input(input, &mut b)?;
-        let info = default_executor().execute(b.build()?, self.program.elf())?;
-        let po2 = info.segments.iter().map(|s| s.po2).max().unwrap_or(0);
-        self.rows.push((input.receiver.account_id, info.cycles(), po2));
-        let payload = from_frame(&info.journal.bytes).ok_or_else(|| anyhow!("bad journal frame"))?;
-        Ok(borsh::from_slice(payload)?)
-    }
-    fn public_actor_state(&mut self, a: Actor) -> Result<ActorState> {
-        Ok(self.states.get(&a).cloned().unwrap_or_default())
-    }
-    fn admits(&mut self, _: Id) -> Result<bool> {
-        Ok(true)
-    }
-}
-
 struct Bench {
-    program: Program,
-    spk: Id,
-    states: HashMap<Actor, ActorState>,
+    runner: Runner,
     out: String,
-}
-
-fn rid(a: Id) -> RId {
-    RId(*a.value())
-}
-fn lid(a: RId) -> Id {
-    Id::new(a.0)
 }
 
 fn fields(name: &str, full: bool) -> EntryFields {
@@ -86,25 +42,12 @@ fn fields(name: &str, full: bool) -> EntryFields {
 impl Bench {
     /// One transaction: `signer` is the author actor, `extra_auth` are further signers (P for a deployer entry).
     fn tx(&mut self, op: &str, msg: &Msg, signer: RId, extra_auth: &[RId], actors: &[RId], hop_names: &[&str]) -> Result<()> {
-        let spk = self.spk;
-        let acts: Vec<Actor> = actors.iter().map(|a| Actor::new(lid(*a), spk)).collect();
-        let mut auth = vec![lid(signer)];
-        auth.extend(extra_auth.iter().map(|a| lid(*a)));
-        let ctx = PublicExecutionContext::new(acts.clone(), auth);
         let bytes = borsh::to_vec(msg)?;
-        let mut m = Meter { program: &self.program, states: self.states.clone(), rows: vec![] };
-        let root = RootCall { to: Actor::new(lid(signer), spk), message: bytes.clone() };
-        let outcome = WholeExecution::new(ctx, TransactionEntry::Sync(root), Vec::new(), None, &[])?.execute(&mut m)?;
-        // keep post-states for the next transaction (update needs the entry the register wrote)
-        for (acc, data) in outcome.public.accounts {
-            if let Some(s) = data.actor_states.get(&spk) {
-                self.states.insert(Actor::new(acc, spk), s.clone());
-            }
-        }
-        anyhow::ensure!(m.rows.len() == hop_names.len(), "{op}: {} hops, expected {}", m.rows.len(), hop_names.len());
-        let total: u64 = m.rows.iter().map(|r| r.1).sum();
+        let hops = self.runner.tx(msg, signer, extra_auth, actors)?;
+        anyhow::ensure!(hops.len() == hop_names.len(), "{op}: {} hops, expected {}", hops.len(), hop_names.len());
+        let total: u64 = hops.iter().map(|h| h.cycles).sum();
         let wire = bytes.len() as u64 + ENVELOPE;
-        for (i, (_, c, po2)) in m.rows.iter().enumerate() {
+        for (i, (c, po2)) in hops.iter().map(|h| (h.cycles, h.po2)).enumerate() {
             self.out += &format!("| {op} | {} {} | {c} | 2^{} | 2^{po2} |  |\n", i + 1, hop_names[i], c.next_power_of_two().ilog2());
         }
         self.out += &format!("| {op} | **total** | **{total}** | 2^{} |  | {} |\n", total.next_power_of_two().ilog2(), total * BASE_FEE + wire * BASE_FEE);
@@ -114,12 +57,12 @@ impl Bench {
 
 fn main() -> Result<()> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let program = Program::new(std::fs::read(root.join("artifacts/registry.bin"))?.into())?;
+    let runner = Runner::from_artifact()?;
     let image_id = std::fs::read_to_string(root.join("artifacts/image_id.txt"))?;
     let pins = std::fs::read_to_string(root.join("pins.env"))?;
     let tag = pins.lines().find_map(|l| l.strip_prefix("LEZ_TAG=")).unwrap_or("?");
-    let spk = Id::from_builtin_program(program.id());
-    let mut b = Bench { program, spk, states: HashMap::new(), out: String::new() };
+    let spk = runner.spk;
+    let mut b = Bench { runner, out: String::new() };
 
     let (a, p, c) = (RId([1; 32]), RId([2; 32]), RId([3; 32]));
     let spk_r = rid(spk);
