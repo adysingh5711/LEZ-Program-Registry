@@ -72,6 +72,11 @@ fn to_c(s: &str) -> *mut c_char {
 
 /// The reply text for one method call. Public so Rust callers and tests skip the C strings.
 pub fn call(method: &str, input: &str) -> String {
+    call_with(method, input, &|cfg| Box::new(CtlBlobs::new(cfg)))
+}
+
+/// [`call`] with the blob transport chosen by the caller. The Core Module passes its `storage_module` client.
+pub fn call_with(method: &str, input: &str, blobs: &dyn Fn(&Config) -> Box<dyn Blobs>) -> String {
     if !METHODS.contains(&method) {
         return format!("error: unknown method `{method}`");
     }
@@ -85,7 +90,7 @@ pub fn call(method: &str, input: &str) -> String {
         "setConfig" => set_config(&args),
         _ => load_config().and_then(|cfg| {
             let chain = RpcChain::new(&cfg.sequencer_url).map_err(|e| e.to_string())?;
-            dispatch(&chain, Some(&CtlBlobs::new(&cfg)), &cfg, method, &args)
+            dispatch(&chain, Some(blobs(&cfg).as_ref()), &cfg, method, &args)
         }),
     };
     match r {

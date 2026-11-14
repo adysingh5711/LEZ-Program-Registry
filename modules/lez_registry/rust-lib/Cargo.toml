@@ -20,3 +20,10 @@ serde_json = "1"
 logos-rust-sdk = { path = "../logos-rust-sdk-src" }
 # The flake copies ffi/, sdk/ and program/registry_core/ into repo/ with this layout and rewrites the path.
 registry_ffi = { path = "../../../ffi" }
+# The module's own transport (src/storage.rs) implements the SDK's `Blobs`. Same repo/ layout as above.
+registry_sdk = { path = "../../../sdk" }
+sha2 = "0.10.8"
+hex = "0.4"
+
+[dev-dependencies]
+registry_core = { path = "../../../program/registry_core" }

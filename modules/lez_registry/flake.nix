@@ -16,6 +16,12 @@
       url = "github:oxalica/rust-overlay/b2ccad3b67335d368eef49ec48b9c8166858e73d";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Input name must equal the dependency name in metadata.json. The typed client is generated from it;
+    # the .lgx of storage_module is installed into Basecamp on its own. STORAGE_MODULE_TAG in pins.env.
+    storage_module = {
+      url = "github:logos-co/logos-storage-module/v3.0.2";
+      inputs.logos-module-builder.follows = "logos-module-builder";
+    };
     nixpkgs.follows = "logos-module-builder/nixpkgs";
   };
 
@@ -38,7 +44,10 @@
         cp ${../../artifacts/image_id.txt} $out/rust-lib/repo/artifacts/image_id.txt
         cp ${../../pins.env} $out/rust-lib/repo/pins.env
         chmod -R u+w $out
-        substituteInPlace $out/rust-lib/Cargo.toml --replace-fail '../../../ffi' 'repo/ffi'
+        substituteInPlace $out/rust-lib/Cargo.toml \
+          --replace-fail '../../../ffi' 'repo/ffi' \
+          --replace-fail '../../../sdk' 'repo/sdk' \
+          --replace-fail '../../../program/registry_core' 'repo/program/registry_core'
         # Cargo adopts the copies as workspace members and would then vendor their dev-dependencies
         # (proptest, lee, ...). Drop those sections: the lock is cut from the stripped tree.
         for f in ffi sdk program/registry_core; do

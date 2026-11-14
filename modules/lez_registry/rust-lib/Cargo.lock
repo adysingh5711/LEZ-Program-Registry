@@ -3705,9 +3705,13 @@ dependencies = [
 name = "lez_registry"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "logos-rust-sdk",
+ "registry_core",
  "registry_ffi",
+ "registry_sdk",
  "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

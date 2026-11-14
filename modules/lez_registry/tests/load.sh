@@ -3,6 +3,8 @@
 # Usage: tests/load.sh path/to/lez_registry.lgx
 # Needs `logoscore` and `lgpm`: set LOGOSCORE and LGPM, or leave them unset to build both at the
 # revisions of the builder doctest (cross-language-composition-reverse) with nix.
+# The module depends on storage_module (metadata.json): set STORAGE_LGX to its .lgx, or leave it unset
+# to build the one at STORAGE_MODULE_TAG (pins.env) with nix.
 # Everything runs under a scratch HOME and modules folder. The daemon always stops on exit.
 set -euo pipefail
 lgx=$(cd "$(dirname "${1:?usage: load.sh <lez_registry.lgx>}")" && pwd)/$(basename "$1")
@@ -33,7 +35,14 @@ trap stop EXIT
 mkdir -p "$tmp/modules"
 # The daemon needs its bundled helper modules next to ours (capability_module).
 [ -z "${MODULES_SRC:-}" ] || cp -RL "$MODULES_SRC"/. "$tmp/modules"/
-"$LGPM" --modules-dir "$tmp/modules" --allow-unsigned install --file "$lgx" | grep -q "Installed to:"
+if [ -z "${STORAGE_LGX:-}" ]; then
+  . "$(dirname "$0")/../../../pins.env"
+  nix build "github:logos-co/logos-storage-module/$STORAGE_MODULE_TAG#lgx" --out-link "$tmp/storage"
+  STORAGE_LGX=$(ls "$tmp"/storage/*.lgx)
+fi
+for f in "$STORAGE_LGX" "$lgx"; do
+  "$LGPM" --modules-dir "$tmp/modules" --allow-unsigned install --file "$f" | grep -q "Installed to:"
+done
 
 "$LOGOSCORE" -D -m "$tmp/modules" >"$tmp/daemon.log" 2>&1 &
 PID=$!

@@ -7,7 +7,7 @@
   "category": "blockchain",
   "description": "Resolve, search and verify programs in the LEZ program registry",
   "main": "lez_registry_plugin",
-  "dependencies": [],
+  "dependencies": ["storage_module"],
   "codegen": { "lidl": "lez_registry.lidl", "rust": { "crate": "rust-lib" } },
   "nix": {
     "packages": { "build": [], "runtime": [] },
