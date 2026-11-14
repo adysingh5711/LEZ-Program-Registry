@@ -1,7 +1,7 @@
 //! `build`: reproducible container build of a local checkout; prints the image id.
 
 use super::load_config;
-use crate::Network;
+use crate::{NetFlags, Network};
 use clap::Args;
 use registry_core::BuildConfig;
 use registry_sdk::{CtlBlobs, archive, doctor::builder_tag, image_id, rebuild_with, upload_archive, user_elf, Sandbox};
@@ -38,7 +38,7 @@ pub struct Cmd {
     commit: String,
 }
 
-pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> {
+pub fn run(c: Cmd, network: Network, as_json: bool, net: &NetFlags) -> Result<ExitCode, String> {
     let cfg = BuildConfig {
         builder: c.builder.unwrap_or_else(|| builder_tag().into()), manifest_path: c.manifest, bin: c.bin, features: c.features, locked: true,
     };
@@ -62,7 +62,8 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
         }
     };
     // Your own checkout is not vendored and needs crates.io and maybe the image; `verify` builds with the strict default.
-    let sb = Sandbox { allow_crates_io: true, allow_image_pull: true, ..Sandbox::default() };
+    // --offline closes both; --builder-local loads the image from a tar instead of pulling it.
+    let sb = Sandbox { allow_crates_io: !net.offline, allow_image_pull: !net.offline && net.builder_local.is_none(), builder_tar: net.builder_local.clone(), ..Sandbox::default() };
     let elf = rebuild_with(&c.src, &cfg, &out, &sb).map_err(|e| e.to_string())?;
     let bin = std::fs::read(&elf).map_err(|e| e.to_string())?;
     let id = hex::encode(image_id(user_elf(&bin).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?);

@@ -2,6 +2,7 @@
 //! (`scripts/build-guest.sh` calls it through `lez-registry build`): only the container output
 //! gives the image id the loader computes.
 
+use crate::disclosure::announce;
 use crate::error::SdkError;
 use registry_core::BuildConfig;
 use std::path::{Path, PathBuf};
@@ -109,13 +110,18 @@ pub fn rebuild_with(src_dir: &Path, cfg: &BuildConfig, out_dir: &Path, sb: &Sand
             return Err(err(format!("docker load -i {tar} failed")));
         }
     }
-    if !sb.allow_image_pull && !docker_ok(&["image", "inspect", &format!("risczero/risc0-guest-builder:{tag}")]) {
-        return Err(err(format!("builder image risczero/risc0-guest-builder:{tag} is not local and image pull is off (allow_image_pull, or load a tar)")));
+    if !docker_ok(&["image", "inspect", &format!("risczero/risc0-guest-builder:{tag}")]) {
+        if !sb.allow_image_pull {
+            return Err(err(format!("builder image risczero/risc0-guest-builder:{tag} is not local and image pull is off (--allow-image-pull, or --builder-local <tar>)")));
+        }
+        announce("docker.io", "the builder image", "--builder-local");
     }
     // A vendored tree builds with the network off no matter what the caller allows.
     let net = sb.allow_crates_io && !src.join("vendor").is_dir();
     let mut flags = vec!["--memory".to_string(), sb.memory.clone(), "--cpu-period=100000".into(), format!("--cpu-quota={}", u64::from(sb.cpus) * 100_000)];
-    if !net {
+    if net {
+        announce("crates.io", "Rust dependencies", "--offline");
+    } else {
         flags.extend(["--network".into(), "none".into()]);
     }
     let bin_dir = tempfile::tempdir().map_err(|e| err(e.to_string()))?;

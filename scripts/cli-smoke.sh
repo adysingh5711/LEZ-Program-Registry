@@ -141,6 +141,14 @@ V=$("$CLI" --json verify "$REGP" --elf); echo "$V"
 grep -q '^Match$' "$XDG_CACHE_HOME/verify.txt" && grep -q '^re-run  ' "$XDG_CACHE_HOME/verify.txt" && grep -q 'It does not mean the source is safe' "$XDG_CACHE_HOME/verify.txt" || fail "verify report text"
 "$CLI" show "$REGP" | grep -q '^local mark   verified' || fail "show should list the local mark after a Match"
 
+# Offline switches (Req 19): a vendored archive needs no optional network, so no `network:` line is printed.
+OFF=$("$CLI" verify "$REGP" --no-git --offline 2>&1 >/dev/null | grep -c '^network:' || true)
+[ "$OFF" = 0 ] || fail "verify --no-git --offline printed $OFF network lines"
+"$CLI" verify "$REGP" --no-git --offline > "$XDG_CACHE_HOME/offline.txt" || fail "verify --offline should still be Match"
+grep -q '^Match$' "$XDG_CACHE_HOME/offline.txt" || fail "verify --offline should still be Match"
+"$CLI" about > "$XDG_CACHE_HOME/about.txt"
+[ "$(grep -c ' Off: ' "$XDG_CACHE_HOME/about.txt")" = 3 ] && grep -q '^No analytics are collected\.$' "$XDG_CACHE_HOME/about.txt" || fail "about should list three disclosures"
+
 # A copy of the source with one string changed, registered as a third-party entry about the same program.
 MOD=$REPO/.lez/smoke/modified-source
 git clone -q --local "$REPO" "$MOD"

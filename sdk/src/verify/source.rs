@@ -5,6 +5,7 @@
 
 use super::VerifyError;
 use crate::config::Config;
+use crate::disclosure::{announce, host_of};
 use crate::storage::{BlobError, Blobs};
 use registry_core::Entry;
 use sha2::{Digest, Sha256};
@@ -66,6 +67,10 @@ fn git_checkout(url: &str, commit: &str, dest: &Path) -> Result<(), VerifyError>
         Err(VerifyError::SourceUnavailable(format!("git {} failed: {}", args[0], String::from_utf8_lossy(&o.stderr).trim())))
     };
     git(&["init", "-q"])?;
+    let host = host_of(url);
+    if !host.is_empty() {
+        announce(host, "the source repository", "--no-git");
+    }
     git(&["fetch", "-q", "--depth", "1", "--", url, commit])?;
     git(&["checkout", "-q", "--detach", "FETCH_HEAD"])?;
     let head = git(&["rev-parse", "HEAD"])?;

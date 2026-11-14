@@ -19,7 +19,7 @@ pub use search::{Hit, Query, by_author, search, third_party};
 pub mod offline;
 pub use offline::{Source, list, list_at, resolve_or_cache, resolve_or_cache_at};
 pub mod disclosure;
-pub use disclosure::DISCLOSURES;
+pub use disclosure::{DISCLOSURES, announce, host_of};
 pub mod stats;
 pub use stats::{Stats, parse_exclude, stats, stats_with_marks};
 pub mod marks;

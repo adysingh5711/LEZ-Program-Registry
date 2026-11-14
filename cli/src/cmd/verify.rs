@@ -1,7 +1,7 @@
 //! `verify`: rebuild a registered program from its source and compare with the live program.
 
 use super::{id_arg, kind_name, load_config};
-use crate::Network;
+use crate::{NetFlags, Network};
 use clap::Args;
 use registry_sdk::{CtlBlobs, MATCH_MEANS, Opts, Report, RpcChain, Sandbox, SourceOrigin, Verdict, verify};
 use serde_json::json;
@@ -38,7 +38,7 @@ fn paths(v: &[PathBuf]) -> Vec<String> {
 }
 
 /// The command that repeats this run.
-fn rerun(c: &Cmd, network: Network) -> String {
+fn rerun(c: &Cmd, network: Network, flags: &NetFlags) -> String {
     let net = match network {
         Network::Local => "local",
         Network::Testnet => "testnet",
@@ -50,10 +50,11 @@ fn rerun(c: &Cmd, network: Network) -> String {
     if c.elf {
         s.push_str(" --elf");
     }
+    s.push_str(&flags.repeat());
     s
 }
 
-fn print(r: &Report, c: &Cmd, network: Network) {
+fn print(r: &Report, c: &Cmd, network: Network, net: &NetFlags) {
     let e = &r.entry;
     println!("{}", r.verdict.word());
     match &r.verdict {
@@ -80,12 +81,12 @@ fn print(r: &Report, c: &Cmd, network: Network) {
         None if r.verdict == Verdict::Match => println!("local mark    not written (third-party entry)"),
         None => println!("local mark    not written"),
     }
-    println!("re-run        {}", rerun(c, network));
+    println!("re-run        {}", rerun(c, network, net));
     println!("\n{MATCH_MEANS}");
 }
 
-pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> {
-    let cfg = load_config(network)?;
+pub fn run(c: Cmd, network: Network, as_json: bool, net: &NetFlags) -> Result<ExitCode, String> {
+    let cfg = net.apply(load_config(network)?);
     let program = id_arg(&c.program)?;
     let author = c.third_party.as_deref().map(id_arg).transpose()?;
     let chain = RpcChain::new(&cfg.sequencer_url).map_err(|e| e.to_string())?;
@@ -93,7 +94,7 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
     let opts = Opts {
         third_party_author: author,
         elf: c.elf,
-        sandbox: Sandbox { allow_crates_io: cfg.allow_crates_io, allow_image_pull: cfg.allow_image_pull, ..Sandbox::default() },
+        sandbox: Sandbox { allow_crates_io: cfg.allow_crates_io, allow_image_pull: cfg.allow_image_pull, builder_tar: net.builder_local.clone(), ..Sandbox::default() },
         log: std::env::temp_dir().join(format!("lez-registry-verify-{}.log", c.program)),
         now_ms,
         marks_path: None,
@@ -113,11 +114,11 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
                 "rebuilt_image_id": r.rebuilt_image_id.as_ref().map(hex32), "live_image_id": hex32(&r.live_image_id),
                 "entry_image_id": hex32(&r.entry.image_id), "elf_equal": r.elf_equal,
                 "build_scripts": paths(&r.scan.build_scripts), "proc_macros": paths(&r.scan.proc_macros),
-                "mark_written": r.mark.is_some(), "rerun": rerun(&c, network), "note": MATCH_MEANS,
+                "mark_written": r.mark.is_some(), "rerun": rerun(&c, network, net), "note": MATCH_MEANS,
             })
         );
     } else {
-        print(&r, &c, network);
+        print(&r, &c, network, net);
     }
     Ok(if r.verdict == Verdict::Match { ExitCode::SUCCESS } else { ExitCode::from(1) })
 }
