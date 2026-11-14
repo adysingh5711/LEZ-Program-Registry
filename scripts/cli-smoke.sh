@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end smoke for lez-registry on the local stack: register (dry run, then real), show, list, search,
-# sync, update, show again, plus an unregistered program. Uses the fixture from e2e/fixtures/hello.
+# sync, update, show again, idl push/get/check, pin, stats, plus an unregistered program. Uses the fixture from e2e/fixtures/hello.
 # Starts what is not running (sequencer, storage node, registry, fixture) and stops what it started.
 # Needs Docker (fixture build, skipped when built), logosctl with storage_module (scripts/storage-local.sh).
 # Only the wallet in .lez/local and a throwaway config/cache under .lez/smoke are used.
@@ -105,5 +105,23 @@ rm -rf "$XDG_CACHE_HOME/lez-registry/blobs"
 [ "$(python3 -c "import hashlib,sys; print(hashlib.sha256(open('$XDG_CACHE_HOME/got.json','rb').read()).hexdigest())")" = "$SHA" ] || fail "idl get bytes differ from the pushed hash"
 "$CLI" idl check "$REGP" --file "$XDG_CACHE_HOME/got.json" | grep -q '^match' || fail "fetched IDL should match"
 "$CLI" idl get "$P" >/dev/null || fail "idl get of the fixture entry"
+
+step "pin, stats"
+"$CLI" sync --full >/dev/null
+PIN=$("$CLI" --json pin "$P"); echo "$PIN"
+[ "$(echo "$PIN" | j "d['failed']")" = 0 ] && [ "$(echo "$PIN" | j "d['pinned']")" -ge 1 ] || fail "pin $P: $PIN"
+"$CLI" pin "$REGP" | tee "$XDG_CACHE_HOME/pin.txt"; grep -q 'sha256 ok' "$XDG_CACHE_HOME/pin.txt" || fail "pin $REGP"
+# Entries left by older runs may name content this node never held, so --all may exit 1; ours must be pinned.
+ALL=$("$CLI" --json pin --all || true); echo "$ALL" | j "'\n'.join(('ok   ' if i['pinned'] else 'FAIL ')+i['program']+' '+i['what']+' '+i.get('reason','') for i in d['items'])"
+# One row per CID: our fixture and the registry entry share the pushed IDL.
+[ "$(echo "$ALL" | j "sum(1 for i in d['items'] if i['pinned'] and i['cid']=='$CID')")" = 1 ] || fail "pin --all did not pin our IDL: $ALL"
+ST=$("$CLI" --json stats --by-month --verified); echo "$ST"
+MONTH=$(date -u +%Y-%m)
+[ "$(echo "$ST" | j "d['total']")" -ge 2 ] || fail "stats total: $ST"
+[ "$(echo "$ST" | j "sum(d['by_month'].values())==d['total'] and d['by_month'].get('$MONTH',0)>=2")" = True ] || fail "stats by_month: $ST"
+[ "$(echo "$ST" | j "d['deployer']+d['third_party']==d['total'] and d['authors']>=1 and d['image_ids']>=1")" = True ] || fail "stats split: $ST"
+"$CLI" stats --by-month
+echo "# team accounts" > "$XDG_CACHE_HOME/exclude.txt"; echo "$AUTHOR  # smoke author" >> "$XDG_CACHE_HOME/exclude.txt"
+[ "$("$CLI" --json stats --exclude "$XDG_CACHE_HOME/exclude.txt" | j "d['total']")" = 0 ] || fail "stats --exclude should drop the only author"
 
 echo; echo "PASS: cli-smoke"

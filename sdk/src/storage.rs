@@ -223,6 +223,38 @@ pub fn upload_archive(blobs: &dyn Blobs, bytes: &[u8]) -> Result<(Cid, [u8; 32])
     Ok((blobs.put(bytes)?, sha(bytes)))
 }
 
+/// Outcome of pinning one CID of an entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pinned {
+    /// "idl" or "source".
+    pub what: &'static str,
+    pub cid: Cid,
+    /// `Ok(bytes)` when the node holds the content and its SHA-256 matches the entry; else the reason.
+    pub result: Result<usize, String>,
+}
+
+/// Pin the IDL and the source archive an entry names (Req 52): ask the node to keep them, read the
+/// bytes back and check them against the on-chain SHA-256. An entry with no CID reports nothing.
+pub fn pin_entry(blobs: &dyn Blobs, e: &registry_core::Entry) -> Vec<Pinned> {
+    const CAP: usize = 256 << 20;
+    let idl = (!e.idl_cid.is_empty()).then(|| ("idl", e.idl_cid.clone(), e.idl_sha256));
+    let src = e.source_cid.clone().zip(e.source_sha256).map(|(c, h)| ("source", c, h));
+    idl.into_iter()
+        .chain(src)
+        .map(|(what, cid, want)| {
+            let result = blobs
+                .pin(&cid)
+                .and_then(|()| blobs.get(&cid, CAP, Duration::from_secs(60)))
+                .map_err(|e| e.to_string())
+                .and_then(|b| {
+                    let got = if what == "idl" { idl_sha256(&b).ok() } else { Some(sha(&b)) };
+                    if got == Some(want) { Ok(b.len()) } else { Err("content does not match the on-chain SHA-256".into()) }
+                });
+            Pinned { what, cid, result }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -261,6 +293,32 @@ mod tests {
         assert_eq!(m.get(&cid, 4, Duration::from_secs(1)).unwrap(), b"\x00tar");
         assert!(matches!(m.get(&cid, 3, Duration::from_secs(1)), Err(BlobError::Unresolvable(_))));
         assert!(m.pin(&cid).is_ok() && m.pin("zz").is_err());
+    }
+
+    #[test]
+    fn storage_pin_entry_checks_each_cid_against_the_entry_hashes() {
+        use registry_core::{AccountId, BuildConfig, Entry, Kind};
+        let m = MemBlobs::default();
+        let (idl_cid, idl_h) = publish_idl(&m, br#"{"b":1,"a":2}"#).unwrap();
+        let (src_cid, src_h) = upload_archive(&m, b"tar-bytes").unwrap();
+        let mut e = Entry {
+            layout: 1, kind: Kind::Deployer, program: AccountId([1; 32]), image_id: [2; 32], author: AccountId([3; 32]),
+            name: "n".into(), version: "1".into(), author_label: "a".into(), description: "d".into(), tags: vec![],
+            idl_cid: idl_cid.clone(), idl_sha256: idl_h, source_url: String::new(), source_commit: "c".into(),
+            source_cid: Some(src_cid.clone()), source_sha256: Some(src_h),
+            build: BuildConfig { builder: "b".into(), manifest_path: "m".into(), bin: "x".into(), features: String::new(), locked: true },
+            registered_at_ms: 0, updated_at_ms: 0, revision: 0, seq: 0, prev_global: None, prev_by_author: None, prev_third_party: None,
+        };
+        let r = pin_entry(&m, &e);
+        assert_eq!(r.iter().map(|p| (p.what, p.result.clone())).collect::<Vec<_>>(), [("idl", Ok(13)), ("source", Ok(9))]);
+        // a wrong on-chain hash, a CID the node lacks, and an entry with nothing to pin
+        e.source_sha256 = Some([0; 32]);
+        e.idl_cid = "missing".into();
+        let r = pin_entry(&m, &e);
+        assert!(r.iter().all(|p| p.result.is_err()), "{r:?}");
+        e.idl_cid.clear();
+        e.source_cid = None;
+        assert!(pin_entry(&m, &e).is_empty());
     }
 
     #[test]

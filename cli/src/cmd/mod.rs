@@ -1,9 +1,11 @@
 pub mod config;
 pub mod idl;
 pub mod list;
+pub mod pin;
 pub mod register;
 pub mod search;
 pub mod show;
+pub mod stats;
 pub mod sync;
 pub mod update;
 
