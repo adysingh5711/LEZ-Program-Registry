@@ -5,7 +5,7 @@
   "type": "ui_qml",
   "category": "blockchain",
   "description": "Browse and verify programs in the LEZ program registry",
-  "view": "Main.qml",
+  "view": "qml/Main.qml",
   "icon": "src/icons/registry.png",
   "dependencies": ["lez_registry"],
   "provides": [],

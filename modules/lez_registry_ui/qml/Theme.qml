@@ -1,0 +1,79 @@
+// Design tokens for the LEZ Program Registry UI. Values mirror DESIGN.md; change both together.
+// Not a singleton (a singleton needs a qmldir the host may not load). Main.qml makes ONE
+// `Theme { id: theme }` and hands it down as `required property Theme theme`.
+import QtQuick
+
+QtObject {
+    id: t
+
+    // Ink: surfaces, darkest to lightest. One scheme only (dark): the registry is read at a desk, often at night.
+    readonly property color page: "#12131F"
+    readonly property color panel: "#1A1C2C"
+    readonly property color raised: "#242740"
+    readonly property color edge: "#3A3E5C"        // decorative hairline, 1.4:1, never the only boundary of a control
+    readonly property color edgeStrong: "#6C7196"  // control and focus boundary, >= 3:1 on every surface
+
+    // Ivory: text.
+    readonly property color text: "#F2ECDD"
+    readonly property color textMuted: "#B8B3C4"
+    readonly property color textFaint: "#9390A6"   // smallest text (metadata). >= 4.7:1 on every surface
+
+    // Gold: the one accent. Links, focus, primary action, the seal.
+    readonly property color gold: "#CBA860"
+    readonly property color goldBright: "#E0C283"  // hover, focus ring
+    readonly property color goldInk: "#12131F"      // text on a gold fill
+
+    // Status: objective facts, never a rank (C-7). Always drawn with a mark shape and a word, never colour alone.
+    readonly property color ok: "#7FCBA4"          // verified match
+    readonly property color caution: "#E8955E"     // stale, ageing
+    readonly property color danger: "#EE8393"      // mismatch
+    readonly property color info: "#93B1EE"        // could not conclude: unavailable, build failed, unknown
+
+    // Translucent fills for badges (status colour at 14%).
+    readonly property color goldWash: Qt.rgba(0.796, 0.659, 0.376, 0.14)
+    readonly property color okWash: Qt.rgba(0.498, 0.796, 0.643, 0.14)
+    readonly property color cautionWash: Qt.rgba(0.910, 0.584, 0.369, 0.14)
+    readonly property color dangerWash: Qt.rgba(0.933, 0.514, 0.576, 0.14)
+    readonly property color infoWash: Qt.rgba(0.576, 0.694, 0.933, 0.14)
+    readonly property color scrim: Qt.rgba(0.07, 0.075, 0.12, 0.72)
+
+    // Type. Display: Cormorant Garamond (bundled, SIL OFL). Body: the platform sans. Data: platform mono.
+    readonly property FontLoader displayFont: FontLoader { source: "assets/fonts/CormorantGaramond.ttf" }
+    // Use as `font.family: theme.display`. If the bundled file is missing Qt substitutes its default face.
+    readonly property string display: displayFont.name
+    readonly property string mono: Qt.platform.os === "osx" ? "Menlo" : Qt.platform.os === "windows" ? "Consolas" : "DejaVu Sans Mono"
+    readonly property int sizeHero: 44
+    readonly property int sizeH1: 32
+    readonly property int sizeH2: 22
+    readonly property int sizeBody: 14
+    readonly property int sizeSmall: 12
+    readonly property int sizeData: 13
+
+    // Space (4 px grid) and shape. Corners are nearly square; royalty comes from hairlines, not roundness.
+    readonly property int s1: 4
+    readonly property int s2: 8
+    readonly property int s3: 12
+    readonly property int s4: 16
+    readonly property int s5: 24
+    readonly property int s6: 32
+    readonly property int s7: 48
+    readonly property int s8: 72
+    readonly property int radius: 2
+    readonly property int hairline: 1
+    readonly property int controlHeight: 36
+    readonly property int rowHeight: 56
+    readonly property int contentMax: 880         // body measure of the detail pane
+    readonly property int splitWidth: 1000        // list and detail side by side from this window width
+
+    // Motion: one authored moment (the seal settling), the rest instant.
+    readonly property int motionSeal: 260
+    readonly property int motionFast: 120
+
+    // Patterns (assets/). Opacity ceilings keep them under text contrast: see DESIGN.md "Pattern rules".
+    readonly property url patternGuilloche: Qt.resolvedUrl("assets/guilloche.svg")
+    readonly property url patternChevrons: Qt.resolvedUrl("assets/chevrons.svg")
+    readonly property url patternLattice: Qt.resolvedUrl("assets/lozenge-lattice.svg")
+    readonly property url sealImage: Qt.resolvedUrl("assets/seal.svg")
+    readonly property real patternHeader: 0.16
+    readonly property real patternEmpty: 0.12
+}

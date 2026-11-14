@@ -1,0 +1,219 @@
+# LEZ Program Registry UI: design direction
+
+Royal minimalism. A deep ink surface, one muted gold accent, ivory type, hairlines, and a small set of
+heraldic geometric patterns that appear in only three places. The UI is an Operate surface (a person
+looks up a program and checks facts), so the style serves scanning first. The royalty lives in
+restraint, type and a few precise details.
+
+Surface: QML inside Logos Basecamp, windows 800 to 1400 px wide, dark only. No web-only features:
+everything below is `Rectangle`, `Text`, `Image` (SVG), `QtQuick.Shapes` and `Canvas`.
+
+## Product rules the design must carry
+
+- Objective facts only, never a ranking, score, badge of quality or delisting (C-7). Colour tells
+  a state apart. It never says "better".
+- Every status is drawn with a word and a mark shape. Colour is never the only carrier.
+- All screens show the same trust label, taken from the reply of `resolveProgram`
+  (`label { text, kind, freshness, verified }`, ADR-24). The UI renders the fields. It does not
+  recompute them.
+- A failure of one part never blocks the page: "IDL unavailable (reason)" sits beside the metadata.
+- Writes (register, update) and verification run through the CLI (ADR-12). The UI shows a
+  copyable command and says what a result does and does not prove.
+
+## Tokens
+
+All tokens live in `qml/Theme.qml` as read-only properties. This table mirrors that file.
+
+### Colour
+
+| Token | Value | Use |
+|---|---|---|
+| page | `#12131F` | window background |
+| panel | `#1A1C2C` | header, detail pane, cards of data |
+| raised | `#242740` | hover row, input, code block |
+| edge | `#3A3E5C` | decorative hairline between rows and sections |
+| edgeStrong | `#6C7196` | border of a control (input, button, focus-less outline) |
+| text | `#F2ECDD` | primary text (ivory) |
+| textMuted | `#B8B3C4` | secondary text |
+| textFaint | `#9390A6` | smallest metadata (program ID, timestamps) |
+| gold | `#CBA860` | the one accent: link, primary action, selected row marker, seal |
+| goldBright | `#E0C283` | hover and keyboard focus ring |
+| goldInk | `#12131F` | text on a gold fill |
+| ok | `#7FCBA4` | verification matches the live image ID |
+| caution | `#E8955E` | stale: the entry or read is older than the live state |
+| danger | `#EE8393` | mismatch: the rebuilt image differs from the live one |
+| info | `#93B1EE` | could not conclude: IDL unavailable, build failed, source unavailable, freshness unknown |
+
+Washes (`goldWash`, `okWash`, `cautionWash`, `dangerWash`, `infoWash`) are the status colour at 14% alpha,
+used as the badge fill. `scrim` dims the window behind a copy confirmation.
+
+Gold is rare on purpose: one primary action per screen, the selected-row marker, links, the seal.
+When gold is everywhere it stops reading as royal.
+
+### Contrast (WCAG 2.2, computed from the hex values)
+
+Text and status colours on each surface. AA needs 4.5:1 for text under 24 px and 3:1 for large text
+and for non-text boundaries. Every cell passes.
+
+| Foreground | on page | on panel | on raised |
+|---|---|---|---|
+| text `#F2ECDD` | 15.6 | 14.3 | 12.4 |
+| textMuted `#B8B3C4` | 9.0 | 8.3 | 7.1 |
+| textFaint `#9390A6` | 6.0 | 5.4 | 4.7 |
+| gold `#CBA860` | 8.2 | 7.5 | 6.5 |
+| goldBright `#E0C283` | 10.7 | 9.8 | 8.5 |
+| ok `#7FCBA4` | 9.6 | 8.8 | 7.6 |
+| caution `#E8955E` | 7.8 | 7.1 | 6.2 |
+| danger `#EE8393` | 7.3 | 6.7 | 5.8 |
+| info `#93B1EE` | 8.6 | 7.8 | 6.8 |
+| edgeStrong `#6C7196` (non-text, needs 3.0) | 3.9 | 3.6 | 3.1 |
+
+Status text on its own 14% wash (badge), lowest of panel and raised:
+
+| Badge | on panel | on raised |
+|---|---|---|
+| gold | 5.8 | 5.0 |
+| ok | 6.7 | 5.7 |
+| caution | 5.6 | 4.9 |
+| danger | 5.3 | 4.6 |
+| info | 6.0 | 5.2 |
+
+Gold fill with `goldInk` text: 8.2 (gold) and 10.7 (goldBright). `edge` (1.4 to 1.8) is decoration
+only: no control may rely on it as its sole boundary.
+
+### Type
+
+| Role | Family | Size | Weight | Use |
+|---|---|---|---|---|
+| hero | Cormorant Garamond | 44 | DemiBold | header title, empty-state title (once per screen) |
+| h1 | Cormorant Garamond | 32 | DemiBold | entry name on the detail pane |
+| h2 | Cormorant Garamond | 22 | DemiBold | program name in a list row, section titles |
+| body | platform sans (Qt default) | 14 | Normal | all running text, labels, buttons |
+| small | platform sans | 12 | Normal | badges, metadata, helper text |
+| data | platform mono (Menlo, Consolas, DejaVu Sans Mono) | 13 | Normal | program IDs, hashes, CLI commands, IDL JSON |
+
+- The serif is the only expressive element of the type. It is used from 22 px up. Never below.
+  Sizes use `font.pixelSize`, so they do not drift with the host.
+- Cormorant Garamond is bundled (`qml/assets/fonts/`, SIL OFL, licence text beside it). Its glyphs
+  are small, so 22 px is its smallest use. A variable font: weights come from `font.weight`.
+- Body measure 65 to 75 characters: the detail pane caps at `contentMax` (880 px) and text columns
+  at about 640 px.
+- No kicker or eyebrow line above a title. No all-caps labels. No gradient text.
+- Numerals in tables and lists use the data face so columns align.
+
+### Space and shape
+
+- 4 px grid: `s1` 4, `s2` 8, `s3` 12, `s4` 16, `s5` 24, `s6` 32, `s7` 48, `s8` 72.
+- Rows are 56 px. Controls are 36 px. Window gutter is `s6` (32). Space above a section title is
+  `s6`, below it `s3`.
+- Corners are almost square (`radius` 2). Rounding is not the language: hairlines are.
+- One depth cue: a 1 px `edge` line. No drop shadows, no glows, no cards inside cards.
+- Lists are rows divided by hairlines, not stacks of boxes.
+- Layout: from `splitWidth` (1000 px) the list sits left (about 40%) and the detail pane right. Below
+  it the screens stack and the detail replaces the list with a back control.
+
+## Patterns and the seal
+
+Four SVG files in `qml/assets/`, drawn in gold at fixed internal alpha. The pattern opacity ceilings
+are tokens. Text must still pass the contrast table with a pattern behind it, so patterns are never
+placed behind rows of data.
+
+| File | Motif | Where | Opacity |
+|---|---|---|---|
+| `chevrons.svg` | stacked heraldic chevrons, tiled | the header band, behind the title | `patternHeader` 0.16 |
+| `guilloche.svg` | fine rosette of looped lines | right edge of the header, bleeding out of frame, and the empty-state hero | 0.8 as drawn, clip it |
+| `lozenge-lattice.svg` | damask lozenge lattice, tiled | the background of an empty state or "IDL unavailable" panel | `patternEmpty` 0.12 |
+| `seal.svg` | toothed seal, guilloche ring, lozenge, check | the verified mark, the about screen, the app icon | full |
+
+Rules:
+
+1. Patterns appear in exactly three places: the header, empty states, and the verified seal. Not
+   on list rows, forms, the IDL viewer, settings or buttons.
+2. A pattern container sets `clip: true`. Tiles use `Image.Tile`, rasterised by Qt SVG at the
+   tile's own size.
+3. Never put a pattern behind body text smaller than 22 px except inside an empty state, where the
+   only text is the title and one line at `textMuted`.
+4. The seal means one thing: the local `verified.json` mark exists and its image ID equals the live
+   one. It is never a decoration, never on an unverified or stale entry.
+5. Gold lines and fills only. No second hue in a pattern.
+
+## Trust label rendering
+
+One component renders the label and every screen reuses it (`TrustLabel`, built in P4-06).
+
+| Field | What is drawn | Colour |
+|---|---|---|
+| `kind`: deployer | solid diamond 8 px + "Deployer" | textMuted. Both kinds are neutral: a kind is not a grade |
+| `kind`: third party | outlined diamond 8 px + "Third party" | textMuted |
+| `freshness` | age in words ("read 4 s ago", "header 12 min old") | textMuted when current, `caution` when the core marks it stale, `info` when unknown |
+| `verified`: match | the mini seal (lozenge with check, 14 px) + "Verified match" | `ok` |
+| `verified`: mismatch | lozenge with a cross + "Mismatch" | `danger` |
+| `verified`: stale | half-filled lozenge + "Stale" | `caution` |
+| `verified`: build failed | open lozenge with a dash + "Build failed" | `info` |
+| `verified`: source unavailable | open lozenge with a dash + "Source unavailable" | `info` |
+| `verified`: none | nothing drawn. The detail pane says "Not verified on this machine" in `textMuted` | none |
+| IDL available | "IDL available" | textMuted |
+| IDL not available (any reason) | open lozenge with a dash + "IDL unavailable" + reason line | `info` (not `danger`: it is not a trust failure) |
+
+Mark shapes are drawn with `QtQuick.Shapes` (or `Canvas`) in one 1.5 px stroke weight, so they stay
+sharp at any scale. No Unicode glyphs or emoji as icons. A badge is a 2 px radius rectangle with the
+status wash fill, 12 px text, a 12 px mark, 8 px side padding, 24 px high.
+
+## Screens (what the direction asks of each)
+
+1. Search and list. Header band with the title (hero) and a single search field (raised fill,
+   `edgeStrong` border, gold focus ring). Tag filter as text toggles with a gold underline when
+   active. Rows: program name (h2), author, one line of the label (kind, verified, freshness),
+   program ID in data face and always shown. Deployer-kind entries first. Selected row: a 2 px gold
+   marker on the left edge of the row and a `raised` fill. Empty result: lattice, one line, no
+   illustration.
+2. Entry detail. Name (h1), label row, a definition list (author, kind, program ID, image ID,
+   source repo and commit, build config, timestamps) in the data face for values, third-party
+   entries as plain rows, the IDL panel, and the `lez-registry verify <P>` command block with a
+   copy button.
+3. IDL panel. Available: pretty-printed JSON in a `raised` block, data face, scrollable. Unavailable:
+   lattice background, "IDL unavailable", the reason, and nothing else is hidden above it.
+4. Verify result. Verdict as the largest label of the screen, with a plain sentence under it for what it
+   proves and what it does not (from the disclosure text). The seal shows only for a match, with the one
+   authored motion. The seal settles from scale 1.06 to 1 over `motionSeal` (260 ms, OutExpo).
+5. Register and update. A command block per operation with the fields filled from the form and a
+   copy button. Copy confirms with a one-line `ok` text for 2 s, no modal.
+6. Settings. Plain two-column form rows (sequencer, storage, registry ID, trusted publishers,
+   network toggles). No pattern. A toggle is a 36 x 20 track with a gold fill when on and a
+   text label beside it.
+7. About. The seal at 112 px, the disclosures, "No analytics", what a match proves. The one place the
+   guilloche appears at full size beside body text, set in its own column.
+
+## Interaction and accessibility
+
+- Every control is reachable by keyboard. Focus ring: 2 px `goldBright`, 2 px offset. Never removed.
+- Hit targets at least 36 px high. Hover is `raised` fill, never a colour shift of text alone.
+- Motion: one authored moment (the seal). All other state changes are instant or `motionFast`
+  (120 ms) opacity. Nothing loops or pulses. Qt has no reduced-motion query, so there is nothing to
+  skip: the only animation is the single settle.
+- Text is selectable where it is data (IDs, hashes, commands). Selection colour is gold
+  (`selectionColor: theme.gold`, `selectedTextColor: theme.goldInk`).
+- Loading shows a one-line `textMuted` "Reading the chain" with no spinner. Errors from the core
+  (strings starting `error: `) show their text in `danger` beside a retry control.
+
+## QML rules for implementers
+
+- `Main.qml` creates one `Theme { id: theme }`; every page and component declares
+  `required property Theme theme`. Do not make it a singleton (the host may not load a qmldir with
+  a singleton).
+- Do not name a property `onX` (QML reads it as a signal handler): that is why the token is
+  `goldInk`, not `onGold`.
+- Use `font.family: theme.display` for headings and `theme.mono` for data. `font.families` does not
+  exist in Qt 6.9.
+- Packaging: with `"view": "qml/Main.qml"` the module builder copies the whole `qml/` directory. With
+  a root `Main.qml` it copies only that one file, so Theme.qml, the pages and the assets would not
+  ship. Keep every QML file and asset inside `qml/`. Only git-tracked files are visible to the
+  flake build: `git add` before `nix build`.
+- Colours and sizes come from `theme`. No literal colours in pages or components.
+- Check: load `qml/Theme.qml` with the Qt 6.9.2 `qmlscene` or `qml` binary (the nix store paths used by
+  field-study `scripts/ui-shots.sh`).
+
+## Provenance
+
+The structure of this file follows field-study `DESIGN.md` (a token block, then rules). Palette, type,
+patterns and seal are our own. The trust-label idea is ADR-24.
