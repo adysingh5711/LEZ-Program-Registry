@@ -2,6 +2,7 @@
 
 pub mod codec;
 pub mod records;
+pub mod seeds;
 
 pub use codec::{DecodeError, decode_record, encode_record};
 pub use records::*;
