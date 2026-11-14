@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# End-to-end smoke for lez-registry on the local stack: register (dry run, then real), show, list, search,
+# sync, update, show again, plus an unregistered program. Uses the fixture from e2e/fixtures/hello.
+# Starts what is not running (sequencer, storage node, registry, fixture) and stops what it started.
+# Needs Docker (fixture build, skipped when built), logosctl with storage_module (scripts/storage-local.sh).
+# Only the wallet in .lez/local and a throwaway config/cache under .lez/smoke are used.
+set -euo pipefail
+REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$REPO"
+. pins.env
+LEZ=${LEZ:-/Users/aditya/Dev/Hackathons/logos-works/logos-execution-zone-v0.4}
+export LEE_WALLET_HOME_DIR=$REPO/.lez/local/wallet LEE_WALLET_PASSWORD=
+export XDG_CONFIG_HOME=$REPO/.lez/smoke/config XDG_CACHE_HOME=$REPO/.lez/smoke/cache
+export LOGOSCTL=${LOGOSCTL:-/Users/aditya/Dev/Hackathons/logos-works/cairn-catalog-test/logoscore/bin/logosctl}
+export LOGOSCTL_CONFIG_DIR=$REPO/.lez/storage/ctl
+rm -rf "$REPO/.lez/smoke"; mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+W=$LEZ/target/release/wallet
+wallet() { "$W" "$@" </dev/null; }
+fail() { echo "FAIL: $*" >&2; exit 1; }
+step() { echo; echo "== $*"; }
+
+STARTED_SEQ= STARTED_STORE=
+cleanup() {
+  [ -z "$STARTED_STORE" ] || scripts/storage-local.sh stop || true
+  [ -z "$STARTED_SEQ" ] || scripts/lez-local.sh stop || true
+}
+trap cleanup EXIT
+
+step "stack"
+if wallet check-health >/dev/null 2>&1; then echo "sequencer already up"; else scripts/lez-local.sh start; STARTED_SEQ=1; fi
+if scripts/storage-local.sh status | grep -qx running; then echo "storage already up"; else scripts/storage-local.sh start; STARTED_STORE=1; fi
+scripts/deploy.sh local | tail -1
+FIX=$(scripts/deploy-fixture.sh | grep '^PROGRAM_ID=' | tail -1); P=${FIX#PROGRAM_ID=}
+[ -n "$P" ] || fail "fixture deploy printed no PROGRAM_ID"
+echo "fixture program $P"
+
+# The author signs and pays: a funded account of the local wallet.
+AUTHOR=$(wallet account list 2>&1 | grep -o 'Public/[1-9A-HJ-NP-Za-km-z]*' | while read -r a; do
+  wallet account get --account-id "$a" 2>&1 | grep -q 'Balance [1-9]' && { echo "${a#Public/}"; break; }; done)
+[ -n "$AUTHOR" ] || fail "no funded account in the local wallet"
+
+cargo build -q -p lez-registry
+CLI=$REPO/target/debug/lez-registry
+j() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
+NAME=hello-smoke-$(date +%s)
+
+step "register --dry-run (sends nothing)"
+REG=(register --program "$P" --author "$AUTHOR" --name "$NAME" --version 0.1.0 --description "cli smoke fixture" --author-label smoke
+     --tag smoke --idl idl/registry.json --source-url https://example.invalid/hello --commit 0123abc)
+"$CLI" "${REG[@]}" --dry-run
+"$CLI" show "$P" && fail "show found an entry before register" || echo "not registered yet (exit $?), as expected"
+
+step "register"
+OUT=$("$CLI" --json "${REG[@]}"); echo "$OUT"
+[ "$(echo "$OUT" | j "d['effect']")" = applied ] || fail "register effect is not applied"
+
+step "show"
+"$CLI" show "$P"
+S=$("$CLI" --json show "$P")
+[ "$(echo "$S" | j "d['name']+' '+d['version']+' '+d['kind']+' '+d['freshness']")" = "$NAME 0.1.0 deployer fresh" ] || fail "show fields: $S"
+[ "$(echo "$S" | j "d['idl']['status']")" = available ] || fail "idl not available: $S"
+[ "$(echo "$S" | j "d['source']")" = live ] || fail "show source: $S"
+
+step "list, search, sync"
+"$CLI" list | tee "$XDG_CACHE_HOME/list.txt"; grep -q "$P" "$XDG_CACHE_HOME/list.txt" || fail "list misses $P"
+"$CLI" search --name "$NAME" | tee "$XDG_CACHE_HOME/search.txt"; grep -q "$P" "$XDG_CACHE_HOME/search.txt" || fail "search --name misses $P"
+[ "$("$CLI" --json search --name "$NAME" | j "d['count']")" = 1 ] || fail "search --name count"
+[ "$("$CLI" --json search --tag smoke --author "$AUTHOR" | j "sum(1 for e in d['entries'] if e['program']=='$P')")" = 1 ] || fail "search --tag --author"
+[ "$("$CLI" --json search --name no-such-program-xyz | j "d['count']")" = 0 ] || fail "search should find nothing"
+"$CLI" sync --full
+"$CLI" --json sync | j "d['entries']" | grep -qE '^[1-9]' || fail "sync entry count"
+
+step "update version"
+"$CLI" update --program "$P" --author "$AUTHOR" --version 0.2.0 --dry-run
+OUT=$("$CLI" --json update --program "$P" --author "$AUTHOR" --version 0.2.0); echo "$OUT"
+[ "$(echo "$OUT" | j "d['effect']")" = applied ] || fail "update effect is not applied"
+
+step "show after update"
+"$CLI" show "$P"
+[ "$("$CLI" --json show "$P" | j "d['version']+' r'+str(d['revision'])")" = "0.2.0 r1" ] || fail "update not visible in show"
+"$CLI" sync --full >/dev/null
+"$CLI" search --name "$NAME" | grep -q "0.2.0" || fail "search shows the old version after sync --full"
+
+echo; echo "PASS: cli-smoke"

@@ -49,11 +49,11 @@ enum Command {
     /// Apply a pending update
     Apply,
     /// Metadata, kind, freshness, IDL status, local mark
-    Show,
+    Show(cmd::show::Cmd),
     /// Enumerate entries from the local index
     List,
     /// Search the local index
-    Search,
+    Search(cmd::search::Cmd),
     /// Publish, fetch or check an IDL
     Idl,
     /// Reproducible build of a local checkout
@@ -61,7 +61,7 @@ enum Command {
     /// Rebuild and compare a registered program
     Verify,
     /// Refresh the local index
-    Sync,
+    Sync(cmd::sync::Cmd),
     /// Re-host IDLs and source archives on your storage node
     Pin,
     /// Counts for adoption evidence
@@ -76,6 +76,10 @@ fn main() -> ExitCode {
         Command::Config { action } => cmd::config::run(action, cli.network, cli.json).map(|()| ExitCode::SUCCESS),
         Command::Register(c) => cmd::register::run(c, cli.network, cli.json),
         Command::Update(c) => cmd::update::run(c, cli.network, cli.json),
+        Command::Show(c) => cmd::show::run(c, cli.network, cli.json),
+        Command::List => cmd::list::run(cli.network, cli.json),
+        Command::Search(c) => cmd::search::run(c, cli.network, cli.json),
+        Command::Sync(c) => cmd::sync::run(c, cli.network, cli.json),
         _ => {
             eprintln!("not yet");
             return ExitCode::from(1);

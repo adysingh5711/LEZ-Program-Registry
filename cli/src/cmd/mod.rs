@@ -1,5 +1,9 @@
 pub mod config;
+pub mod list;
 pub mod register;
+pub mod search;
+pub mod show;
+pub mod sync;
 pub mod update;
 
 use crate::Network;
@@ -7,7 +11,7 @@ use clap::Args;
 use registry_sdk::config::{config_path, parse_id};
 use registry_sdk::config::Id;
 use registry_core::Kind;
-use registry_sdk::{Config, CtlBlobs, Effect, Quote, Receipt, SdkError, Wallet, keys_available, publish_idl};
+use registry_sdk::{Config, CtlBlobs, Effect, Hit, Index, Quote, Receipt, RpcChain, SdkError, Source, Wallet, keys_available, publish_idl};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -159,4 +163,47 @@ pub fn run_send(
         Effect::NotApplied => ExitCode::from(EXIT_NOT_APPLIED),
         _ => ExitCode::SUCCESS,
     })
+}
+
+/// Sync the local index (live, or the cache with its age when the sequencer is down).
+pub fn refresh(network: Network, full: bool) -> Result<(Index, Source), String> {
+    let cfg = load_config(network)?;
+    let chain = RpcChain::new(&cfg.sequencer_url).map_err(|e| e.to_string())?;
+    registry_sdk::list(&chain, &cfg, full).map_err(|e| e.to_string())
+}
+
+pub fn source_text(s: Source) -> String {
+    match s {
+        Source::Live => "live".into(),
+        Source::Cache { age_secs } => format!("cache, synced {age_secs}s ago"),
+    }
+}
+
+pub fn source_json(s: Source) -> Value {
+    match s {
+        Source::Live => json!("live"),
+        Source::Cache { age_secs } => json!({"cache_age_secs": age_secs}),
+    }
+}
+
+/// One row per hit: seq, name, version, kind, program. Shared by `list` and `search`.
+pub fn print_hits(hits: &[Hit], src: Source, as_json: bool) {
+    if as_json {
+        let rows: Vec<Value> = hits
+            .iter()
+            .map(|h| {
+                let e = h.entry;
+                json!({"seq": e.seq, "name": e.name, "version": e.version, "kind": kind_name(h.kind), "program": bs58::encode(h.program).into_string(),
+                       "author": bs58::encode(e.author.0).into_string(), "author_label": e.author_label, "tags": e.tags, "no_program": h.no_program})
+            })
+            .collect();
+        println!("{}", json!({"source": source_json(src), "count": rows.len(), "entries": rows}));
+        return;
+    }
+    for h in hits {
+        let e = h.entry;
+        let note = if h.no_program { "  [no program at this account]" } else { "" };
+        println!("{:>4}  {}  {}  {}  {}{note}", e.seq, e.name, e.version, kind_name(h.kind), bs58::encode(h.program).into_string());
+    }
+    println!("{} entries (source: {})", hits.len(), source_text(src));
 }
