@@ -1,9 +1,12 @@
 // LEZ Program Registry view. QML-only: every call to the Core Module goes through call() below.
-// Skeleton: the screens come with P4-06.
+// Screens: SearchPage and EntryPage here; settings, about and the IDL panel follow (P4-06b).
 import QtQuick
+import "components"
 
 Item {
     id: root
+    // Test hook: a function (method, args, done) that stands in for the core. Null in the host.
+    property var mock: null
 
     // The ONE place that talks to lez_registry (ADR-14). Args are one JSON object as text.
     // Async so a slow core call never freezes the UI; a host without callModuleAsync gets the blocking call.
@@ -12,7 +15,8 @@ Item {
         // qmllint disable unqualified
         // `logos` is injected by the C++ host at runtime; it has no static QML type.
         var wire = [JSON.stringify(args || {})]
-        if (typeof logos === "undefined" || !logos.callModule)
+        if (mock) mock(method, args || {}, done)
+        else if (typeof logos === "undefined" || !logos.callModule)
             done("error: no logos bridge (run inside Basecamp or logos-standalone-app)")
         else if (logos.callModuleAsync)
             logos.callModuleAsync("lez_registry", method, wire, function (raw) { done(decode(raw)) })
@@ -29,9 +33,57 @@ Item {
         return v
     }
 
-    Text {
-        anchors.centerIn: parent
-        text: "Program Registry"
-        font.pixelSize: 24
+    Theme { id: theme }
+    readonly property Theme tokens: theme   // children take `theme: root.tokens` (a child's own `theme` property shadows the id)
+
+    property string selected: ""          // program ID open in the detail pane
+    readonly property bool split: width >= theme.splitWidth
+
+    Rectangle { anchors.fill: parent; color: theme.page }
+
+    // Header band: chevrons behind the title, the guilloche bleeding off the right edge (DESIGN.md pattern rules).
+    Rectangle {
+        id: header
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: 96
+        color: theme.panel
+        clip: true
+        Image { anchors.fill: parent; source: theme.patternChevrons; fillMode: Image.Tile; opacity: theme.patternHeader }
+        Image {
+            source: theme.patternGuilloche
+            width: 240; height: 240
+            x: parent.width - 150; y: -72
+            opacity: 0.8
+        }
+        Text {
+            anchors { left: parent.left; leftMargin: theme.s6; verticalCenter: parent.verticalCenter }
+            text: "Program Registry"
+            color: theme.text
+            font.family: theme.display
+            font.pixelSize: theme.sizeHero
+            font.weight: Font.DemiBold
+        }
+        Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: theme.edge }
+    }
+
+    SearchPage {
+        id: search
+        theme: root.tokens
+        core: root.call
+        selected: root.selected
+        visible: root.split || root.selected === ""
+        anchors { left: parent.left; top: header.bottom; bottom: parent.bottom }
+        width: root.split ? Math.round(parent.width * 0.4) : parent.width
+        onOpened: function (program) { root.selected = program }
+    }
+    Rectangle { visible: root.split; x: search.width; y: header.height; width: 1; height: parent.height - header.height; color: theme.edge }
+    EntryPage {
+        theme: root.tokens
+        core: root.call
+        program: root.selected
+        showBack: !root.split
+        visible: root.split || root.selected !== ""
+        anchors { left: root.split ? search.right : parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; leftMargin: root.split ? 1 : 0 }
+        onBack: root.selected = ""
     }
 }

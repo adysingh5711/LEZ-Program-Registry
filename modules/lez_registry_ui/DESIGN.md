@@ -199,7 +199,7 @@ status wash fill, 12 px text, a 12 px mark, 8 px side padding, 24 px high.
 ## QML rules for implementers
 
 - `Main.qml` creates one `Theme { id: theme }`; every page and component declares
-  `required property Theme theme`. Do not make it a singleton (the host may not load a qmldir with
+  `required property Theme theme` (files in `qml/components/` declare it `QtObject`: `import ".."` makes a second Theme type that pages cannot assign). Do not make it a singleton (the host may not load a qmldir with
   a singleton).
 - Do not name a property `onX` (QML reads it as a signal handler): that is why the token is
   `goldInk`, not `onGold`.
