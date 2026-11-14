@@ -88,6 +88,15 @@ impl CtlBlobs {
     /// One `logosctl call`; returns the module's `result.value`.
     // ponytail: no per-call timeout; a hung daemon blocks that call. Add a kill-after wait if it shows up.
     fn call(&self, method: &str, args: &[&str]) -> Result<Value, BlobError> {
+        let r = self.call_raw(method, args)?;
+        if r["success"] != true {
+            return Err(BlobError::Unresolvable(format!("storage {method}: {}", r["error"].as_str().unwrap_or("failed"))));
+        }
+        Ok(r["value"].clone())
+    }
+
+    /// One `logosctl call`; returns the reply's `result` as is (a few methods, like `isRunning`, return a bare value).
+    fn call_raw(&self, method: &str, args: &[&str]) -> Result<Value, BlobError> {
         let mut cmd = Command::new(&self.bin);
         cmd.args(["call", "storage_module", method]).args(args);
         if let Some(d) = &self.dir {
@@ -103,11 +112,12 @@ impl CtlBlobs {
         if v["status"] != "ok" {
             return Err(down(v["message"].as_str().unwrap_or("daemon not reachable").into()));
         }
-        let r = &v["result"];
-        if r["success"] != true {
-            return Err(down(r["error"].as_str().unwrap_or("failed").into()));
-        }
-        Ok(r["value"].clone())
+        Ok(v["result"].clone())
+    }
+
+    /// `Ok(true)` when the daemon answers and its node runs (`isRunning`).
+    pub fn node_running(&self) -> Result<bool, BlobError> {
+        Ok(self.call_raw("isRunning", &[])? == true)
     }
 
     fn manifest(&self, pred: impl Fn(&Value) -> bool) -> Result<Option<Value>, BlobError> {

@@ -37,6 +37,10 @@ pub trait Chain {
     fn get_actor_state(&self, account: Id, program: Id) -> Result<Option<Vec<u8>>>;
     fn send(&self, tx: &LeeTransaction) -> Result<TxHash>;
     fn wait(&self, hash: TxHash, timeout: Duration) -> Result<TxStatus>;
+    /// Timestamp (ms since the Unix epoch) of the newest block, `None` when the chain cannot say.
+    fn latest_block_time_ms(&self) -> Result<Option<u64>> {
+        Ok(None)
+    }
 }
 
 pub struct RpcChain {
@@ -98,6 +102,12 @@ impl Chain for RpcChain {
             std::thread::sleep(Duration::from_millis(500));
         }
     }
+
+    fn latest_block_time_ms(&self) -> Result<Option<u64>> {
+        let id = self.rt.block_on(self.client.get_last_block_id()).map_err(rpc_err)?;
+        let b = self.rt.block_on(self.client.get_block(id)).map_err(rpc_err)?;
+        Ok(b.map(|b| b.header.timestamp))
+    }
 }
 
 /// In-memory chain for unit tests. `set_state` plants an actor state; `send`
@@ -107,12 +117,16 @@ impl Chain for RpcChain {
 pub struct MemChain {
     states: std::cell::RefCell<std::collections::HashMap<(Id, Id), Vec<u8>>>,
     sent: std::cell::RefCell<std::collections::HashSet<TxHash>>,
+    block_time_ms: std::cell::Cell<Option<u64>>,
 }
 
 #[cfg(any(test, feature = "test-util"))]
 impl MemChain {
     pub fn set_state(&self, account: Id, program: Id, bytes: Vec<u8>) {
         self.states.borrow_mut().insert((account, program), bytes);
+    }
+    pub fn set_block_time_ms(&self, t: Option<u64>) {
+        self.block_time_ms.set(t);
     }
 }
 
@@ -128,6 +142,9 @@ impl Chain for MemChain {
     }
     fn wait(&self, hash: TxHash, _timeout: Duration) -> Result<TxStatus> {
         Ok(if self.sent.borrow().contains(&hash) { TxStatus::Included(1) } else { TxStatus::NotSeen })
+    }
+    fn latest_block_time_ms(&self) -> Result<Option<u64>> {
+        Ok(self.block_time_ms.get())
     }
 }
 

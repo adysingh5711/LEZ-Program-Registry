@@ -87,6 +87,7 @@ fn main() -> ExitCode {
         Command::Pin(c) => cmd::pin::run(c, cli.network, cli.json),
         Command::Stats(c) => cmd::stats::run(c, cli.network, cli.json),
         Command::Sync(c) => cmd::sync::run(c, cli.network, cli.json),
+        Command::Doctor => cmd::doctor::run(cli.network, cli.json),
         _ => {
             eprintln!("not yet");
             return ExitCode::from(1);
