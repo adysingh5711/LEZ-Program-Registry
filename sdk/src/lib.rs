@@ -11,7 +11,7 @@ pub mod loader;
 pub mod idl;
 pub use idl::{IdlStatus, fetch_idl};
 pub mod resolve;
-pub use resolve::{Freshness, Resolved, resolve};
+pub use resolve::{Freshness, Label, Resolved, freshness_name, kind_name, resolve};
 pub mod index;
 pub use index::{Index, Indexed, sync};
 pub mod search;

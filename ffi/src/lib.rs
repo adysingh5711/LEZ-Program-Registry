@@ -5,11 +5,11 @@
 //! `error: `. Nothing here writes to the chain: the Core Module of v1 is read-only (D-6). All rules
 //! live in `registry_sdk`; this file parses arguments and renders results.
 
-use registry_core::{Entry, Kind};
+use registry_core::Entry;
 use registry_sdk::config::{Id, config_path, parse_id};
 use registry_sdk::{
-    Blobs, Chain, Config, CtlBlobs, Freshness, IdlStatus, Query, Resolved, RpcChain, Source, by_author, list, local_mark,
-    resolve_or_cache, search, set_mark, third_party,
+    Blobs, Chain, Config, CtlBlobs, Freshness, IdlStatus, Query, Resolved, RpcChain, Source, by_author, freshness_name, kind_name, list,
+    local_mark, resolve_or_cache, search, set_mark, third_party,
 };
 use serde_json::{Map, Value, json};
 use std::ffi::{CStr, CString, c_char};
@@ -99,7 +99,11 @@ pub fn dispatch(chain: &impl Chain, blobs: Option<&dyn Blobs>, cfg: &Config, met
     match method {
         "resolveProgram" => {
             let (r, src) = resolve(chain, blobs, cfg, args)?;
-            Ok(resolved_json(&r, src))
+            let verified = match &r.entry {
+                Some(e) if r.freshness == Some(Freshness::Fresh) => local_mark(cfg, e, e.image_id).map_err(|e| e.to_string())?.is_some(),
+                _ => false,
+            };
+            Ok(resolved_json(&r, src, verified))
         }
         "getIdl" => {
             let (r, src) = resolve(chain, blobs, cfg, args)?;
@@ -200,26 +204,10 @@ fn b58(id: &[u8; 32]) -> String {
     bs58::encode(id).into_string()
 }
 
-fn kind_name(k: Kind) -> &'static str {
-    match k {
-        Kind::Deployer => "deployer",
-        Kind::ThirdParty => "third-party",
-    }
-}
-
 fn source_json(s: Source) -> Value {
     match s {
         Source::Live => json!("live"),
         Source::Cache { age_secs } => json!({"cache_age_secs": age_secs}),
-    }
-}
-
-fn freshness_name(f: Option<Freshness>) -> &'static str {
-    match f {
-        Some(Freshness::Fresh) => "fresh",
-        Some(Freshness::Stale) => "stale",
-        Some(Freshness::NotAProgram) => "no-program",
-        None => "unknown",
     }
 }
 
@@ -260,7 +248,7 @@ fn hits_json(hits: &[registry_sdk::Hit], src: Source) -> Value {
     json!({"source": source_json(src), "count": rows.len(), "entries": rows})
 }
 
-fn resolved_json(r: &Resolved, src: Source) -> Value {
+fn resolved_json(r: &Resolved, src: Source, verified: bool) -> Value {
     let mut o = Map::new();
     o.insert("registered".into(), r.entry.is_some().into());
     o.insert("entry".into(), r.entry.as_ref().map_or(Value::Null, entry_json));
@@ -271,13 +259,14 @@ fn resolved_json(r: &Resolved, src: Source) -> Value {
     o.insert("unsupported_layout".into(), r.unsupported_layout.map_or(Value::Null, Into::into));
     o.insert("idl".into(), idl_json(&r.idl));
     o.insert("source".into(), source_json(src));
+    o.insert("label".into(), json!(r.label(verified)));
     Value::Object(o)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use registry_core::{AccountId, AccountRecord, BuildConfig, LAYOUT, Root, State, encode_record, handler::root_addr};
+    use registry_core::{AccountId, AccountRecord, BuildConfig, Kind, LAYOUT, Root, State, encode_record, handler::root_addr};
     use registry_sdk::chain::MemChain;
     use registry_sdk::loader::LOADER_ID;
     use registry_sdk::storage::MemBlobs;
@@ -349,6 +338,8 @@ mod tests {
         assert_eq!(r["entry"]["name"], "counter");
         assert_eq!(r["idl"]["status"], "available");
         assert_eq!(r["source"], "live");
+        assert_eq!((r["label"]["kind"].clone(), r["label"]["freshness"].clone(), r["label"]["verified"].clone()), (json!("deployer"), json!("fresh"), json!(false)));
+        assert!(r["label"]["text"].as_str().unwrap().starts_with("counter 1.0.0 by alice | deployer | fresh"));
 
         let r = run(&c, Some(&blobs), "getIdl", json!({"program": p}));
         assert_eq!(r["idl"]["status"], "available");
@@ -370,6 +361,8 @@ mod tests {
         let m = run(&c, None, "setLocalMark", json!({"program": p}));
         assert_eq!(m["mark"]["commit"], "abc");
         assert_eq!(run(&c, None, "localMark", json!({"program": p}))["mark"]["commit"], "abc");
+        let r = run(&c, Some(&blobs), "resolveProgram", json!({"program": p}));
+        assert_eq!(r["label"]["verified"], true);
     }
 
     #[test]

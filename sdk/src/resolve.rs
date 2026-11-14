@@ -10,6 +10,7 @@ use crate::idl::{IdlStatus, fetch_idl};
 use crate::loader::read_header;
 use crate::storage::Blobs;
 use registry_core::{AccountId, DecodeError, Entry, Kind, State, decode_record};
+use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Freshness {
@@ -35,6 +36,51 @@ pub struct Resolved {
     pub unsupported_layout: Option<u8>,
     /// The IDL behind the entry, or why it is not there. Never fails the lookup. `NotConfigured` when there is no entry.
     pub idl: IdlStatus,
+}
+
+/// The wire name of a kind.
+pub fn kind_name(k: Kind) -> &'static str {
+    match k {
+        Kind::Deployer => "deployer",
+        Kind::ThirdParty => "third-party",
+    }
+}
+
+/// The wire name of a freshness (`unknown` when there is a header but no entry).
+pub fn freshness_name(f: Option<Freshness>) -> &'static str {
+    match f {
+        Some(Freshness::Fresh) => "fresh",
+        Some(Freshness::Stale) => "stale",
+        Some(Freshness::NotAProgram) => "no-program",
+        None => "unknown",
+    }
+}
+
+/// One line of facts for a UI to show as is (ADR-24). Facts only, never a score.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Label {
+    pub text: String,
+    /// `deployer`, `third-party` or `unregistered`.
+    pub kind: &'static str,
+    pub freshness: &'static str,
+    /// A local verify match is on file for this entry (ADR-19). Not a claim about anyone else's machine.
+    pub verified: bool,
+}
+
+impl Resolved {
+    /// `verified` is the caller's local-mark lookup (`marks::local_mark`); it is only meaningful for a fresh entry.
+    pub fn label(&self, verified: bool) -> Label {
+        let kind = self.kind.map_or("unregistered", kind_name);
+        let freshness = freshness_name(self.freshness);
+        let verified = verified && self.freshness == Some(Freshness::Fresh);
+        let who = self.entry.as_ref().map_or_else(|| "unregistered program".to_string(), |e| format!("{} {} by {}", e.name, e.version, e.author_label));
+        let mut parts = vec![who, kind.to_string(), freshness.to_string()];
+        if self.header_immutable {
+            parts.push("immutable".into());
+        }
+        parts.push(if verified { "verified on this machine" } else { "not verified on this machine" }.into());
+        Label { text: parts.join(" | "), kind, freshness, verified }
+    }
 }
 
 /// `blobs` is the user's storage client; `None` still serves an IDL that is in the blob cache.
@@ -70,6 +116,25 @@ pub fn resolve(chain: &impl Chain, blobs: Option<&dyn Blobs>, cfg: &Config, prog
         header_immutable: header.is_some_and(|h| h.immutable),
         unsupported_layout,
     })
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::*;
+
+    fn r(freshness: Option<Freshness>, kind: Option<Kind>, immutable: bool) -> Resolved {
+        Resolved { entry: None, kind, freshness, third_party_count: 0, header_immutable: immutable, unsupported_layout: None, idl: IdlStatus::NotConfigured }
+    }
+
+    #[test]
+    fn label_states_facts_and_verified_needs_fresh() {
+        let l = r(Some(Freshness::NotAProgram), None, false).label(true);
+        assert_eq!((l.kind, l.freshness, l.verified), ("unregistered", "no-program", false));
+        assert!(l.text.starts_with("unregistered program | unregistered | no-program"));
+        let l = r(Some(Freshness::Stale), Some(Kind::Deployer), true).label(true);
+        assert!(!l.verified && l.text.contains("immutable") && l.text.ends_with("not verified on this machine"));
+        assert!(r(Some(Freshness::Fresh), Some(Kind::ThirdParty), false).label(true).verified);
+    }
 }
 
 #[cfg(test)]
