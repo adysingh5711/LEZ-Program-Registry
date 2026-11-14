@@ -1,0 +1,17 @@
+{
+  "version": "2",
+  "name": "hello",
+  "messages": [
+    {
+      "name": "Hello",
+      "tag": 0,
+      "docs": "Append the greeting bytes to the receiving account's actor state.",
+      "fields": [
+        { "name": "greeting", "type": "string" }
+      ]
+    }
+  ],
+  "state": null,
+  "events": [],
+  "types": []
+}
