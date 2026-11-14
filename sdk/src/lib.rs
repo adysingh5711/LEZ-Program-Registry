@@ -5,3 +5,6 @@ pub mod config;
 pub use config::Config;
 pub mod chain;
 pub use chain::{Chain, ChainError, RpcChain, TxStatus};
+pub mod loader;
+pub mod resolve;
+pub use resolve::{Freshness, Resolved, resolve};
