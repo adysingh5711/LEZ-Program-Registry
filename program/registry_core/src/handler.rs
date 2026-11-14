@@ -62,7 +62,12 @@ fn limit_err(e: LimitError) -> RegError {
 }
 
 /// Where the entry for `(kind, program, author)` lives.
-pub fn entry_addr(self_program: &AccountId, kind: Kind, program: &AccountId, author: &AccountId) -> AccountId {
+pub fn entry_addr(
+    self_program: &AccountId,
+    kind: Kind,
+    program: &AccountId,
+    author: &AccountId,
+) -> AccountId {
     match kind {
         Kind::Deployer => *program,
         Kind::ThirdParty => pda(self_program, &tp_seed(program, author)),
@@ -74,11 +79,23 @@ pub fn root_addr(self_program: &AccountId) -> AccountId {
 }
 
 fn registered(e: &Entry) -> Registered {
-    Registered { program: e.program, author: e.author, kind: e.kind, seq: e.seq }
+    Registered {
+        program: e.program,
+        author: e.author,
+        kind: e.kind,
+        seq: e.seq,
+    }
 }
 
 fn blank_account() -> AccountRecord {
-    AccountRecord { layout: LAYOUT, canonical: None, tp_head: None, tp_count: 0, author_head: None, author_count: 0 }
+    AccountRecord {
+        layout: LAYOUT,
+        canonical: None,
+        tp_head: None,
+        tp_count: 0,
+        author_head: None,
+        author_count: 0,
+    }
 }
 
 fn read_account(b: &[u8]) -> Result<AccountRecord, RegError> {
@@ -93,7 +110,11 @@ fn read_account(b: &[u8]) -> Result<AccountRecord, RegError> {
 
 fn read_root(b: &[u8]) -> Result<Root, RegError> {
     if b.is_empty() {
-        return Ok(Root { layout: LAYOUT, head: None, count: 0 });
+        return Ok(Root {
+            layout: LAYOUT,
+            head: None,
+            count: 0,
+        });
     }
     match decode_record(b)? {
         State::Root(r) => Ok(r),
@@ -108,8 +129,18 @@ pub fn handle(ctx: &Ctx, input: Input) -> Result<Effects, RegError> {
                 return Err(RegError::NestedCall);
             }
             match m {
-                Msg::Register { kind, program, fields, now_ms } => register(ctx, kind, program, fields, now_ms),
-                Msg::Update { kind, program, patch, now_ms } => update(ctx, kind, program, patch, now_ms),
+                Msg::Register {
+                    kind,
+                    program,
+                    fields,
+                    now_ms,
+                } => register(ctx, kind, program, fields, now_ms),
+                Msg::Update {
+                    kind,
+                    program,
+                    patch,
+                    now_ms,
+                } => update(ctx, kind, program, patch, now_ms),
             }
         }
         Input::Internal(m) => {
@@ -127,7 +158,13 @@ pub fn handle(ctx: &Ctx, input: Input) -> Result<Effects, RegError> {
 }
 
 /// Hop 1, at the author actor `(A, REG)`.
-fn register(ctx: &Ctx, kind: Kind, program: AccountId, f: EntryFields, now_ms: u64) -> Result<Effects, RegError> {
+fn register(
+    ctx: &Ctx,
+    kind: Kind,
+    program: AccountId,
+    f: EntryFields,
+    now_ms: u64,
+) -> Result<Effects, RegError> {
     if !ctx.is_authorized {
         return Err(RegError::Unauthorized);
     }
@@ -186,7 +223,12 @@ fn append(ctx: &Ctx, mut entry: Entry) -> Result<Effects, RegError> {
     let mut root = read_root(ctx.pre_state)?;
     entry.seq = root.count;
     entry.prev_global = root.head;
-    root.head = Some(entry_addr(&ctx.self_program, entry.kind, &entry.program, &entry.author));
+    root.head = Some(entry_addr(
+        &ctx.self_program,
+        entry.kind,
+        &entry.program,
+        &entry.author,
+    ));
     root.count += 1;
     Ok(Effects {
         new_state: encode_record(&State::Root(root)),
@@ -216,13 +258,23 @@ fn place(ctx: &Ctx, mut entry: Entry) -> Result<Effects, RegError> {
             }
             let event = Some(registered(&entry).to_event());
             acct.canonical = Some(entry);
-            Ok(Effects { new_state: encode_record(&State::Account(acct)), forward: None, window: None, event })
+            Ok(Effects {
+                new_state: encode_record(&State::Account(acct)),
+                forward: None,
+                window: None,
+                event,
+            })
         }
         Kind::ThirdParty => {
             // No authorisation on P: a third party writes about a program it does not own (A3).
             let mut acct = read_account(ctx.pre_state)?;
             entry.prev_third_party = acct.tp_head;
-            let pda_addr = entry_addr(&ctx.self_program, Kind::ThirdParty, &entry.program, &entry.author);
+            let pda_addr = entry_addr(
+                &ctx.self_program,
+                Kind::ThirdParty,
+                &entry.program,
+                &entry.author,
+            );
             acct.tp_head = Some(pda_addr);
             acct.tp_count += 1;
             Ok(Effects {
@@ -237,7 +289,9 @@ fn place(ctx: &Ctx, mut entry: Entry) -> Result<Effects, RegError> {
 
 /// Hop 4, at the third-party PDA. Sent by the slot `(P, REG)` only.
 fn store(ctx: &Ctx, entry: Entry) -> Result<Effects, RegError> {
-    if entry.kind != Kind::ThirdParty || ctx.receiver != entry_addr(&ctx.self_program, entry.kind, &entry.program, &entry.author) {
+    if entry.kind != Kind::ThirdParty
+        || ctx.receiver != entry_addr(&ctx.self_program, entry.kind, &entry.program, &entry.author)
+    {
         return Err(RegError::BadTarget);
     }
     if ctx.from != Some(entry.program) {
@@ -248,11 +302,22 @@ fn store(ctx: &Ctx, entry: Entry) -> Result<Effects, RegError> {
         return Err(RegError::SlotTaken);
     }
     let event = Some(registered(&entry).to_event());
-    Ok(Effects { new_state: encode_record(&State::ThirdParty(entry)), forward: None, window: None, event })
+    Ok(Effects {
+        new_state: encode_record(&State::ThirdParty(entry)),
+        forward: None,
+        window: None,
+        event,
+    })
 }
 
 /// Hop 1 of an update, at the author actor `(A, REG)`. Its own state does not change.
-fn update(ctx: &Ctx, kind: Kind, program: AccountId, patch: Patch, now_ms: u64) -> Result<Effects, RegError> {
+fn update(
+    ctx: &Ctx,
+    kind: Kind,
+    program: AccountId,
+    patch: Patch,
+    now_ms: u64,
+) -> Result<Effects, RegError> {
     if !ctx.is_authorized {
         return Err(RegError::Unauthorized);
     }
@@ -279,7 +344,12 @@ fn apply(ctx: &Ctx, patch: Patch, now_ms: u64) -> Result<Effects, RegError> {
         apply_patch(e, patch.clone()).map_err(limit_err)?;
         e.revision += 1;
         e.updated_at_ms = now_ms;
-        Ok(Updated { program: e.program, author: e.author, kind: e.kind, revision: e.revision })
+        Ok(Updated {
+            program: e.program,
+            author: e.author,
+            kind: e.kind,
+            revision: e.revision,
+        })
     };
     if ctx.pre_state.is_empty() {
         return Err(RegError::NotFound);
@@ -295,5 +365,10 @@ fn apply(ctx: &Ctx, patch: Patch, now_ms: u64) -> Result<Effects, RegError> {
         }
         State::Root(_) => return Err(RegError::BadTarget),
     };
-    Ok(Effects { new_state: encode_record(&new_state), forward: None, window: None, event: Some(updated.to_event()) })
+    Ok(Effects {
+        new_state: encode_record(&new_state),
+        forward: None,
+        window: None,
+        event: Some(updated.to_event()),
+    })
 }

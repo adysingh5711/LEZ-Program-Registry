@@ -4,7 +4,10 @@ use super::load_config;
 use crate::{NetFlags, Network};
 use clap::Args;
 use registry_core::BuildConfig;
-use registry_sdk::{CtlBlobs, archive, doctor::builder_tag, image_id, rebuild_with, upload_archive, user_elf, Sandbox};
+use registry_sdk::{
+    CtlBlobs, Sandbox, archive, doctor::builder_tag, image_id, rebuild_with, upload_archive,
+    user_elf,
+};
 use serde_json::json;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -40,14 +43,22 @@ pub struct Cmd {
 
 pub fn run(c: Cmd, network: Network, as_json: bool, net: &NetFlags) -> Result<ExitCode, String> {
     let cfg = BuildConfig {
-        builder: c.builder.unwrap_or_else(|| builder_tag().into()), manifest_path: c.manifest, bin: c.bin, features: c.features, locked: true,
+        builder: c.builder.unwrap_or_else(|| builder_tag().into()),
+        manifest_path: c.manifest,
+        bin: c.bin,
+        features: c.features,
+        locked: true,
     };
     if c.archive {
         let bytes = archive(&c.src, &c.commit, &cfg).map_err(|e| e.to_string())?;
-        let (cid, sha) = upload_archive(&CtlBlobs::new(&load_config(network)?), &bytes).map_err(|e| e.to_string())?;
+        let (cid, sha) = upload_archive(&CtlBlobs::new(&load_config(network)?), &bytes)
+            .map_err(|e| e.to_string())?;
         let sha = hex::encode(sha);
         if as_json {
-            println!("{}", json!({"cid": cid, "sha256": sha, "bytes": bytes.len()}));
+            println!(
+                "{}",
+                json!({"cid": cid, "sha256": sha, "bytes": bytes.len()})
+            );
         } else {
             println!("cid {cid}\nsha256 {sha}\n{} bytes", bytes.len());
         }
@@ -63,12 +74,22 @@ pub fn run(c: Cmd, network: Network, as_json: bool, net: &NetFlags) -> Result<Ex
     };
     // Your own checkout is not vendored and needs crates.io and maybe the image; `verify` builds with the strict default.
     // --offline closes both; --builder-local loads the image from a tar instead of pulling it.
-    let sb = Sandbox { allow_crates_io: !net.offline, allow_image_pull: !net.offline && net.builder_local.is_none(), builder_tar: net.builder_local.clone(), ..Sandbox::default() };
+    let sb = Sandbox {
+        allow_crates_io: !net.offline,
+        allow_image_pull: !net.offline && net.builder_local.is_none(),
+        builder_tar: net.builder_local.clone(),
+        ..Sandbox::default()
+    };
     let elf = rebuild_with(&c.src, &cfg, &out, &sb).map_err(|e| e.to_string())?;
     let bin = std::fs::read(&elf).map_err(|e| e.to_string())?;
-    let id = hex::encode(image_id(user_elf(&bin).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?);
+    let id = hex::encode(
+        image_id(user_elf(&bin).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?,
+    );
     if as_json {
-        println!("{}", json!({"image_id": id, "elf": elf, "builder": cfg.builder}));
+        println!(
+            "{}",
+            json!({"image_id": id, "elf": elf, "builder": cfg.builder})
+        );
     } else {
         println!("image_id {id}\nelf {}", elf.display());
     }

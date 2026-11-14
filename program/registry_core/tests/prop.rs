@@ -13,14 +13,34 @@ fn kind() -> impl Strategy<Value = Kind> {
 }
 
 fn build() -> impl Strategy<Value = BuildConfig> {
-    (".{0,20}", ".{0,20}", ".{0,20}", ".{0,20}", any::<bool>())
-        .prop_map(|(builder, manifest_path, bin, features, locked)| BuildConfig { builder, manifest_path, bin, features, locked })
+    (".{0,20}", ".{0,20}", ".{0,20}", ".{0,20}", any::<bool>()).prop_map(
+        |(builder, manifest_path, bin, features, locked)| BuildConfig {
+            builder,
+            manifest_path,
+            bin,
+            features,
+            locked,
+        },
+    )
 }
 
 fn entry() -> impl Strategy<Value = Entry> {
     let ids = (kind(), aid(), any::<[u8; 32]>(), aid(), any::<[u8; 32]>());
-    let text = (".{0,20}", ".{0,20}", ".{0,20}", ".{0,40}", vec(".{0,10}", 0..4), ".{0,20}");
-    let src = (".{0,20}", ".{0,20}", of(".{0,20}"), of(any::<[u8; 32]>()), build());
+    let text = (
+        ".{0,20}",
+        ".{0,20}",
+        ".{0,20}",
+        ".{0,40}",
+        vec(".{0,10}", 0..4),
+        ".{0,20}",
+    );
+    let src = (
+        ".{0,20}",
+        ".{0,20}",
+        of(".{0,20}"),
+        of(any::<[u8; 32]>()),
+        build(),
+    );
     let nums = (any::<u64>(), any::<u64>(), any::<u32>(), any::<u64>());
     let links = (of(aid()), of(aid()), of(aid()));
     (ids, text, src, nums, links).prop_map(|(i, t, s, n, l)| Entry {
@@ -52,10 +72,32 @@ fn entry() -> impl Strategy<Value = Entry> {
 }
 
 fn state() -> impl Strategy<Value = State> {
-    let account = (of(entry()), of(aid()), any::<u32>(), of(aid()), any::<u32>()).prop_map(|(canonical, tp_head, tp_count, author_head, author_count)| {
-        State::Account(AccountRecord { layout: LAYOUT, canonical, tp_head, tp_count, author_head, author_count })
+    let account = (
+        of(entry()),
+        of(aid()),
+        any::<u32>(),
+        of(aid()),
+        any::<u32>(),
+    )
+        .prop_map(
+            |(canonical, tp_head, tp_count, author_head, author_count)| {
+                State::Account(AccountRecord {
+                    layout: LAYOUT,
+                    canonical,
+                    tp_head,
+                    tp_count,
+                    author_head,
+                    author_count,
+                })
+            },
+        );
+    let root = (of(aid()), any::<u64>()).prop_map(|(head, count)| {
+        State::Root(Root {
+            layout: LAYOUT,
+            head,
+            count,
+        })
     });
-    let root = (of(aid()), any::<u64>()).prop_map(|(head, count)| State::Root(Root { layout: LAYOUT, head, count }));
     prop_oneof![account, entry().prop_map(State::ThirdParty), root]
 }
 

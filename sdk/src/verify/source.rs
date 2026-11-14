@@ -27,25 +27,41 @@ pub enum SourceOrigin {
 /// Put the entry's source tree in `dest` (created if missing, must be empty).
 // ponytail: an archive that fails does not fall back to git; the entry names one source and a
 // mismatch there is a result, not a reason to try another. Add a fallback only for "node down".
-pub fn fetch_source(cfg: &Config, blobs: &dyn Blobs, entry: &Entry, dest: &Path) -> Result<SourceOrigin, VerifyError> {
-    std::fs::create_dir_all(dest).map_err(|e| VerifyError::SourceUnavailable(format!("{}: {e}", dest.display())))?;
+pub fn fetch_source(
+    cfg: &Config,
+    blobs: &dyn Blobs,
+    entry: &Entry,
+    dest: &Path,
+) -> Result<SourceOrigin, VerifyError> {
+    std::fs::create_dir_all(dest)
+        .map_err(|e| VerifyError::SourceUnavailable(format!("{}: {e}", dest.display())))?;
     if let (Some(cid), Some(want)) = (&entry.source_cid, &entry.source_sha256) {
         let bytes = blobs.get(cid, MAX_ARCHIVE, TIMEOUT).map_err(|e| match e {
-            BlobError::NotConfigured => VerifyError::SourceUnavailable("no storage node configured for the archive".into()),
-            BlobError::Unresolvable(r) => VerifyError::SourceUnavailable(format!("archive not available: {r}")),
+            BlobError::NotConfigured => {
+                VerifyError::SourceUnavailable("no storage node configured for the archive".into())
+            }
+            BlobError::Unresolvable(r) => {
+                VerifyError::SourceUnavailable(format!("archive not available: {r}"))
+            }
         })?;
         if Sha256::digest(&bytes)[..] != want[..] {
-            return Err(VerifyError::SourceMismatch("archive does not match the entry's SHA-256".into()));
+            return Err(VerifyError::SourceMismatch(
+                "archive does not match the entry's SHA-256".into(),
+            ));
         }
         // `unpack` refuses entries that would land outside `dest`.
-        Archive::new(bytes.as_slice()).unpack(dest).map_err(|e| VerifyError::SourceMismatch(format!("bad archive: {e}")))?;
+        Archive::new(bytes.as_slice())
+            .unpack(dest)
+            .map_err(|e| VerifyError::SourceMismatch(format!("bad archive: {e}")))?;
         return Ok(SourceOrigin::Storage);
     }
     if cfg.allow_git && !entry.source_url.is_empty() {
         git_checkout(&entry.source_url, &entry.source_commit, dest)?;
         return Ok(SourceOrigin::Git);
     }
-    Err(VerifyError::SourceUnavailable("no archive and git disabled".into()))
+    Err(VerifyError::SourceUnavailable(
+        "no archive and git disabled".into(),
+    ))
 }
 
 fn git_checkout(url: &str, commit: &str, dest: &Path) -> Result<(), VerifyError> {
@@ -64,7 +80,11 @@ fn git_checkout(url: &str, commit: &str, dest: &Path) -> Result<(), VerifyError>
         if o.status.success() {
             return Ok(String::from_utf8_lossy(&o.stdout).trim().to_string());
         }
-        Err(VerifyError::SourceUnavailable(format!("git {} failed: {}", args[0], String::from_utf8_lossy(&o.stderr).trim())))
+        Err(VerifyError::SourceUnavailable(format!(
+            "git {} failed: {}",
+            args[0],
+            String::from_utf8_lossy(&o.stderr).trim()
+        )))
     };
     git(&["init", "-q"])?;
     let host = host_of(url);
@@ -76,7 +96,9 @@ fn git_checkout(url: &str, commit: &str, dest: &Path) -> Result<(), VerifyError>
     let head = git(&["rev-parse", "HEAD"])?;
     // The entry may hold an abbreviated commit; the full hash must start with it.
     if !head.to_lowercase().starts_with(&commit.to_lowercase()) {
-        return Err(VerifyError::SourceMismatch(format!("checked out {head}, entry says {commit}")));
+        return Err(VerifyError::SourceMismatch(format!(
+            "checked out {head}, entry says {commit}"
+        )));
     }
     Ok(())
 }
@@ -89,12 +111,36 @@ mod tests {
 
     fn entry() -> Entry {
         Entry {
-            layout: LAYOUT, kind: Kind::Deployer, program: AccountId([5; 32]), image_id: [2; 32], author: AccountId([6; 32]),
-            name: "n".into(), version: "1".into(), author_label: "a".into(), description: "d".into(), tags: vec![],
-            idl_cid: String::new(), idl_sha256: [0; 32], source_url: String::new(), source_commit: String::new(),
-            source_cid: None, source_sha256: None,
-            build: BuildConfig { builder: String::new(), manifest_path: String::new(), bin: String::new(), features: String::new(), locked: true },
-            registered_at_ms: 1, updated_at_ms: 1, revision: 0, seq: 0, prev_global: None, prev_by_author: None, prev_third_party: None,
+            layout: LAYOUT,
+            kind: Kind::Deployer,
+            program: AccountId([5; 32]),
+            image_id: [2; 32],
+            author: AccountId([6; 32]),
+            name: "n".into(),
+            version: "1".into(),
+            author_label: "a".into(),
+            description: "d".into(),
+            tags: vec![],
+            idl_cid: String::new(),
+            idl_sha256: [0; 32],
+            source_url: String::new(),
+            source_commit: String::new(),
+            source_cid: None,
+            source_sha256: None,
+            build: BuildConfig {
+                builder: String::new(),
+                manifest_path: String::new(),
+                bin: String::new(),
+                features: String::new(),
+                locked: true,
+            },
+            registered_at_ms: 1,
+            updated_at_ms: 1,
+            revision: 0,
+            seq: 0,
+            prev_global: None,
+            prev_by_author: None,
+            prev_third_party: None,
         }
     }
 
@@ -118,7 +164,10 @@ mod tests {
     fn verify_source_good_archive() {
         let (m, d) = (MemBlobs::default(), tempfile::tempdir().unwrap());
         let e = with_archive(&m, &tar_of("g/Cargo.toml", b"x"));
-        assert_eq!(fetch_source(&Config::default(), &m, &e, d.path()).unwrap(), SourceOrigin::Storage);
+        assert_eq!(
+            fetch_source(&Config::default(), &m, &e, d.path()).unwrap(),
+            SourceOrigin::Storage
+        );
         assert_eq!(std::fs::read(d.path().join("g/Cargo.toml")).unwrap(), b"x");
     }
 
@@ -129,7 +178,11 @@ mod tests {
         e.source_sha256 = Some([9; 32]);
         let r = fetch_source(&Config::default(), &m, &e, d.path());
         assert!(matches!(r, Err(VerifyError::SourceMismatch(_))), "{r:?}");
-        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0, "nothing unpacked");
+        assert_eq!(
+            std::fs::read_dir(d.path()).unwrap().count(),
+            0,
+            "nothing unpacked"
+        );
     }
 
     #[test]
@@ -139,39 +192,78 @@ mod tests {
         e.source_url = "https://example.invalid/r.git".into();
         e.source_commit = "abc123".into();
         let r = fetch_source(&Config::default(), &m, &e, d.path());
-        assert_eq!(r, Err(VerifyError::SourceUnavailable("no archive and git disabled".into())));
+        assert_eq!(
+            r,
+            Err(VerifyError::SourceUnavailable(
+                "no archive and git disabled".into()
+            ))
+        );
         // an archive CID the node does not hold is unavailable, not a mismatch
         let mut e2 = entry();
         e2.source_cid = Some("nope".into());
         e2.source_sha256 = Some([1; 32]);
-        assert!(matches!(fetch_source(&Config::default(), &m, &e2, d.path()), Err(VerifyError::SourceUnavailable(_))));
+        assert!(matches!(
+            fetch_source(&Config::default(), &m, &e2, d.path()),
+            Err(VerifyError::SourceUnavailable(_))
+        ));
     }
 
     #[test]
     fn verify_source_git_checks_commit_and_option_injection() {
-        let (m, d, repo) = (MemBlobs::default(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (m, d, repo) = (
+            MemBlobs::default(),
+            tempfile::tempdir().unwrap(),
+            tempfile::tempdir().unwrap(),
+        );
         let sh = |dir: &Path, a: &[&str]| {
-            let o = Command::new("git").current_dir(dir).args(a).output().unwrap();
+            let o = Command::new("git")
+                .current_dir(dir)
+                .args(a)
+                .output()
+                .unwrap();
             assert!(o.status.success(), "git {a:?}");
             String::from_utf8_lossy(&o.stdout).trim().to_string()
         };
         sh(repo.path(), &["init", "-q"]);
         std::fs::write(repo.path().join("f"), "hi").unwrap();
         sh(repo.path(), &["add", "f"]);
-        sh(repo.path(), &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c"]);
+        sh(
+            repo.path(),
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-qm",
+                "c",
+            ],
+        );
         let head = sh(repo.path(), &["rev-parse", "HEAD"]);
-        let cfg = Config { allow_git: true, ..Config::default() };
+        let cfg = Config {
+            allow_git: true,
+            ..Config::default()
+        };
         let mut e = entry();
         e.source_url = repo.path().to_string_lossy().into_owned();
         e.source_commit = head;
-        assert_eq!(fetch_source(&cfg, &m, &e, d.path()).unwrap(), SourceOrigin::Git);
+        assert_eq!(
+            fetch_source(&cfg, &m, &e, d.path()).unwrap(),
+            SourceOrigin::Git
+        );
         assert_eq!(std::fs::read(d.path().join("f")).unwrap(), b"hi");
         // an option-shaped URL or commit is refused before git runs
         let (d2, mut bad) = (tempfile::tempdir().unwrap(), e.clone());
         bad.source_url = "--upload-pack=touch x".into();
-        assert!(matches!(fetch_source(&cfg, &m, &bad, d2.path()), Err(VerifyError::SourceUnavailable(_))));
+        assert!(matches!(
+            fetch_source(&cfg, &m, &bad, d2.path()),
+            Err(VerifyError::SourceUnavailable(_))
+        ));
         bad.source_url = e.source_url.clone();
         bad.source_commit = "--all".into();
-        assert!(matches!(fetch_source(&cfg, &m, &bad, d2.path()), Err(VerifyError::SourceUnavailable(_))));
+        assert!(matches!(
+            fetch_source(&cfg, &m, &bad, d2.path()),
+            Err(VerifyError::SourceUnavailable(_))
+        ));
     }
 }

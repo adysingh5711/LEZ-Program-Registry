@@ -24,6 +24,17 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
         return Err("give --name, --author or --tag (use `list` for everything)".into());
     }
     let (idx, src) = refresh(network, false)?;
-    print_hits(&search(&idx, &Query { name: c.name, author: c.author, tag: c.tag }), src, as_json);
+    print_hits(
+        &search(
+            &idx,
+            &Query {
+                name: c.name,
+                author: c.author,
+                tag: c.tag,
+            },
+        ),
+        src,
+        as_json,
+    );
     Ok(ExitCode::SUCCESS)
 }

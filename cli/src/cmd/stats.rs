@@ -23,7 +23,9 @@ pub struct Cmd {
 
 pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> {
     let exclude = match &c.exclude {
-        Some(f) => parse_exclude(&std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?)?,
+        Some(f) => parse_exclude(
+            &std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?,
+        )?,
         None => vec![],
     };
     let cfg = load_config(network)?;

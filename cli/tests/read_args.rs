@@ -3,8 +3,14 @@
 use std::process::Command;
 
 fn run(args: &[&str]) -> (i32, String) {
-    let o = Command::new(env!("CARGO_BIN_EXE_lez-registry")).args(args).output().unwrap();
-    (o.status.code().unwrap(), String::from_utf8_lossy(&o.stderr).into())
+    let o = Command::new(env!("CARGO_BIN_EXE_lez-registry"))
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        o.status.code().unwrap(),
+        String::from_utf8_lossy(&o.stderr).into(),
+    )
 }
 
 #[test]

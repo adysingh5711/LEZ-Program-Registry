@@ -25,11 +25,20 @@ pub struct Outcome {
 
 impl Chain {
     pub fn new(signers: &[AccountId]) -> Self {
-        Self { program: id(0xEE), state: HashMap::new(), signers: signers.iter().copied().collect() }
+        Self {
+            program: id(0xEE),
+            state: HashMap::new(),
+            signers: signers.iter().copied().collect(),
+        }
     }
 
     /// One hop, no commit.
-    pub fn hop(&self, receiver: AccountId, from: Option<AccountId>, input: Input) -> Result<Effects, RegError> {
+    pub fn hop(
+        &self,
+        receiver: AccountId,
+        from: Option<AccountId>,
+        input: Input,
+    ) -> Result<Effects, RegError> {
         let ctx = Ctx {
             receiver,
             from,
@@ -61,7 +70,9 @@ impl Chain {
             if let Some((a, b)) = fx.window {
                 window = Some(window.map_or((a, b), |(x, y)| (x.max(a), y.min(b))));
             }
-            let Some((to, m)) = fx.forward else { return Ok(Outcome { window, hops }) };
+            let Some((to, m)) = fx.forward else {
+                return Ok(Outcome { window, hops });
+            };
             (from, at, input) = (Some(at), to, Input::Internal(m));
         }
     }

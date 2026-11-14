@@ -31,7 +31,9 @@ pub enum LimitError {
 impl core::fmt::Display for LimitError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::BadName => f.write_str("name must be 1 to 64 printable ASCII bytes, no edge spaces"),
+            Self::BadName => {
+                f.write_str("name must be 1 to 64 printable ASCII bytes, no edge spaces")
+            }
             Self::Empty(w) => write!(f, "{w} is required"),
             Self::TooLong(w) => write!(f, "{w} exceeds its limit"),
         }
@@ -41,11 +43,19 @@ impl core::fmt::Display for LimitError {
 impl std::error::Error for LimitError {}
 
 fn max(s: &str, n: usize, what: &'static str) -> Result<(), LimitError> {
-    if s.len() > n { Err(LimitError::TooLong(what)) } else { Ok(()) }
+    if s.len() > n {
+        Err(LimitError::TooLong(what))
+    } else {
+        Ok(())
+    }
 }
 
 fn required(s: &str, n: usize, what: &'static str) -> Result<(), LimitError> {
-    if s.is_empty() { Err(LimitError::Empty(what)) } else { max(s, n, what) }
+    if s.is_empty() {
+        Err(LimitError::Empty(what))
+    } else {
+        max(s, n, what)
+    }
 }
 
 pub fn check_name(s: &str) -> Result<(), LimitError> {

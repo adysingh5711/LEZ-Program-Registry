@@ -12,12 +12,27 @@ fn run(args: &[&str]) -> std::process::Output {
 
 fn code(args: &[&str]) -> (i32, String) {
     let o = run(args);
-    (o.status.code().unwrap(), String::from_utf8_lossy(&o.stderr).into())
+    (
+        o.status.code().unwrap(),
+        String::from_utf8_lossy(&o.stderr).into(),
+    )
 }
 
 const REG: [&str; 14] = [
-    "register", "--program", "11111111111111111111111111111111", "--author", "11111111111111111111111111111111",
-    "--name", "n", "--version", "1", "--description", "d", "--author-label", "me", "--dry-run",
+    "register",
+    "--program",
+    "11111111111111111111111111111111",
+    "--author",
+    "11111111111111111111111111111111",
+    "--name",
+    "n",
+    "--version",
+    "1",
+    "--description",
+    "d",
+    "--author-label",
+    "me",
+    "--dry-run",
 ];
 
 #[test]
@@ -35,7 +50,13 @@ fn bad_id_and_missing_wallet_are_plain_errors() {
     let mut a = REG.to_vec();
     a[2] = "program";
     a[3] = "--author";
-    let (c, e) = code(&[&["register", "--program", "not-an-id", "--author", "x"][..], &REG[5..]].concat());
+    let (c, e) = code(
+        &[
+            &["register", "--program", "not-an-id", "--author", "x"][..],
+            &REG[5..],
+        ]
+        .concat(),
+    );
     assert_eq!((c, e.contains("not a 32-byte base58 id")), (1, true));
     // wallet folder unset: the SDK refuses instead of falling back to the home folder
     let (c, e) = code(&REG);

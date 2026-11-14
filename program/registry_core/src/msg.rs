@@ -39,9 +39,19 @@ pub struct EntryFields {
 #[derive(Debug, Clone, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub enum Msg {
     /// Create an entry about `program`. `now_ms` opens the timestamp window (ADR-05).
-    Register { kind: Kind, program: AccountId, fields: EntryFields, now_ms: u64 },
+    Register {
+        kind: Kind,
+        program: AccountId,
+        fields: EntryFields,
+        now_ms: u64,
+    },
     /// Patch an entry that the signer authored. Name and identity fields are not patchable.
-    Update { kind: Kind, program: AccountId, patch: Patch, now_ms: u64 },
+    Update {
+        kind: Kind,
+        program: AccountId,
+        patch: Patch,
+        now_ms: u64,
+    },
     // append new variants at the end only
 }
 

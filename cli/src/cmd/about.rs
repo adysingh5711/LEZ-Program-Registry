@@ -8,11 +8,16 @@ const NO_ANALYTICS: &str = "No analytics are collected.";
 
 pub fn run(as_json: bool) -> Result<ExitCode, String> {
     if as_json {
-        let rows: Vec<_> = DISCLOSURES.iter().map(|(what, off)| json!({"what": what, "off_switch": off})).collect();
+        let rows: Vec<_> = DISCLOSURES
+            .iter()
+            .map(|(what, off)| json!({"what": what, "off_switch": off}))
+            .collect();
         println!("{}", json!({"disclosures": rows, "note": NO_ANALYTICS}));
         return Ok(ExitCode::SUCCESS);
     }
-    println!("Besides your own sequencer and storage node, these are the only network uses, all off by default:");
+    println!(
+        "Besides your own sequencer and storage node, these are the only network uses, all off by default:"
+    );
     for (what, off) in DISCLOSURES {
         println!("  {what} Off: {off}");
     }

@@ -64,14 +64,28 @@ impl Blobs for MemBlobs {
         Ok(cid)
     }
     fn get(&self, cid: &str, max_bytes: usize, _: Duration) -> Result<Vec<u8>, BlobError> {
-        let b = self.0.lock().unwrap().get(cid).cloned().ok_or_else(|| BlobError::Unresolvable("not found".into()))?;
+        let b = self
+            .0
+            .lock()
+            .unwrap()
+            .get(cid)
+            .cloned()
+            .ok_or_else(|| BlobError::Unresolvable("not found".into()))?;
         if b.len() > max_bytes {
-            return Err(BlobError::Unresolvable(format!("content is {} bytes, cap is {max_bytes}", b.len())));
+            return Err(BlobError::Unresolvable(format!(
+                "content is {} bytes, cap is {max_bytes}",
+                b.len()
+            )));
         }
         Ok(b)
     }
     fn pin(&self, cid: &str) -> Result<(), BlobError> {
-        self.0.lock().unwrap().contains_key(cid).then_some(()).ok_or_else(|| BlobError::Unresolvable("not found".into()))
+        self.0
+            .lock()
+            .unwrap()
+            .contains_key(cid)
+            .then_some(())
+            .ok_or_else(|| BlobError::Unresolvable("not found".into()))
     }
 }
 
@@ -82,7 +96,10 @@ pub struct CtlBlobs {
 
 impl CtlBlobs {
     pub fn new(c: &Config) -> Self {
-        Self { bin: c.storage_ctl_bin(), dir: c.storage_ctl_dir.clone() }
+        Self {
+            bin: c.storage_ctl_bin(),
+            dir: c.storage_ctl_dir.clone(),
+        }
     }
 
     /// One `logosctl call`; returns the module's `result.value`.
@@ -90,7 +107,10 @@ impl CtlBlobs {
     fn call(&self, method: &str, args: &[&str]) -> Result<Value, BlobError> {
         let r = self.call_raw(method, args)?;
         if r["success"] != true {
-            return Err(BlobError::Unresolvable(format!("storage {method}: {}", r["error"].as_str().unwrap_or("failed"))));
+            return Err(BlobError::Unresolvable(format!(
+                "storage {method}: {}",
+                r["error"].as_str().unwrap_or("failed")
+            )));
         }
         Ok(r["value"].clone())
     }
@@ -107,10 +127,20 @@ impl CtlBlobs {
             _ => BlobError::Unresolvable(format!("cannot run {}: {e}", self.bin)),
         })?;
         let down = |m: String| BlobError::Unresolvable(format!("storage {method}: {m}"));
-        let v: Value = serde_json::from_slice(&out.stdout)
-            .map_err(|_| down(format!("no JSON reply (exit {:?}): {}", out.status.code(), String::from_utf8_lossy(&out.stderr).trim())))?;
+        let v: Value = serde_json::from_slice(&out.stdout).map_err(|_| {
+            down(format!(
+                "no JSON reply (exit {:?}): {}",
+                out.status.code(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ))
+        })?;
         if v["status"] != "ok" {
-            return Err(down(v["message"].as_str().unwrap_or("daemon not reachable").into()));
+            return Err(down(
+                v["message"]
+                    .as_str()
+                    .unwrap_or("daemon not reachable")
+                    .into(),
+            ));
         }
         Ok(v["result"].clone())
     }
@@ -121,7 +151,10 @@ impl CtlBlobs {
     }
 
     fn manifest(&self, pred: impl Fn(&Value) -> bool) -> Result<Option<Value>, BlobError> {
-        Ok(self.call("manifests", &[])?.as_array().and_then(|a| a.iter().find(|m| pred(m)).cloned()))
+        Ok(self
+            .call("manifests", &[])?
+            .as_array()
+            .and_then(|a| a.iter().find(|m| pred(m)).cloned()))
     }
 
     fn exists(&self, cid: &str) -> Result<bool, BlobError> {
@@ -132,8 +165,14 @@ impl CtlBlobs {
 /// A fresh name per call: under the OS temp dir, unique by pid, clock and counter.
 fn tmp_name(tag: &str) -> String {
     static N: AtomicU32 = AtomicU32::new(0);
-    let t = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    format!("lezreg-{tag}-{}-{t}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed))
+    let t = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    format!(
+        "lezreg-{tag}-{}-{t}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 struct TmpFile(PathBuf);
@@ -153,14 +192,22 @@ impl Blobs for CtlBlobs {
         fs::create_dir(&dir.0).map_err(|e| BlobError::Unresolvable(format!("temp dir: {e}")))?;
         let f = TmpFile(dir.0.join(&name));
         fs::write(&f.0, bytes).map_err(|e| BlobError::Unresolvable(format!("temp file: {e}")))?;
-        self.call("uploadUrl", &[path_str(&f.0), &CHUNK.to_string(), ADVERTISE])?;
+        self.call(
+            "uploadUrl",
+            &[path_str(&f.0), &CHUNK.to_string(), ADVERTISE],
+        )?;
         let end = Instant::now() + PUT_WAIT;
         loop {
             if let Some(m) = self.manifest(|m| m["filename"] == name.as_str())? {
-                return m["cid"].as_str().map(Into::into).ok_or_else(|| BlobError::Unresolvable("manifest without cid".into()));
+                return m["cid"]
+                    .as_str()
+                    .map(Into::into)
+                    .ok_or_else(|| BlobError::Unresolvable("manifest without cid".into()));
             }
             if Instant::now() >= end {
-                return Err(BlobError::Unresolvable("upload produced no manifest in time".into()));
+                return Err(BlobError::Unresolvable(
+                    "upload produced no manifest in time".into(),
+                ));
             }
             std::thread::sleep(POLL);
         }
@@ -170,19 +217,34 @@ impl Blobs for CtlBlobs {
     fn get(&self, cid: &str, max_bytes: usize, timeout: Duration) -> Result<Vec<u8>, BlobError> {
         let end = Instant::now() + timeout;
         let f = TmpFile(std::env::temp_dir().join(tmp_name("down")));
-        self.call("downloadToUrl", &[cid, path_str(&f.0), "false", &CHUNK.to_string(), "false", ADVERTISE])?;
+        self.call(
+            "downloadToUrl",
+            &[
+                cid,
+                path_str(&f.0),
+                "false",
+                &CHUNK.to_string(),
+                "false",
+                ADVERTISE,
+            ],
+        )?;
         loop {
             if let Some(m) = self.manifest(|m| m["cid"] == cid)? {
                 let want = m["datasetSize"].as_u64().unwrap_or(0) as usize;
                 if want > max_bytes {
-                    return Err(BlobError::Unresolvable(format!("content is {want} bytes, cap is {max_bytes}")));
+                    return Err(BlobError::Unresolvable(format!(
+                        "content is {want} bytes, cap is {max_bytes}"
+                    )));
                 }
                 if fs::metadata(&f.0).is_ok_and(|md| md.len() as usize == want) {
-                    return fs::read(&f.0).map_err(|e| BlobError::Unresolvable(format!("read download: {e}")));
+                    return fs::read(&f.0)
+                        .map_err(|e| BlobError::Unresolvable(format!("read download: {e}")));
                 }
             }
             if Instant::now() >= end {
-                return Err(BlobError::Unresolvable(format!("download of {cid} timed out")));
+                return Err(BlobError::Unresolvable(format!(
+                    "download of {cid} timed out"
+                )));
             }
             std::thread::sleep(POLL);
         }
@@ -190,7 +252,13 @@ impl Blobs for CtlBlobs {
 
     fn pin(&self, cid: &str) -> Result<(), BlobError> {
         self.call("fetch", &[cid, "false", ADVERTISE])?;
-        if self.exists(cid)? { Ok(()) } else { Err(BlobError::Unresolvable(format!("{cid} is not on this node after fetch"))) }
+        if self.exists(cid)? {
+            Ok(())
+        } else {
+            Err(BlobError::Unresolvable(format!(
+                "{cid} is not on this node after fetch"
+            )))
+        }
     }
 }
 
@@ -200,14 +268,21 @@ fn path_str(p: &Path) -> &str {
 
 /// Parse and re-serialise: keys sorted (default map), no whitespace.
 pub fn canonical_json(bytes: &[u8]) -> Result<Vec<u8>, SdkError> {
-    let v: Value = serde_json::from_slice(bytes).map_err(|e| SdkError::Decode(format!("not JSON: {e}")))?;
+    let v: Value =
+        serde_json::from_slice(bytes).map_err(|e| SdkError::Decode(format!("not JSON: {e}")))?;
     serde_json::to_vec(&sort(v)).map_err(|e| SdkError::Decode(e.to_string()))
 }
 
 // Robust if another crate turns on serde_json's `preserve_order`.
 fn sort(v: Value) -> Value {
     match v {
-        Value::Object(m) => Value::Object(m.into_iter().map(|(k, v)| (k, sort(v))).collect::<std::collections::BTreeMap<_, _>>().into_iter().collect()),
+        Value::Object(m) => Value::Object(
+            m.into_iter()
+                .map(|(k, v)| (k, sort(v)))
+                .collect::<std::collections::BTreeMap<_, _>>()
+                .into_iter()
+                .collect(),
+        ),
         Value::Array(a) => Value::Array(a.into_iter().map(sort).collect()),
         v => v,
     }
@@ -248,7 +323,11 @@ pub struct Pinned {
 pub fn pin_entry(blobs: &dyn Blobs, e: &registry_core::Entry) -> Vec<Pinned> {
     const CAP: usize = 256 << 20;
     let idl = (!e.idl_cid.is_empty()).then(|| ("idl", e.idl_cid.clone(), e.idl_sha256));
-    let src = e.source_cid.clone().zip(e.source_sha256).map(|(c, h)| ("source", c, h));
+    let src = e
+        .source_cid
+        .clone()
+        .zip(e.source_sha256)
+        .map(|(c, h)| ("source", c, h));
     idl.into_iter()
         .chain(src)
         .map(|(what, cid, want)| {
@@ -257,8 +336,16 @@ pub fn pin_entry(blobs: &dyn Blobs, e: &registry_core::Entry) -> Vec<Pinned> {
                 .and_then(|()| blobs.get(&cid, CAP, Duration::from_secs(60)))
                 .map_err(|e| e.to_string())
                 .and_then(|b| {
-                    let got = if what == "idl" { idl_sha256(&b).ok() } else { Some(sha(&b)) };
-                    if got == Some(want) { Ok(b.len()) } else { Err("content does not match the on-chain SHA-256".into()) }
+                    let got = if what == "idl" {
+                        idl_sha256(&b).ok()
+                    } else {
+                        Some(sha(&b))
+                    };
+                    if got == Some(want) {
+                        Ok(b.len())
+                    } else {
+                        Err("content does not match the on-chain SHA-256".into())
+                    }
                 });
             Pinned { what, cid, result }
         })
@@ -280,7 +367,12 @@ mod tests {
     fn storage_idl_sha256_ignores_formatting() {
         let h = idl_sha256(br#"{ "b": 1, "a": 2 }"#).unwrap();
         assert_eq!(h, idl_sha256(br#"{"a":2,"b":1}"#).unwrap());
-        assert_eq!(h, publish_idl(&MemBlobs::default(), br#"{"b":1,"a":2}"#).unwrap().1);
+        assert_eq!(
+            h,
+            publish_idl(&MemBlobs::default(), br#"{"b":1,"a":2}"#)
+                .unwrap()
+                .1
+        );
     }
 
     #[test]
@@ -301,7 +393,10 @@ mod tests {
         let (cid, h) = upload_archive(&m, b"\x00tar").unwrap();
         assert_eq!(h, sha(b"\x00tar"));
         assert_eq!(m.get(&cid, 4, Duration::from_secs(1)).unwrap(), b"\x00tar");
-        assert!(matches!(m.get(&cid, 3, Duration::from_secs(1)), Err(BlobError::Unresolvable(_))));
+        assert!(matches!(
+            m.get(&cid, 3, Duration::from_secs(1)),
+            Err(BlobError::Unresolvable(_))
+        ));
         assert!(m.pin(&cid).is_ok() && m.pin("zz").is_err());
     }
 
@@ -312,15 +407,44 @@ mod tests {
         let (idl_cid, idl_h) = publish_idl(&m, br#"{"b":1,"a":2}"#).unwrap();
         let (src_cid, src_h) = upload_archive(&m, b"tar-bytes").unwrap();
         let mut e = Entry {
-            layout: 1, kind: Kind::Deployer, program: AccountId([1; 32]), image_id: [2; 32], author: AccountId([3; 32]),
-            name: "n".into(), version: "1".into(), author_label: "a".into(), description: "d".into(), tags: vec![],
-            idl_cid: idl_cid.clone(), idl_sha256: idl_h, source_url: String::new(), source_commit: "c".into(),
-            source_cid: Some(src_cid.clone()), source_sha256: Some(src_h),
-            build: BuildConfig { builder: "b".into(), manifest_path: "m".into(), bin: "x".into(), features: String::new(), locked: true },
-            registered_at_ms: 0, updated_at_ms: 0, revision: 0, seq: 0, prev_global: None, prev_by_author: None, prev_third_party: None,
+            layout: 1,
+            kind: Kind::Deployer,
+            program: AccountId([1; 32]),
+            image_id: [2; 32],
+            author: AccountId([3; 32]),
+            name: "n".into(),
+            version: "1".into(),
+            author_label: "a".into(),
+            description: "d".into(),
+            tags: vec![],
+            idl_cid: idl_cid.clone(),
+            idl_sha256: idl_h,
+            source_url: String::new(),
+            source_commit: "c".into(),
+            source_cid: Some(src_cid.clone()),
+            source_sha256: Some(src_h),
+            build: BuildConfig {
+                builder: "b".into(),
+                manifest_path: "m".into(),
+                bin: "x".into(),
+                features: String::new(),
+                locked: true,
+            },
+            registered_at_ms: 0,
+            updated_at_ms: 0,
+            revision: 0,
+            seq: 0,
+            prev_global: None,
+            prev_by_author: None,
+            prev_third_party: None,
         };
         let r = pin_entry(&m, &e);
-        assert_eq!(r.iter().map(|p| (p.what, p.result.clone())).collect::<Vec<_>>(), [("idl", Ok(13)), ("source", Ok(9))]);
+        assert_eq!(
+            r.iter()
+                .map(|p| (p.what, p.result.clone()))
+                .collect::<Vec<_>>(),
+            [("idl", Ok(13)), ("source", Ok(9))]
+        );
         // a wrong on-chain hash, a CID the node lacks, and an entry with nothing to pin
         e.source_sha256 = Some([0; 32]);
         e.idl_cid = "missing".into();
@@ -333,7 +457,10 @@ mod tests {
 
     #[test]
     fn storage_ctl_missing_binary_is_not_configured() {
-        let c = CtlBlobs { bin: "/nonexistent/logosctl".into(), dir: None };
+        let c = CtlBlobs {
+            bin: "/nonexistent/logosctl".into(),
+            dir: None,
+        };
         assert_eq!(c.put(b"x"), Err(BlobError::NotConfigured));
         assert_eq!(c.pin("z"), Err(BlobError::NotConfigured));
     }
@@ -341,8 +468,14 @@ mod tests {
     #[test]
     fn storage_ctl_no_daemon_is_unresolvable() {
         // `false` runs and exits 1 with no output: same shape as a dead daemon.
-        let c = CtlBlobs { bin: "false".into(), dir: None };
-        assert!(matches!(c.get("z", 10, Duration::from_millis(200)), Err(BlobError::Unresolvable(_))));
+        let c = CtlBlobs {
+            bin: "false".into(),
+            dir: None,
+        };
+        assert!(matches!(
+            c.get("z", 10, Duration::from_millis(200)),
+            Err(BlobError::Unresolvable(_))
+        ));
     }
 
     /// Needs a running local node: `scripts/storage-local.sh start`.
@@ -351,7 +484,10 @@ mod tests {
     fn storage_local_node_roundtrip() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let mut cfg = Config::local(root);
-        cfg.storage_ctl.get_or_insert_with(|| "/Users/aditya/Dev/Hackathons/logos-works/cairn-catalog-test/logoscore/bin/logosctl".into());
+        cfg.storage_ctl.get_or_insert_with(|| {
+            "/Users/aditya/Dev/Hackathons/logos-works/cairn-catalog-test/logoscore/bin/logosctl"
+                .into()
+        });
         let b = CtlBlobs::new(&cfg);
         let nonce = tmp_name("t");
         let idl = format!(r#"{{ "version": "0.1", "nonce": "{nonce}", "instructions": [] }}"#);
@@ -363,10 +499,19 @@ mod tests {
         assert_eq!(publish_idl(&b, idl.as_bytes()).unwrap().0, cid);
         b.pin(&cid).unwrap();
         // cap
-        assert!(matches!(b.get(&cid, 4, Duration::from_secs(5)), Err(BlobError::Unresolvable(_))));
+        assert!(matches!(
+            b.get(&cid, 4, Duration::from_secs(5)),
+            Err(BlobError::Unresolvable(_))
+        ));
         // archive larger than one chunk
-        let big: Vec<u8> = (0..150_000u32).map(|i| (i % 251) as u8).chain(nonce.bytes()).collect();
+        let big: Vec<u8> = (0..150_000u32)
+            .map(|i| (i % 251) as u8)
+            .chain(nonce.bytes())
+            .collect();
         let (acid, ah) = upload_archive(&b, &big).unwrap();
-        assert_eq!(sha(&b.get(&acid, 1 << 20, Duration::from_secs(20)).unwrap()), ah);
+        assert_eq!(
+            sha(&b.get(&acid, 1 << 20, Duration::from_secs(20)).unwrap()),
+            ah
+        );
     }
 }

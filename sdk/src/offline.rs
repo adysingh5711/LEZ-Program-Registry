@@ -17,7 +17,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub enum Source {
     Live,
     /// From the local index, last synced `age_secs` ago.
-    Cache { age_secs: u64 },
+    Cache {
+        age_secs: u64,
+    },
 }
 
 fn path(cfg: &Config) -> Result<PathBuf, SdkError> {
@@ -26,7 +28,9 @@ fn path(cfg: &Config) -> Result<PathBuf, SdkError> {
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 /// The index when one was ever synced; otherwise the original error is the honest answer.
@@ -43,7 +47,12 @@ pub fn list(chain: &impl Chain, cfg: &Config, full: bool) -> Result<(Index, Sour
     list_at(chain, cfg, full, &path(cfg)?)
 }
 
-pub fn list_at(chain: &impl Chain, cfg: &Config, full: bool, path: &Path) -> Result<(Index, Source), SdkError> {
+pub fn list_at(
+    chain: &impl Chain,
+    cfg: &Config,
+    full: bool,
+    path: &Path,
+) -> Result<(Index, Source), SdkError> {
     match sync_at(chain, cfg, full, path) {
         Ok(i) => Ok((i, Source::Live)),
         Err(e @ SdkError::Rpc(_)) => cached(path, e),
@@ -51,11 +60,22 @@ pub fn list_at(chain: &impl Chain, cfg: &Config, full: bool, path: &Path) -> Res
     }
 }
 
-pub fn resolve_or_cache(chain: &impl Chain, blobs: Option<&dyn Blobs>, cfg: &Config, program: Id) -> Result<(Resolved, Source), SdkError> {
+pub fn resolve_or_cache(
+    chain: &impl Chain,
+    blobs: Option<&dyn Blobs>,
+    cfg: &Config,
+    program: Id,
+) -> Result<(Resolved, Source), SdkError> {
     resolve_or_cache_at(chain, blobs, cfg, program, &path(cfg)?)
 }
 
-pub fn resolve_or_cache_at(chain: &impl Chain, blobs: Option<&dyn Blobs>, cfg: &Config, program: Id, path: &Path) -> Result<(Resolved, Source), SdkError> {
+pub fn resolve_or_cache_at(
+    chain: &impl Chain,
+    blobs: Option<&dyn Blobs>,
+    cfg: &Config,
+    program: Id,
+    path: &Path,
+) -> Result<(Resolved, Source), SdkError> {
     match resolve(chain, blobs, cfg, program) {
         Ok(r) => Ok((r, Source::Live)),
         Err(e @ SdkError::Rpc(_)) => {
@@ -68,7 +88,11 @@ pub fn resolve_or_cache_at(chain: &impl Chain, blobs: Option<&dyn Blobs>, cfg: &
 
 /// What the index knew at sync time. The header's immutability is not stored, so it reads false.
 fn from_index(idx: &Index, blobs: Option<&dyn Blobs>, program: Id) -> Resolved {
-    let mine = || idx.entries.values().filter(|i| i.entry.program.0 == program);
+    let mine = || {
+        idx.entries
+            .values()
+            .filter(|i| i.entry.program.0 == program)
+    };
     let deployer = mine().find(|i| i.entry.kind == Kind::Deployer);
     let freshness = deployer.map(|i| match i.live_image_id {
         None => Freshness::NotAProgram,
@@ -91,7 +115,10 @@ mod tests {
     use super::*;
     use crate::chain::{ChainError, MemChain, TxHash, TxStatus};
     use crate::loader::{Header, LOADER_ID, encode_header};
-    use registry_core::{AccountId, AccountRecord, BuildConfig, Entry, LAYOUT, Root, State, encode_record, handler::root_addr};
+    use registry_core::{
+        AccountId, AccountRecord, BuildConfig, Entry, LAYOUT, Root, State, encode_record,
+        handler::root_addr,
+    };
     use sequencer_service_protocol::LeeTransaction;
     use std::cell::Cell;
     use std::time::Duration;
@@ -100,7 +127,10 @@ mod tests {
     const P: Id = [5; 32];
 
     fn cfg() -> Config {
-        Config { registry_id: REG, ..Config::default() }
+        Config {
+            registry_id: REG,
+            ..Config::default()
+        }
     }
 
     /// MemChain that fails every read once `down` is set.
@@ -126,19 +156,65 @@ mod tests {
 
     fn plant(c: &MemChain) {
         let entry = Entry {
-            layout: LAYOUT, kind: Kind::Deployer, program: AccountId(P), image_id: [2; 32], author: AccountId([6; 32]),
-            name: "counter".into(), version: "1.0.0".into(), author_label: "a".into(), description: "d".into(),
-            tags: vec![], idl_cid: String::new(), idl_sha256: [0; 32], source_url: String::new(),
-            source_commit: String::new(), source_cid: None, source_sha256: None,
-            build: BuildConfig { builder: String::new(), manifest_path: String::new(), bin: String::new(), features: String::new(), locked: true },
-            registered_at_ms: 1, updated_at_ms: 1, revision: 0, seq: 0,
-            prev_global: None, prev_by_author: None, prev_third_party: None,
+            layout: LAYOUT,
+            kind: Kind::Deployer,
+            program: AccountId(P),
+            image_id: [2; 32],
+            author: AccountId([6; 32]),
+            name: "counter".into(),
+            version: "1.0.0".into(),
+            author_label: "a".into(),
+            description: "d".into(),
+            tags: vec![],
+            idl_cid: String::new(),
+            idl_sha256: [0; 32],
+            source_url: String::new(),
+            source_commit: String::new(),
+            source_cid: None,
+            source_sha256: None,
+            build: BuildConfig {
+                builder: String::new(),
+                manifest_path: String::new(),
+                bin: String::new(),
+                features: String::new(),
+                locked: true,
+            },
+            registered_at_ms: 1,
+            updated_at_ms: 1,
+            revision: 0,
+            seq: 0,
+            prev_global: None,
+            prev_by_author: None,
+            prev_third_party: None,
         };
-        let acct = AccountRecord { layout: LAYOUT, canonical: Some(entry), tp_head: None, tp_count: 0, author_head: None, author_count: 0 };
+        let acct = AccountRecord {
+            layout: LAYOUT,
+            canonical: Some(entry),
+            tp_head: None,
+            tp_count: 0,
+            author_head: None,
+            author_count: 0,
+        };
         c.set_state(P, REG, encode_record(&State::Account(acct)));
-        c.set_state(P, LOADER_ID, encode_header(&Header { image_id: [2; 32], first_segment: [1; 32], immutable: true }));
-        let root = Root { layout: LAYOUT, head: Some(AccountId(P)), count: 1 };
-        c.set_state(root_addr(&AccountId(REG)).0, REG, encode_record(&State::Root(root)));
+        c.set_state(
+            P,
+            LOADER_ID,
+            encode_header(&Header {
+                image_id: [2; 32],
+                first_segment: [1; 32],
+                immutable: true,
+            }),
+        );
+        let root = Root {
+            layout: LAYOUT,
+            head: Some(AccountId(P)),
+            count: 1,
+        };
+        c.set_state(
+            root_addr(&AccountId(REG)).0,
+            REG,
+            encode_record(&State::Root(root)),
+        );
     }
 
     #[test]
@@ -150,7 +226,10 @@ mod tests {
 
         let (idx, src) = list_at(&c, &cfg(), false, &path).unwrap();
         assert_eq!((idx.entries.len(), src), (1, Source::Live));
-        assert_eq!(resolve_or_cache_at(&c, None, &cfg(), P, &path).unwrap().1, Source::Live);
+        assert_eq!(
+            resolve_or_cache_at(&c, None, &cfg(), P, &path).unwrap().1,
+            Source::Live
+        );
 
         c.down.set(true);
         let (idx, src) = list_at(&c, &cfg(), false, &path).unwrap();
@@ -159,7 +238,10 @@ mod tests {
         let (r, src) = resolve_or_cache_at(&c, None, &cfg(), P, &path).unwrap();
         assert!(matches!(src, Source::Cache { .. }));
         assert_eq!(r.entry.unwrap().name, "counter");
-        assert_eq!((r.kind, r.freshness), (Some(Kind::Deployer), Some(Freshness::Fresh)));
+        assert_eq!(
+            (r.kind, r.freshness),
+            (Some(Kind::Deployer), Some(Freshness::Fresh))
+        );
     }
 
     #[test]
@@ -168,8 +250,14 @@ mod tests {
         let path = d.path().join("none.json");
         let c = Flaky::default();
         c.down.set(true);
-        assert!(matches!(list_at(&c, &cfg(), false, &path), Err(SdkError::Rpc(_))));
-        assert!(matches!(resolve_or_cache_at(&c, None, &cfg(), P, &path), Err(SdkError::Rpc(_))));
+        assert!(matches!(
+            list_at(&c, &cfg(), false, &path),
+            Err(SdkError::Rpc(_))
+        ));
+        assert!(matches!(
+            resolve_or_cache_at(&c, None, &cfg(), P, &path),
+            Err(SdkError::Rpc(_))
+        ));
     }
 
     #[test]
@@ -180,8 +268,15 @@ mod tests {
         plant(&c.inner);
         list_at(&c, &cfg(), false, &path).unwrap();
         // a registry account holding the root record is a decode error, not an outage
-        let root = State::Root(Root { layout: LAYOUT, head: None, count: 0 });
+        let root = State::Root(Root {
+            layout: LAYOUT,
+            head: None,
+            count: 0,
+        });
         c.inner.set_state(P, REG, encode_record(&root));
-        assert!(matches!(resolve_or_cache_at(&c, None, &cfg(), P, &path), Err(SdkError::Decode(_))));
+        assert!(matches!(
+            resolve_or_cache_at(&c, None, &cfg(), P, &path),
+            Err(SdkError::Decode(_))
+        ));
     }
 }

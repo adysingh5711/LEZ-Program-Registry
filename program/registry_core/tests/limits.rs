@@ -31,7 +31,11 @@ fn edge(n: usize, set: impl Fn(&mut EntryFields, String)) {
     set(&mut f, "a".repeat(n));
     assert_eq!(validate_fields(&f), Ok(()), "{n} bytes");
     set(&mut f, "a".repeat(n + 1));
-    assert!(matches!(validate_fields(&f), Err(LimitError::TooLong(_))), "{} bytes", n + 1);
+    assert!(
+        matches!(validate_fields(&f), Err(LimitError::TooLong(_))),
+        "{} bytes",
+        n + 1
+    );
 }
 
 #[test]
@@ -91,7 +95,17 @@ fn limits_name_rule() {
     for ok in ["a", "My Program-1.0", "~ !", "a b"] {
         assert_eq!(check_name(ok), Ok(()), "{ok:?}");
     }
-    for bad in ["", " a", "a ", " ", "tab\there", "new\nline", "caf\u{e9}", "\u{7f}del", "\0nul"] {
+    for bad in [
+        "",
+        " a",
+        "a ",
+        " ",
+        "tab\there",
+        "new\nline",
+        "caf\u{e9}",
+        "\u{7f}del",
+        "\0nul",
+    ] {
         assert_eq!(check_name(bad), Err(LimitError::BadName), "{bad:?}");
     }
     assert_eq!(check_name(&"a".repeat(NAME)), Ok(()));

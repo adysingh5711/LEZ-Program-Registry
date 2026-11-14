@@ -47,16 +47,28 @@ pub fn cache_path(cfg: &Config, xdg: Option<String>, home: Option<String>) -> Op
         Some(x) => PathBuf::from(x),
         None => PathBuf::from(home.filter(|s| !s.is_empty())?).join(".cache"),
     };
-    Some(base.join("lez-registry").join(format!("{}.json", hex::encode(cfg.registry_id))))
+    Some(
+        base.join("lez-registry")
+            .join(format!("{}.json", hex::encode(cfg.registry_id))),
+    )
 }
 
-pub fn sync_at(chain: &impl Chain, cfg: &Config, full: bool, path: &Path) -> Result<Index, SdkError> {
+pub fn sync_at(
+    chain: &impl Chain,
+    cfg: &Config,
+    full: bool,
+    path: &Path,
+) -> Result<Index, SdkError> {
     let reg = AccountId(cfg.registry_id);
     let root = match chain.get_actor_state(root_addr(&reg).0, cfg.registry_id)? {
         None => return finish(Index::default(), path),
         Some(b) => match decode_record(&b)? {
             State::Root(r) => r,
-            _ => return Err(SdkError::Decode("root account holds an unexpected record".into())),
+            _ => {
+                return Err(SdkError::Decode(
+                    "root account holds an unexpected record".into(),
+                ));
+            }
         },
     };
     let mut index = if full { Index::default() } else { load(path) };
@@ -71,17 +83,28 @@ pub fn sync_at(chain: &impl Chain, cfg: &Config, full: bool, path: &Path) -> Res
         let a = ptr.ok_or_else(|| SdkError::Decode(format!("list ends before seq {seq}")))?;
         let entry = read_entry(chain, cfg, a.0)?;
         if entry.seq != seq {
-            return Err(SdkError::Decode(format!("entry at pointer has seq {}, expected {seq}", entry.seq)));
+            return Err(SdkError::Decode(format!(
+                "entry at pointer has seq {}, expected {seq}",
+                entry.seq
+            )));
         }
         ptr = entry.prev_global;
         let header = read_header(chain, entry.program.0)?;
         index.entries.insert(
             seq,
-            Indexed { entry, addr: a.0, has_program: header.is_some(), live_image_id: header.map(|h| h.image_id) },
+            Indexed {
+                entry,
+                addr: a.0,
+                has_program: header.is_some(),
+                live_image_id: header.map(|h| h.image_id),
+            },
         );
     }
     // The oldest new entry must link to the newest cached one, or the chain was rebuilt under us.
-    if let Some(prev) = index.entries.get(&have.wrapping_sub(1)).filter(|_| have > 0)
+    if let Some(prev) = index
+        .entries
+        .get(&have.wrapping_sub(1))
+        .filter(|_| have > 0)
         && have < root.count
         && ptr.map(|a| a.0) != Some(prev.addr)
     {
@@ -93,8 +116,16 @@ pub fn sync_at(chain: &impl Chain, cfg: &Config, full: bool, path: &Path) -> Res
 /// ADR-21: false when the cache cannot belong to the live chain. `Root.count` not above the
 /// highest cached `seq` means a reset (or a shorter list); with nothing new, the newest cached
 /// entry must still be at its address.
-fn still_valid(chain: &impl Chain, cfg: &Config, index: &Index, head: &Option<AccountId>, count: u64) -> Result<bool, SdkError> {
-    let Some((&top, newest)) = index.entries.iter().next_back() else { return Ok(true) };
+fn still_valid(
+    chain: &impl Chain,
+    cfg: &Config,
+    index: &Index,
+    head: &Option<AccountId>,
+    count: u64,
+) -> Result<bool, SdkError> {
+    let Some((&top, newest)) = index.entries.iter().next_back() else {
+        return Ok(true);
+    };
     if count <= top {
         return Ok(false);
     }
@@ -112,14 +143,18 @@ pub(crate) fn read_entry(chain: &impl Chain, cfg: &Config, addr: Id) -> Result<E
         .get_actor_state(addr, cfg.registry_id)?
         .ok_or_else(|| SdkError::Decode("list pointer leads to an empty account".into()))?;
     match decode_record(&b)? {
-        State::Account(a) => a.canonical.ok_or_else(|| SdkError::Decode("list pointer leads to a slot with no entry".into())),
+        State::Account(a) => a
+            .canonical
+            .ok_or_else(|| SdkError::Decode("list pointer leads to a slot with no entry".into())),
         State::ThirdParty(e) => Ok(e),
         State::Root(_) => Err(SdkError::Decode("list pointer leads to the root".into())),
     }
 }
 
 fn finish(mut index: Index, path: &Path) -> Result<Index, SdkError> {
-    index.synced_at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    index.synced_at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
     save(&index, path).map_err(|e| SdkError::Storage(format!("{}: {e}", path.display())))?;
     Ok(index)
 }
@@ -148,7 +183,9 @@ fn save(index: &Index, path: &Path) -> std::io::Result<()> {
             .map(|(s, i)| {
                 let row = Row {
                     addr: hex::encode(i.addr),
-                    entry: hex::encode(borsh::to_vec(&i.entry).expect("Borsh to a Vec cannot fail")),
+                    entry: hex::encode(
+                        borsh::to_vec(&i.entry).expect("Borsh to a Vec cannot fail"),
+                    ),
                     has_program: i.has_program,
                     live_image_id: i.live_image_id.map(hex::encode),
                 };
@@ -166,7 +203,9 @@ fn save(index: &Index, path: &Path) -> std::io::Result<()> {
 
 /// Missing file: empty. Unreadable or corrupt file: deleted, empty (so the caller does a full sync).
 pub(crate) fn load(path: &Path) -> Index {
-    let Ok(bytes) = fs::read(path) else { return Index::default() };
+    let Ok(bytes) = fs::read(path) else {
+        return Index::default();
+    };
     parse(&bytes).unwrap_or_else(|| {
         let _ = fs::remove_file(path);
         Index::default()
@@ -187,9 +226,20 @@ fn parse(bytes: &[u8]) -> Option<Index> {
             Some(s) => Some(id(s)?),
             None => None,
         };
-        entries.insert(seq, Indexed { entry, addr: id(&r.addr)?, has_program: r.has_program, live_image_id });
+        entries.insert(
+            seq,
+            Indexed {
+                entry,
+                addr: id(&r.addr)?,
+                has_program: r.has_program,
+                live_image_id,
+            },
+        );
     }
-    Some(Index { synced_at: f.synced_at, entries })
+    Some(Index {
+        synced_at: f.synced_at,
+        entries,
+    })
 }
 
 #[cfg(test)]
@@ -205,7 +255,10 @@ mod tests {
     const REG: Id = [9; 32];
 
     fn cfg() -> Config {
-        Config { registry_id: REG, ..Config::default() }
+        Config {
+            registry_id: REG,
+            ..Config::default()
+        }
     }
 
     /// MemChain that counts reads by kind: (root, registry entries, loader headers).
@@ -247,13 +300,36 @@ mod tests {
 
     fn entry(seq: u64, prev: Option<u64>) -> Entry {
         Entry {
-            layout: LAYOUT, kind: Kind::Deployer, program: AccountId(prog(seq)), image_id: [seq as u8; 32],
-            author: AccountId([6; 32]), name: format!("p{seq}"), version: "1.0.0".into(), author_label: "a".into(),
-            description: "d".into(), tags: vec!["t".into()], idl_cid: String::new(), idl_sha256: [0; 32],
-            source_url: String::new(), source_commit: String::new(), source_cid: None, source_sha256: None,
-            build: BuildConfig { builder: String::new(), manifest_path: String::new(), bin: String::new(), features: String::new(), locked: true },
-            registered_at_ms: 1, updated_at_ms: 1, revision: 0, seq,
-            prev_global: prev.map(|p| AccountId(prog(p))), prev_by_author: None, prev_third_party: None,
+            layout: LAYOUT,
+            kind: Kind::Deployer,
+            program: AccountId(prog(seq)),
+            image_id: [seq as u8; 32],
+            author: AccountId([6; 32]),
+            name: format!("p{seq}"),
+            version: "1.0.0".into(),
+            author_label: "a".into(),
+            description: "d".into(),
+            tags: vec!["t".into()],
+            idl_cid: String::new(),
+            idl_sha256: [0; 32],
+            source_url: String::new(),
+            source_commit: String::new(),
+            source_cid: None,
+            source_sha256: None,
+            build: BuildConfig {
+                builder: String::new(),
+                manifest_path: String::new(),
+                bin: String::new(),
+                features: String::new(),
+                locked: true,
+            },
+            registered_at_ms: 1,
+            updated_at_ms: 1,
+            revision: 0,
+            seq,
+            prev_global: prev.map(|p| AccountId(prog(p))),
+            prev_by_author: None,
+            prev_third_party: None,
         }
     }
 
@@ -261,15 +337,36 @@ mod tests {
     fn plant(c: &MemChain, from: u64, n: u64) {
         for s in from..n {
             let acct = AccountRecord {
-                layout: LAYOUT, canonical: Some(entry(s, s.checked_sub(1))), tp_head: None, tp_count: 0, author_head: None, author_count: 0,
+                layout: LAYOUT,
+                canonical: Some(entry(s, s.checked_sub(1))),
+                tp_head: None,
+                tp_count: 0,
+                author_head: None,
+                author_count: 0,
             };
             c.set_state(prog(s), REG, encode_record(&State::Account(acct)));
             if s % 2 == 0 {
-                c.set_state(prog(s), LOADER_ID, encode_header(&Header { image_id: [s as u8 + 50; 32], first_segment: [1; 32], immutable: false }));
+                c.set_state(
+                    prog(s),
+                    LOADER_ID,
+                    encode_header(&Header {
+                        image_id: [s as u8 + 50; 32],
+                        first_segment: [1; 32],
+                        immutable: false,
+                    }),
+                );
             }
         }
-        let root = Root { layout: LAYOUT, head: n.checked_sub(1).map(|s| AccountId(prog(s))), count: n };
-        c.set_state(root_addr(&AccountId(REG)).0, REG, encode_record(&State::Root(root)));
+        let root = Root {
+            layout: LAYOUT,
+            head: n.checked_sub(1).map(|s| AccountId(prog(s))),
+            count: n,
+        };
+        c.set_state(
+            root_addr(&AccountId(REG)).0,
+            REG,
+            encode_record(&State::Root(root)),
+        );
     }
 
     #[test]
@@ -280,10 +377,19 @@ mod tests {
         plant(&c.inner, 0, 5);
         let i = sync_at(&c, &cfg(), false, &path).unwrap();
         assert_eq!(c.reset(), (1, 5, 5));
-        assert_eq!(i.entries.keys().copied().collect::<Vec<_>>(), vec![0, 1, 2, 3, 4]);
+        assert_eq!(
+            i.entries.keys().copied().collect::<Vec<_>>(),
+            vec![0, 1, 2, 3, 4]
+        );
         // ADR-20: facts as of the sync
-        assert_eq!((i.entries[&0].has_program, i.entries[&0].live_image_id), (true, Some([50; 32])));
-        assert_eq!((i.entries[&1].has_program, i.entries[&1].live_image_id), (false, None));
+        assert_eq!(
+            (i.entries[&0].has_program, i.entries[&0].live_image_id),
+            (true, Some([50; 32]))
+        );
+        assert_eq!(
+            (i.entries[&1].has_program, i.entries[&1].live_image_id),
+            (false, None)
+        );
 
         plant(&c.inner, 5, 7);
         let j = sync_at(&c, &cfg(), false, &path).unwrap();
@@ -311,9 +417,21 @@ mod tests {
         // restarted network: one entry again, with other contents
         let fresh = Counting::default();
         plant(&fresh.inner, 0, 1);
-        fresh.inner.set_state(prog(0), REG, encode_record(&State::Account(AccountRecord {
-            layout: LAYOUT, canonical: Some(Entry { name: "new".into(), ..entry(0, None) }), tp_head: None, tp_count: 0, author_head: None, author_count: 0,
-        })));
+        fresh.inner.set_state(
+            prog(0),
+            REG,
+            encode_record(&State::Account(AccountRecord {
+                layout: LAYOUT,
+                canonical: Some(Entry {
+                    name: "new".into(),
+                    ..entry(0, None)
+                }),
+                tp_head: None,
+                tp_count: 0,
+                author_head: None,
+                author_count: 0,
+            })),
+        );
         let i = sync_at(&fresh, &cfg(), false, &path).unwrap();
         assert_eq!(i.entries.len(), 1);
         assert_eq!(i.entries[&0].entry.name, "new");
@@ -332,9 +450,18 @@ mod tests {
         // seq 3 now points at a different predecessor than the cached seq 2
         let mut e3 = entry(3, Some(9));
         e3.prev_global = Some(AccountId([77; 32]));
-        other.inner.set_state(prog(3), REG, encode_record(&State::Account(AccountRecord {
-            layout: LAYOUT, canonical: Some(e3), tp_head: None, tp_count: 0, author_head: None, author_count: 0,
-        })));
+        other.inner.set_state(
+            prog(3),
+            REG,
+            encode_record(&State::Account(AccountRecord {
+                layout: LAYOUT,
+                canonical: Some(e3),
+                tp_head: None,
+                tp_count: 0,
+                author_head: None,
+                author_count: 0,
+            })),
+        );
         // the broken link cannot be followed in a full walk either: surfaced as an error, not a bad index
         assert!(sync_at(&other, &cfg(), false, &path).is_err());
     }
@@ -357,11 +484,23 @@ mod tests {
     fn empty_registry_and_cache_path() {
         let d = tempfile::tempdir().unwrap();
         let c = MemChain::default();
-        assert!(sync_at(&c, &cfg(), false, &d.path().join("i.json")).unwrap().entries.is_empty());
+        assert!(
+            sync_at(&c, &cfg(), false, &d.path().join("i.json"))
+                .unwrap()
+                .entries
+                .is_empty()
+        );
         let s = |x: &str| Some(x.to_string());
         let want = format!("/x/lez-registry/{}.json", "09".repeat(32));
-        assert_eq!(cache_path(&cfg(), s("/x"), s("/h")).unwrap(), PathBuf::from(&want));
-        assert!(cache_path(&cfg(), None, s("/h")).unwrap().starts_with("/h/.cache/lez-registry"));
+        assert_eq!(
+            cache_path(&cfg(), s("/x"), s("/h")).unwrap(),
+            PathBuf::from(&want)
+        );
+        assert!(
+            cache_path(&cfg(), None, s("/h"))
+                .unwrap()
+                .starts_with("/h/.cache/lez-registry")
+        );
         assert!(cache_path(&cfg(), None, None).is_none());
     }
 }

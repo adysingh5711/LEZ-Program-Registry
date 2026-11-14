@@ -1,6 +1,8 @@
 //! `update`: patch an entry you authored.
 
-use super::{ArchiveFlags, BuildFlags, EXIT_KEY, IdlSource, id_arg, load_config, open_wallet, run_send};
+use super::{
+    ArchiveFlags, BuildFlags, EXIT_KEY, IdlSource, id_arg, load_config, open_wallet, run_send,
+};
 use crate::Network;
 use clap::Args;
 use registry_core::{BuildConfig, Kind, Patch};
@@ -50,7 +52,11 @@ pub struct Cmd {
 pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> {
     let cfg = load_config(network)?;
     let (program, author) = (id_arg(&c.program)?, id_arg(&c.author)?);
-    let kind = if c.third_party { Kind::ThirdParty } else { Kind::Deployer };
+    let kind = if c.third_party {
+        Kind::ThirdParty
+    } else {
+        Kind::Deployer
+    };
     // Update declares the program account but does not sign with it.
     let mut wallet = match open_wallet(&cfg, author, None)? {
         Ok(w) => w,
@@ -60,7 +66,14 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
         }
     };
     let chain = RpcChain::new(&cfg.sequencer_url).map_err(|e| e.to_string())?;
-    let mut patch = Patch { version: c.version, description: c.description, author_label: c.author_label, source_url: c.source_url, source_commit: c.commit, ..Patch::default() };
+    let mut patch = Patch {
+        version: c.version,
+        description: c.description,
+        author_label: c.author_label,
+        source_url: c.source_url,
+        source_commit: c.commit,
+        ..Patch::default()
+    };
     if !c.tags.is_empty() {
         patch.tags = Some(c.tags);
     }
@@ -72,21 +85,39 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
     }
     if c.refresh_image {
         let h = read_header(&chain, program).map_err(|e| e.to_string())?;
-        patch.image_id = Some(h.ok_or_else(|| format!("{} holds no program (no loader header)", c.program))?.image_id);
+        patch.image_id = Some(
+            h.ok_or_else(|| format!("{} holds no program (no loader header)", c.program))?
+                .image_id,
+        );
     }
     let b = c.build;
-    if [&b.builder, &b.manifest, &b.bin, &b.features].iter().any(|f| f.is_some()) {
+    if [&b.builder, &b.manifest, &b.bin, &b.features]
+        .iter()
+        .any(|f| f.is_some())
+    {
         // A patch replaces the whole recipe, so start from the one on chain.
-        let cur = find_entry(&chain, &cfg, kind, program, author).map_err(|e| e.to_string())?.ok_or("no entry to update")?.build;
+        let cur = find_entry(&chain, &cfg, kind, program, author)
+            .map_err(|e| e.to_string())?
+            .ok_or("no entry to update")?
+            .build;
         patch.build = Some(BuildConfig {
-            builder: b.builder.unwrap_or(cur.builder), manifest_path: b.manifest.unwrap_or(cur.manifest_path),
-            bin: b.bin.unwrap_or(cur.bin), features: b.features.unwrap_or(cur.features), locked: cur.locked,
+            builder: b.builder.unwrap_or(cur.builder),
+            manifest_path: b.manifest.unwrap_or(cur.manifest_path),
+            bin: b.bin.unwrap_or(cur.bin),
+            features: b.features.unwrap_or(cur.features),
+            locked: cur.locked,
         });
     }
     if patch == Patch::default() {
         return Err("nothing to update: give at least one field to change".into());
     }
-    let args = UpdateArgs { kind, program, patch };
+    let args = UpdateArgs {
+        kind,
+        program,
+        patch,
+    };
     let q = quote_update(&cfg, &mut wallet, &args).map_err(|e| e.to_string())?;
-    run_send(program, kind, as_json, c.dry_run, q, || update(&chain, &cfg, &mut wallet, &args))
+    run_send(program, kind, as_json, c.dry_run, q, || {
+        update(&chain, &cfg, &mut wallet, &args)
+    })
 }

@@ -53,14 +53,23 @@ pub fn fetch_idl_at(blobs: Option<&dyn Blobs>, entry: &Entry, cache: Option<&Pat
     {
         return parse(&good);
     }
-    let Some(blobs) = blobs else { return IdlStatus::NotConfigured };
+    let Some(blobs) = blobs else {
+        return IdlStatus::NotConfigured;
+    };
     let bytes = match blobs.get(&entry.idl_cid, MAX_BYTES, TIMEOUT) {
         Ok(b) if b.len() <= MAX_BYTES => b,
-        Ok(b) => return IdlStatus::Unresolvable(format!("content is {} bytes, cap is {MAX_BYTES}", b.len())),
+        Ok(b) => {
+            return IdlStatus::Unresolvable(format!(
+                "content is {} bytes, cap is {MAX_BYTES}",
+                b.len()
+            ));
+        }
         Err(BlobError::NotConfigured) => return IdlStatus::NotConfigured,
         Err(BlobError::Unresolvable(r)) => return IdlStatus::Unresolvable(r),
     };
-    let Some(good) = verified(&bytes, &entry.idl_sha256) else { return IdlStatus::HashMismatch };
+    let Some(good) = verified(&bytes, &entry.idl_sha256) else {
+        return IdlStatus::HashMismatch;
+    };
     if let Some(f) = &file {
         store(f, &good);
     }
@@ -126,7 +135,10 @@ fn store(file: &Path, bytes: &[u8]) {
     // Best effort: the cache is an optimisation. Write then rename so a reader never sees half a file.
     let Some(dir) = file.parent() else { return };
     let tmp = file.with_extension(format!("tmp{}", std::process::id()));
-    if fs::create_dir_all(dir).is_ok() && fs::write(&tmp, bytes).is_ok() && fs::rename(&tmp, file).is_err() {
+    if fs::create_dir_all(dir).is_ok()
+        && fs::write(&tmp, bytes).is_ok()
+        && fs::rename(&tmp, file).is_err()
+    {
         let _ = fs::remove_file(&tmp);
     }
 }
@@ -144,12 +156,36 @@ mod tests {
 
     fn entry(cid: &str, hash: [u8; 32]) -> Entry {
         Entry {
-            layout: LAYOUT, kind: Kind::Deployer, program: AccountId([5; 32]), image_id: [2; 32], author: AccountId([6; 32]),
-            name: "n".into(), version: "1".into(), author_label: "a".into(), description: "d".into(), tags: vec![],
-            idl_cid: cid.into(), idl_sha256: hash, source_url: String::new(), source_commit: String::new(),
-            source_cid: None, source_sha256: None,
-            build: BuildConfig { builder: String::new(), manifest_path: String::new(), bin: String::new(), features: String::new(), locked: true },
-            registered_at_ms: 1, updated_at_ms: 1, revision: 0, seq: 0, prev_global: None, prev_by_author: None, prev_third_party: None,
+            layout: LAYOUT,
+            kind: Kind::Deployer,
+            program: AccountId([5; 32]),
+            image_id: [2; 32],
+            author: AccountId([6; 32]),
+            name: "n".into(),
+            version: "1".into(),
+            author_label: "a".into(),
+            description: "d".into(),
+            tags: vec![],
+            idl_cid: cid.into(),
+            idl_sha256: hash,
+            source_url: String::new(),
+            source_commit: String::new(),
+            source_cid: None,
+            source_sha256: None,
+            build: BuildConfig {
+                builder: String::new(),
+                manifest_path: String::new(),
+                bin: String::new(),
+                features: String::new(),
+                locked: true,
+            },
+            registered_at_ms: 1,
+            updated_at_ms: 1,
+            revision: 0,
+            seq: 0,
+            prev_global: None,
+            prev_by_author: None,
+            prev_third_party: None,
         }
     }
 
@@ -163,11 +199,17 @@ mod tests {
         let (m, d) = (MemBlobs::default(), tempfile::tempdir().unwrap());
         let (cid, h) = publish_idl(&m, br#"{ "b": 1, "a": [] }"#).unwrap();
         let e = entry(&cid, h);
-        assert_eq!(fetch_idl_at(Some(&m), &e, Some(d.path())), IdlStatus::Available(json!({"a": [], "b": 1})));
+        assert_eq!(
+            fetch_idl_at(Some(&m), &e, Some(d.path())),
+            IdlStatus::Available(json!({"a": [], "b": 1}))
+        );
         assert!(d.path().join(hex::encode(h)).exists());
         // a wrong hash leaves no file
         let bad = entry(&cid, [7; 32]);
-        assert_eq!(fetch_idl_at(Some(&m), &bad, Some(d.path())), IdlStatus::HashMismatch);
+        assert_eq!(
+            fetch_idl_at(Some(&m), &bad, Some(d.path())),
+            IdlStatus::HashMismatch
+        );
         assert!(!d.path().join(hex::encode([7u8; 32])).exists());
     }
 
@@ -175,13 +217,25 @@ mod tests {
     fn idl_cached_copy_needs_no_storage() {
         let (m, d) = (MemBlobs::default(), tempfile::tempdir().unwrap());
         let e = stored(&m, br#"{"a":1}"#);
-        assert_eq!(fetch_idl_at(None, &e, Some(d.path())), IdlStatus::NotConfigured);
+        assert_eq!(
+            fetch_idl_at(None, &e, Some(d.path())),
+            IdlStatus::NotConfigured
+        );
         fetch_idl_at(Some(&m), &e, Some(d.path()));
-        assert_eq!(fetch_idl_at(None, &e, Some(d.path())), IdlStatus::Available(json!({"a": 1})));
+        assert_eq!(
+            fetch_idl_at(None, &e, Some(d.path())),
+            IdlStatus::Available(json!({"a": 1}))
+        );
         // a corrupt cache file is a miss
         fs::write(d.path().join(hex::encode(e.idl_sha256)), b"junk").unwrap();
-        assert_eq!(fetch_idl_at(None, &e, Some(d.path())), IdlStatus::NotConfigured);
-        assert_eq!(fetch_idl_at(Some(&m), &e, Some(d.path())), IdlStatus::Available(json!({"a": 1})));
+        assert_eq!(
+            fetch_idl_at(None, &e, Some(d.path())),
+            IdlStatus::NotConfigured
+        );
+        assert_eq!(
+            fetch_idl_at(Some(&m), &e, Some(d.path())),
+            IdlStatus::Available(json!({"a": 1}))
+        );
     }
 
     #[test]
@@ -189,59 +243,104 @@ mod tests {
         let m = MemBlobs::default();
         let canon = br#"{"a":1,"b":2}"#;
         let e = entry(&m.put(br#"{ "b": 2, "a": 1 }"#).unwrap(), sha(canon));
-        assert_eq!(fetch_idl_at(Some(&m), &e, None), IdlStatus::Available(json!({"a": 1, "b": 2})));
+        assert_eq!(
+            fetch_idl_at(Some(&m), &e, None),
+            IdlStatus::Available(json!({"a": 1, "b": 2}))
+        );
     }
 
     #[test]
     fn idl_missing_cid_and_no_cid() {
         let m = MemBlobs::default();
-        assert!(matches!(fetch_idl_at(Some(&m), &entry("nope", [1; 32]), None), IdlStatus::Unresolvable(_)));
-        assert!(matches!(fetch_idl_at(Some(&m), &entry("", [1; 32]), None), IdlStatus::Unresolvable(_)));
+        assert!(matches!(
+            fetch_idl_at(Some(&m), &entry("nope", [1; 32]), None),
+            IdlStatus::Unresolvable(_)
+        ));
+        assert!(matches!(
+            fetch_idl_at(Some(&m), &entry("", [1; 32]), None),
+            IdlStatus::Unresolvable(_)
+        ));
     }
 
     #[test]
     fn idl_invalid_json_with_right_hash_is_a_parse_error() {
         let m = MemBlobs::default();
         let e = stored(&m, b"not json");
-        assert!(matches!(fetch_idl_at(Some(&m), &e, None), IdlStatus::ParseError(_)));
+        assert!(matches!(
+            fetch_idl_at(Some(&m), &e, None),
+            IdlStatus::ParseError(_)
+        ));
     }
 
     #[test]
     fn idl_depth_cap_is_iterative_and_ignores_strings() {
         let m = MemBlobs::default();
         let nest = |n: usize| format!("{}{}", "[".repeat(n), "]".repeat(n));
-        assert!(matches!(fetch_idl_at(Some(&m), &stored(&m, nest(MAX_DEPTH + 1).as_bytes()), None), IdlStatus::ParseError(_)));
-        assert!(matches!(fetch_idl_at(Some(&m), &stored(&m, nest(MAX_DEPTH).as_bytes()), None), IdlStatus::Available(_)));
+        assert!(matches!(
+            fetch_idl_at(Some(&m), &stored(&m, nest(MAX_DEPTH + 1).as_bytes()), None),
+            IdlStatus::ParseError(_)
+        ));
+        assert!(matches!(
+            fetch_idl_at(Some(&m), &stored(&m, nest(MAX_DEPTH).as_bytes()), None),
+            IdlStatus::Available(_)
+        ));
         // far past any parser stack: still just a status
-        assert!(matches!(fetch_idl_at(Some(&m), &stored(&m, "[".repeat(200_000).as_bytes()), None), IdlStatus::ParseError(_)));
+        assert!(matches!(
+            fetch_idl_at(Some(&m), &stored(&m, "[".repeat(200_000).as_bytes()), None),
+            IdlStatus::ParseError(_)
+        ));
         // brackets inside strings do not count
         let s = format!(r#"{{"k":"{}\"{}"}}"#, "[".repeat(100), "[".repeat(100));
-        assert!(matches!(fetch_idl_at(Some(&m), &stored(&m, s.as_bytes()), None), IdlStatus::Available(_)));
+        assert!(matches!(
+            fetch_idl_at(Some(&m), &stored(&m, s.as_bytes()), None),
+            IdlStatus::Available(_)
+        ));
     }
 
     #[test]
     fn idl_too_large_is_unresolvable() {
         let m = MemBlobs::default();
         let big = format!(r#"["{}"]"#, "a".repeat(MAX_BYTES));
-        assert!(matches!(fetch_idl_at(Some(&m), &stored(&m, big.as_bytes()), None), IdlStatus::Unresolvable(_)));
+        assert!(matches!(
+            fetch_idl_at(Some(&m), &stored(&m, big.as_bytes()), None),
+            IdlStatus::Unresolvable(_)
+        ));
     }
 
     #[test]
     fn idl_storage_not_configured() {
         struct NoCtl;
         impl Blobs for NoCtl {
-            fn put(&self, _: &[u8]) -> Result<String, BlobError> { Err(BlobError::NotConfigured) }
-            fn get(&self, _: &str, _: usize, _: Duration) -> Result<Vec<u8>, BlobError> { Err(BlobError::NotConfigured) }
-            fn pin(&self, _: &str) -> Result<(), BlobError> { Err(BlobError::NotConfigured) }
+            fn put(&self, _: &[u8]) -> Result<String, BlobError> {
+                Err(BlobError::NotConfigured)
+            }
+            fn get(&self, _: &str, _: usize, _: Duration) -> Result<Vec<u8>, BlobError> {
+                Err(BlobError::NotConfigured)
+            }
+            fn pin(&self, _: &str) -> Result<(), BlobError> {
+                Err(BlobError::NotConfigured)
+            }
         }
-        assert_eq!(fetch_idl_at(Some(&NoCtl), &entry("c", [1; 32]), None), IdlStatus::NotConfigured);
-        assert_eq!(fetch_idl_at(None, &entry("c", [1; 32]), None), IdlStatus::NotConfigured);
+        assert_eq!(
+            fetch_idl_at(Some(&NoCtl), &entry("c", [1; 32]), None),
+            IdlStatus::NotConfigured
+        );
+        assert_eq!(
+            fetch_idl_at(None, &entry("c", [1; 32]), None),
+            IdlStatus::NotConfigured
+        );
     }
 
     #[test]
     fn idl_cache_dir_prefers_xdg() {
-        assert_eq!(blob_cache_dir(Some("/x".into()), Some("/h".into())), Some("/x/lez-registry/blobs".into()));
-        assert_eq!(blob_cache_dir(None, Some("/h".into())), Some("/h/.cache/lez-registry/blobs".into()));
+        assert_eq!(
+            blob_cache_dir(Some("/x".into()), Some("/h".into())),
+            Some("/x/lez-registry/blobs".into())
+        );
+        assert_eq!(
+            blob_cache_dir(None, Some("/h".into())),
+            Some("/h/.cache/lez-registry/blobs".into())
+        );
         assert_eq!(blob_cache_dir(Some(String::new()), None), None);
     }
 }

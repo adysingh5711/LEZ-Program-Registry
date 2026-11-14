@@ -1,7 +1,7 @@
 //! The final hop of each flow emits one event; no other hop does. Selector = sha256("lez_registry::<Name>")[..8].
 mod hops;
 use hops::*;
-use registry_core::events::{selector, Registered, RegistryEvent, Updated};
+use registry_core::events::{Registered, RegistryEvent, Updated, selector};
 use registry_core::*;
 
 fn fields() -> EntryFields {
@@ -18,7 +18,13 @@ fn fields() -> EntryFields {
         source_commit: String::new(),
         source_cid: None,
         source_sha256: None,
-        build: BuildConfig { builder: String::new(), manifest_path: String::new(), bin: String::new(), features: String::new(), locked: true },
+        build: BuildConfig {
+            builder: String::new(),
+            manifest_path: String::new(),
+            bin: String::new(),
+            features: String::new(),
+            locked: true,
+        },
     }
 }
 
@@ -29,18 +35,33 @@ fn events(c: &mut Chain, at: AccountId, input: Input) -> Vec<Option<Event>> {
         let fx = c.hop(at, from, input).unwrap();
         c.state.insert(at, fx.new_state);
         out.push(fx.event);
-        let Some((to, m)) = fx.forward else { return out };
+        let Some((to, m)) = fx.forward else {
+            return out;
+        };
         (from, at, input) = (Some(at), to, Input::Internal(m));
     }
 }
 
 fn register(kind: Kind, p: AccountId) -> Input {
-    Input::Public(Msg::Register { kind, program: p, fields: fields(), now_ms: 1 })
+    Input::Public(Msg::Register {
+        kind,
+        program: p,
+        fields: fields(),
+        now_ms: 1,
+    })
 }
 
 fn update(kind: Kind, p: AccountId) -> Input {
-    let patch = Patch { description: Some("new".into()), ..Default::default() };
-    Input::Public(Msg::Update { kind, program: p, patch, now_ms: 2 })
+    let patch = Patch {
+        description: Some("new".into()),
+        ..Default::default()
+    };
+    Input::Public(Msg::Update {
+        kind,
+        program: p,
+        patch,
+        now_ms: 2,
+    })
 }
 
 #[test]
@@ -58,7 +79,13 @@ fn events_deployer_register_emits_registered_on_the_slot_hop_only() {
     let ev = events(&mut c, a, register(Kind::Deployer, p));
     assert_eq!(ev.len(), 3); // author actor, root, slot
     assert!(ev[0].is_none() && ev[1].is_none());
-    let want = Registered { program: p, author: a, kind: Kind::Deployer, seq: 0 }.to_event();
+    let want = Registered {
+        program: p,
+        author: a,
+        kind: Kind::Deployer,
+        seq: 0,
+    }
+    .to_event();
     assert_eq!(ev[2], Some(want));
 }
 
@@ -69,7 +96,18 @@ fn events_third_party_register_emits_registered_on_the_pda_hop_only() {
     let ev = events(&mut c, a, register(Kind::ThirdParty, p));
     assert_eq!(ev.len(), 4); // author actor, root, slot, pda
     assert!(ev[..3].iter().all(Option::is_none));
-    assert_eq!(ev[3], Some(Registered { program: p, author: a, kind: Kind::ThirdParty, seq: 0 }.to_event()));
+    assert_eq!(
+        ev[3],
+        Some(
+            Registered {
+                program: p,
+                author: a,
+                kind: Kind::ThirdParty,
+                seq: 0
+            }
+            .to_event()
+        )
+    );
 }
 
 #[test]
@@ -80,5 +118,16 @@ fn events_update_emits_updated_with_the_new_revision_on_the_apply_hop_only() {
     let ev = events(&mut c, a, update(Kind::Deployer, p));
     assert_eq!(ev.len(), 2);
     assert!(ev[0].is_none());
-    assert_eq!(ev[1], Some(Updated { program: p, author: a, kind: Kind::Deployer, revision: 1 }.to_event()));
+    assert_eq!(
+        ev[1],
+        Some(
+            Updated {
+                program: p,
+                author: a,
+                kind: Kind::Deployer,
+                revision: 1
+            }
+            .to_event()
+        )
+    );
 }

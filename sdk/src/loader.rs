@@ -29,12 +29,18 @@ pub fn decode_header(b: &[u8]) -> Option<Header> {
         [1] => true,
         _ => return None,
     };
-    Some(Header { image_id: *image_id, first_segment: *first_segment, immutable })
+    Some(Header {
+        image_id: *image_id,
+        first_segment: *first_segment,
+        immutable,
+    })
 }
 
 /// The loader header of program account `p`, `None` when `p` holds no program.
 pub fn read_header(chain: &impl Chain, p: Id) -> Result<Option<Header>> {
-    Ok(chain.get_actor_state(p, LOADER_ID)?.and_then(|b| decode_header(&b)))
+    Ok(chain
+        .get_actor_state(p, LOADER_ID)?
+        .and_then(|b| decode_header(&b)))
 }
 
 /// The loader allows at most this many segments per program (`MAX_PROGRAM_SEGMENTS`, `program/mod.rs:32`).
@@ -56,13 +62,18 @@ fn decode_segment(b: &[u8]) -> Option<(&[u8], Option<Id>)> {
 /// The program's ELF as the loader holds it: the segments from the header's first segment, concatenated.
 /// `None` when `p` holds no program. Same walk as the loader's `get_program_via` (`program/mod.rs:795`).
 pub fn read_deployed_elf(chain: &impl Chain, p: Id) -> Result<Option<Vec<u8>>> {
-    let Some(h) = read_header(chain, p)? else { return Ok(None) };
+    let Some(h) = read_header(chain, p)? else {
+        return Ok(None);
+    };
     let bad = |m: String| ChainError(format!("program {}: {m}", bs58::encode(p).into_string()));
     let (mut elf, mut next) = (Vec::new(), Some(h.first_segment));
     for _ in 0..=MAX_PROGRAM_SEGMENTS {
         let Some(id) = next else { return Ok(Some(elf)) };
-        let state = chain.get_actor_state(id, LOADER_ID)?.ok_or_else(|| bad("a segment is missing".into()))?;
-        let (code, n) = decode_segment(&state).ok_or_else(|| bad("a segment does not decode".into()))?;
+        let state = chain
+            .get_actor_state(id, LOADER_ID)?
+            .ok_or_else(|| bad("a segment is missing".into()))?;
+        let (code, n) =
+            decode_segment(&state).ok_or_else(|| bad("a segment does not decode".into()))?;
         elf.extend_from_slice(code);
         next = n;
     }
@@ -71,7 +82,13 @@ pub fn read_deployed_elf(chain: &impl Chain, p: Id) -> Result<Option<Vec<u8>>> {
 
 #[cfg(test)]
 pub(crate) fn encode_header(h: &Header) -> Vec<u8> {
-    [&[0u8][..], &h.image_id, &h.first_segment, &[h.immutable as u8]].concat()
+    [
+        &[0u8][..],
+        &h.image_id,
+        &h.first_segment,
+        &[h.immutable as u8],
+    ]
+    .concat()
 }
 
 #[cfg(test)]
@@ -93,7 +110,11 @@ mod tests {
     fn deployed_elf_walks_the_chain() {
         use crate::chain::MemChain;
         let c = MemChain::default();
-        let h = Header { image_id: [0; 32], first_segment: [1; 32], immutable: false };
+        let h = Header {
+            image_id: [0; 32],
+            first_segment: [1; 32],
+            immutable: false,
+        };
         c.set_state([9; 32], LOADER_ID, encode_header(&h));
         assert_eq!(read_deployed_elf(&c, [8; 32]).unwrap(), None);
         // a segment missing
@@ -103,7 +124,12 @@ mod tests {
         assert_eq!(read_deployed_elf(&c, [9; 32]).unwrap().unwrap(), b"abcde");
         // a loop never ends: refused at the cap
         c.set_state([2; 32], LOADER_ID, segment(b"x", Some([1; 32])));
-        assert!(read_deployed_elf(&c, [9; 32]).unwrap_err().0.contains("more than 20"));
+        assert!(
+            read_deployed_elf(&c, [9; 32])
+                .unwrap_err()
+                .0
+                .contains("more than 20")
+        );
         // junk and a header in a segment slot
         c.set_state([2; 32], LOADER_ID, vec![1, 255, 255, 255, 255]);
         assert!(read_deployed_elf(&c, [9; 32]).is_err());
@@ -111,7 +137,11 @@ mod tests {
 
     #[test]
     fn header_round_trip_and_rejects() {
-        let h = Header { image_id: [7; 32], first_segment: [8; 32], immutable: true };
+        let h = Header {
+            image_id: [7; 32],
+            first_segment: [8; 32],
+            immutable: true,
+        };
         let b = encode_header(&h);
         assert_eq!(b.len(), 66);
         assert_eq!(decode_header(&b), Some(h));

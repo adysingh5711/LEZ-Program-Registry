@@ -26,7 +26,9 @@ impl std::fmt::Display for SdkError {
         match self {
             Self::Rpc(e) => write!(f, "network: {e}"),
             Self::Decode(e) => write!(f, "cannot read record: {e}"),
-            Self::UnsupportedLayout(n) => write!(f, "record layout {n} is newer than this client: update it"),
+            Self::UnsupportedLayout(n) => {
+                write!(f, "record layout {n} is newer than this client: update it")
+            }
             Self::Storage(e) => write!(f, "storage: {e}"),
             Self::Tx(e) => write!(f, "refused: {e}"),
             Self::Config(e) => write!(f, "config: {e}"),
@@ -54,14 +56,20 @@ impl From<DecodeError> for SdkError {
 /// One-line reason for a guest panic text (the `RegError` name is its prefix).
 pub fn tx_reason(panic_text: &str) -> &'static str {
     const REASONS: [(&str, &str); 11] = [
-        ("NestedCall", "send registry messages directly, not from another program"),
+        (
+            "NestedCall",
+            "send registry messages directly, not from another program",
+        ),
         ("ForgedInternal", "internal message from the wrong sender"),
         ("Unauthorized", "you do not control this program"),
         ("NotAuthor", "only the entry's author can apply this"),
         ("NotFound", "no entry to update"),
         ("SlotTaken", "this program already has a registered entry"),
         ("BadTarget", "message sent to the wrong account"),
-        ("BadName", "name must be lowercase ASCII letters, digits, '-' or '_'"),
+        (
+            "BadName",
+            "name must be lowercase ASCII letters, digits, '-' or '_'",
+        ),
         ("FieldTooLong", "a field is over its length limit"),
         ("FieldEmpty", "a required field is empty"),
         ("BadState", "the stored record is unreadable"),
@@ -78,19 +86,41 @@ mod tests {
 
     #[test]
     fn error_conversions() {
-        assert_eq!(SdkError::from(ChainError("x".into())), SdkError::Rpc("x".into()));
-        assert_eq!(SdkError::from(DecodeError::UnsupportedLayout(9)), SdkError::UnsupportedLayout(9));
-        assert!(matches!(SdkError::from(DecodeError::Empty), SdkError::Decode(_)));
-        assert!(SdkError::UnsupportedLayout(9).to_string().contains("update"));
+        assert_eq!(
+            SdkError::from(ChainError("x".into())),
+            SdkError::Rpc("x".into())
+        );
+        assert_eq!(
+            SdkError::from(DecodeError::UnsupportedLayout(9)),
+            SdkError::UnsupportedLayout(9)
+        );
+        assert!(matches!(
+            SdkError::from(DecodeError::Empty),
+            SdkError::Decode(_)
+        ));
+        assert!(
+            SdkError::UnsupportedLayout(9)
+                .to_string()
+                .contains("update")
+        );
     }
 
     #[test]
     fn error_tx_reason_maps_guest_panics() {
-        for name in ["Unauthorized", "SlotTaken", "NotAuthor", "FieldTooLong(\"name\")", "ForgedInternal"] {
+        for name in [
+            "Unauthorized",
+            "SlotTaken",
+            "NotAuthor",
+            "FieldTooLong(\"name\")",
+            "ForgedInternal",
+        ] {
             let r = tx_reason(&format!("guest panicked: {name}"));
             assert_ne!(r, tx_reason("something else"), "{name}");
         }
-        assert!(tx_reason("NestedCall: registry messages are accepted at the transaction root only").contains("directly"));
+        assert!(
+            tx_reason("NestedCall: registry messages are accepted at the transaction root only")
+                .contains("directly")
+        );
         assert_eq!(tx_reason("boom"), "the registry refused the transaction");
     }
 }

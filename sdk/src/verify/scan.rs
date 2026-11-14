@@ -43,18 +43,28 @@ fn walk(root: &Path, dir: &Path, out: &mut Scan) -> Result<(), SdkError> {
 
 fn manifest(root: &Path, dir: &Path, file: &Path, out: &mut Scan) -> Result<(), SdkError> {
     let rel = |p: &Path| p.strip_prefix(root).unwrap_or(p).to_path_buf();
-    let text = std::fs::read_to_string(file).map_err(|e| SdkError::Build(format!("{}: {e}", file.display())))?;
-    let Ok(t) = text.parse::<toml::Table>() else { return Ok(()) }; // not a manifest we can read: nothing to list
+    let text = std::fs::read_to_string(file)
+        .map_err(|e| SdkError::Build(format!("{}: {e}", file.display())))?;
+    let Ok(t) = text.parse::<toml::Table>() else {
+        return Ok(());
+    }; // not a manifest we can read: nothing to list
     if let Some(pkg) = t.get("package").and_then(|p| p.as_table()) {
         match pkg.get("build") {
             Some(toml::Value::String(s)) => out.build_scripts.push(rel(&dir.join(s))),
             Some(toml::Value::Boolean(false)) => {}
-            _ if dir.join("build.rs").is_file() => out.build_scripts.push(rel(&dir.join("build.rs"))),
+            _ if dir.join("build.rs").is_file() => {
+                out.build_scripts.push(rel(&dir.join("build.rs")))
+            }
             _ => {}
         }
     }
     let lib = t.get("lib").and_then(|l| l.as_table());
-    if lib.is_some_and(|l| l.get("proc-macro").or_else(|| l.get("proc_macro")).and_then(|v| v.as_bool()) == Some(true)) {
+    if lib.is_some_and(|l| {
+        l.get("proc-macro")
+            .or_else(|| l.get("proc_macro"))
+            .and_then(|v| v.as_bool())
+            == Some(true)
+    }) {
         out.proc_macros.push(rel(file));
     }
     Ok(())
@@ -74,15 +84,38 @@ mod tests {
     fn finds_build_scripts_and_proc_macros() {
         let d = tempfile::tempdir().unwrap();
         let r = d.path();
-        put(r, "a/Cargo.toml", "[package]\nname=\"a\"\nversion=\"0.1.0\"\n");
+        put(
+            r,
+            "a/Cargo.toml",
+            "[package]\nname=\"a\"\nversion=\"0.1.0\"\n",
+        );
         put(r, "a/build.rs", "fn main(){}");
-        put(r, "b/Cargo.toml", "[package]\nname=\"b\"\nversion=\"0.1.0\"\nbuild=\"gen.rs\"\n");
-        put(r, "c/Cargo.toml", "[package]\nname=\"c\"\nversion=\"0.1.0\"\nbuild=false\n");
+        put(
+            r,
+            "b/Cargo.toml",
+            "[package]\nname=\"b\"\nversion=\"0.1.0\"\nbuild=\"gen.rs\"\n",
+        );
+        put(
+            r,
+            "c/Cargo.toml",
+            "[package]\nname=\"c\"\nversion=\"0.1.0\"\nbuild=false\n",
+        );
         put(r, "c/build.rs", "fn main(){}"); // present but disabled
-        put(r, "vendor/m-1.0.0/Cargo.toml", "[package]\nname=\"m\"\nversion=\"1.0.0\"\n[lib]\nproc-macro = true\n");
-        put(r, ".git/x/Cargo.toml", "[package]\nname=\"x\"\nversion=\"0.1.0\"\nbuild=\"no.rs\"\n");
+        put(
+            r,
+            "vendor/m-1.0.0/Cargo.toml",
+            "[package]\nname=\"m\"\nversion=\"1.0.0\"\n[lib]\nproc-macro = true\n",
+        );
+        put(
+            r,
+            ".git/x/Cargo.toml",
+            "[package]\nname=\"x\"\nversion=\"0.1.0\"\nbuild=\"no.rs\"\n",
+        );
         let s = scan(r).unwrap();
-        assert_eq!(s.build_scripts, [PathBuf::from("a/build.rs"), "b/gen.rs".into()]);
+        assert_eq!(
+            s.build_scripts,
+            [PathBuf::from("a/build.rs"), "b/gen.rs".into()]
+        );
         assert_eq!(s.proc_macros, [PathBuf::from("vendor/m-1.0.0/Cargo.toml")]);
     }
 }

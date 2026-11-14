@@ -1,6 +1,8 @@
 //! `register`: create a deployer or third-party entry.
 
-use super::{ArchiveFlags, BuildFlags, EXIT_KEY, IdlSource, id_arg, load_config, open_wallet, run_send};
+use super::{
+    ArchiveFlags, BuildFlags, EXIT_KEY, IdlSource, id_arg, load_config, open_wallet, run_send,
+};
 use crate::Network;
 use clap::Args;
 use registry_core::{BuildConfig, EntryFields, Kind};
@@ -49,7 +51,11 @@ pub struct Cmd {
 pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> {
     let cfg = load_config(network)?;
     let (program, author) = (id_arg(&c.program)?, id_arg(&c.author)?);
-    let kind = if c.third_party { Kind::ThirdParty } else { Kind::Deployer };
+    let kind = if c.third_party {
+        Kind::ThirdParty
+    } else {
+        Kind::Deployer
+    };
     let mut wallet = match open_wallet(&cfg, author, (kind == Kind::Deployer).then_some(program))? {
         Ok(w) => w,
         Err(msg) => {
@@ -59,19 +65,43 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
     };
     let chain = RpcChain::new(&cfg.sequencer_url).map_err(|e| e.to_string())?;
     let header = read_header(&chain, program).map_err(|e| e.to_string())?;
-    let image_id = header.ok_or_else(|| format!("{} holds no program (no loader header)", c.program))?.image_id;
-    let (idl_cid, idl_sha256) = c.idl.resolve(&cfg)?.ok_or("give --idl <file>, or --idl-cid with --idl-sha256")?;
+    let image_id = header
+        .ok_or_else(|| format!("{} holds no program (no loader header)", c.program))?
+        .image_id;
+    let (idl_cid, idl_sha256) = c
+        .idl
+        .resolve(&cfg)?
+        .ok_or("give --idl <file>, or --idl-cid with --idl-sha256")?;
     let (source_cid, source_sha256) = c.archive.resolve()?.unzip();
     let b = c.build;
     let fields = EntryFields {
-        name: c.name, version: c.version, author_label: c.author_label, description: c.description, tags: c.tags,
-        idl_cid, idl_sha256, image_id, source_url: c.source_url, source_commit: c.commit, source_cid, source_sha256,
+        name: c.name,
+        version: c.version,
+        author_label: c.author_label,
+        description: c.description,
+        tags: c.tags,
+        idl_cid,
+        idl_sha256,
+        image_id,
+        source_url: c.source_url,
+        source_commit: c.commit,
+        source_cid,
+        source_sha256,
         build: BuildConfig {
-            builder: b.builder.unwrap_or_default(), manifest_path: b.manifest.unwrap_or_default(), bin: b.bin.unwrap_or_default(),
-            features: b.features.unwrap_or_default(), locked: true,
+            builder: b.builder.unwrap_or_default(),
+            manifest_path: b.manifest.unwrap_or_default(),
+            bin: b.bin.unwrap_or_default(),
+            features: b.features.unwrap_or_default(),
+            locked: true,
         },
     };
-    let args = RegisterArgs { kind, program, fields };
+    let args = RegisterArgs {
+        kind,
+        program,
+        fields,
+    };
     let q = quote(&cfg, &mut wallet, &args).map_err(|e| e.to_string())?;
-    run_send(program, kind, as_json, c.dry_run, q, || register(&chain, &cfg, &mut wallet, &args))
+    run_send(program, kind, as_json, c.dry_run, q, || {
+        register(&chain, &cfg, &mut wallet, &args)
+    })
 }

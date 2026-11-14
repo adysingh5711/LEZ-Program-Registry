@@ -16,10 +16,13 @@ pub mod verify;
 
 use crate::Network;
 use clap::Args;
-use registry_sdk::config::{config_path, parse_id};
-use registry_sdk::config::Id;
 use registry_core::Kind;
-use registry_sdk::{Config, CtlBlobs, Effect, Hit, Index, Quote, Receipt, RpcChain, SdkError, Source, Wallet, keys_available, publish_idl};
+use registry_sdk::config::Id;
+use registry_sdk::config::{config_path, parse_id};
+use registry_sdk::{
+    Config, CtlBlobs, Effect, Hit, Index, Quote, Receipt, RpcChain, SdkError, Source, Wallet,
+    keys_available, publish_idl,
+};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -29,8 +32,14 @@ pub const EXIT_KEY: u8 = 2;
 pub const EXIT_NOT_APPLIED: u8 = 3;
 
 pub fn load_config(network: Network) -> Result<Config, String> {
-    let Some(path) = config_path() else { return Ok(network.defaults()) };
-    if path.exists() { Config::load(&path).map_err(|e| format!("{}: {e}", path.display())) } else { Ok(network.defaults()) }
+    let Some(path) = config_path() else {
+        return Ok(network.defaults());
+    };
+    if path.exists() {
+        Config::load(&path).map_err(|e| format!("{}: {e}", path.display()))
+    } else {
+        Ok(network.defaults())
+    }
 }
 
 pub fn id_arg(s: &str) -> Result<Id, String> {
@@ -38,7 +47,10 @@ pub fn id_arg(s: &str) -> Result<Id, String> {
 }
 
 fn sha_arg(s: &str) -> Result<[u8; 32], String> {
-    hex::decode(s).ok().and_then(|v| v.try_into().ok()).ok_or_else(|| format!("not a 64-digit hex SHA-256: {s}"))
+    hex::decode(s)
+        .ok()
+        .and_then(|v| v.try_into().ok())
+        .ok_or_else(|| format!("not a 64-digit hex SHA-256: {s}"))
 }
 
 /// Where the IDL comes from: a file (published first) or a CID with its SHA-256.
@@ -59,7 +71,9 @@ impl IdlSource {
     pub fn resolve(&self, cfg: &Config) -> Result<Option<(String, [u8; 32])>, String> {
         if let Some(f) = &self.idl {
             let bytes = std::fs::read(f).map_err(|e| format!("{}: {e}", f.display()))?;
-            return publish_idl(&CtlBlobs::new(cfg), &bytes).map(Some).map_err(|e| e.to_string());
+            return publish_idl(&CtlBlobs::new(cfg), &bytes)
+                .map(Some)
+                .map_err(|e| e.to_string());
         }
         match (&self.idl_cid, &self.idl_sha256) {
             (Some(c), Some(h)) => Ok(Some((c.clone(), sha_arg(h)?))),
@@ -106,11 +120,18 @@ impl ArchiveFlags {
 }
 
 /// Open the wallet for `author`. A wallet or key that is missing is a plain message and exit 2.
-pub fn open_wallet(cfg: &Config, author: Id, need_program: Option<Id>) -> Result<Result<Wallet, String>, String> {
+pub fn open_wallet(
+    cfg: &Config,
+    author: Id,
+    need_program: Option<Id>,
+) -> Result<Result<Wallet, String>, String> {
     let w = Wallet::open(cfg, author).map_err(|e| e.to_string())?;
     let k = keys_available(&w, author, need_program.unwrap_or(author));
     if !k.author {
-        return Ok(Err(format!("The wallet has no key for the author account {}. Import it or pick another --author.", bs58::encode(author).into_string())));
+        return Ok(Err(format!(
+            "The wallet has no key for the author account {}. Import it or pick another --author.",
+            bs58::encode(author).into_string()
+        )));
     }
     if let Some(p) = need_program.filter(|_| !k.program) {
         return Ok(Err(format!(
@@ -137,7 +158,10 @@ fn effect_name(e: Effect) -> &'static str {
 }
 
 fn fee_line(q: &Quote) -> String {
-    format!("fee {} (reserve {}), {} cycles, gas limit {}", q.fee, q.reserve, q.cycles, q.gas_limit)
+    format!(
+        "fee {} (reserve {}), {} cycles, gas limit {}",
+        q.fee, q.reserve, q.cycles, q.gas_limit
+    )
 }
 
 fn quote_json(q: &Quote) -> Value {
@@ -146,12 +170,20 @@ fn quote_json(q: &Quote) -> Value {
 
 /// Print the fee line, send unless `dry`, print the receipt. Exit 3 when the chain shows no change.
 pub fn run_send(
-    program: Id, kind: Kind, as_json: bool, dry: bool, q: Quote, send: impl FnOnce() -> Result<Receipt, SdkError>,
+    program: Id,
+    kind: Kind,
+    as_json: bool,
+    dry: bool,
+    q: Quote,
+    send: impl FnOnce() -> Result<Receipt, SdkError>,
 ) -> Result<ExitCode, String> {
     let prog = bs58::encode(program).into_string();
     if dry {
         if as_json {
-            println!("{}", json!({"program": prog, "kind": kind_name(kind), "dry_run": true, "quote": quote_json(&q)}));
+            println!(
+                "{}",
+                json!({"program": prog, "kind": kind_name(kind), "dry_run": true, "quote": quote_json(&q)})
+            );
         } else {
             println!("dry run, nothing sent: {}", fee_line(&q));
         }
@@ -163,7 +195,10 @@ pub fn run_send(
     let r = send().map_err(|e| e.to_string())?;
     let (tx, eff) = (hex::encode(r.tx), effect_name(r.effect));
     if as_json {
-        println!("{}", json!({"tx": tx, "program": prog, "kind": kind_name(kind), "effect": eff, "quote": quote_json(&q)}));
+        println!(
+            "{}",
+            json!({"tx": tx, "program": prog, "kind": kind_name(kind), "effect": eff, "quote": quote_json(&q)})
+        );
     } else {
         println!("tx {tx}\n{} {prog}: {eff}", kind_name(kind));
     }
@@ -205,13 +240,27 @@ pub fn print_hits(hits: &[Hit], src: Source, as_json: bool) {
                        "author": bs58::encode(e.author.0).into_string(), "author_label": e.author_label, "tags": e.tags, "no_program": h.no_program})
             })
             .collect();
-        println!("{}", json!({"source": source_json(src), "count": rows.len(), "entries": rows}));
+        println!(
+            "{}",
+            json!({"source": source_json(src), "count": rows.len(), "entries": rows})
+        );
         return;
     }
     for h in hits {
         let e = h.entry;
-        let note = if h.no_program { "  [no program at this account]" } else { "" };
-        println!("{:>4}  {}  {}  {}  {}{note}", e.seq, e.name, e.version, kind_name(h.kind), bs58::encode(h.program).into_string());
+        let note = if h.no_program {
+            "  [no program at this account]"
+        } else {
+            ""
+        };
+        println!(
+            "{:>4}  {}  {}  {}  {}{note}",
+            e.seq,
+            e.name,
+            e.version,
+            kind_name(h.kind),
+            bs58::encode(h.program).into_string()
+        );
     }
     println!("{} entries (source: {})", hits.len(), source_text(src));
 }

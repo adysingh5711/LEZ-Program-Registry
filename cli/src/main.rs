@@ -32,7 +32,12 @@ pub struct NetFlags {
     #[arg(long, global = true)]
     pub offline: bool,
     /// `docker load` this builder image tarball instead of pulling the image
-    #[arg(long, global = true, value_name = "TAR", conflicts_with = "allow_image_pull")]
+    #[arg(
+        long,
+        global = true,
+        value_name = "TAR",
+        conflicts_with = "allow_image_pull"
+    )]
     pub builder_local: Option<std::path::PathBuf>,
     /// Allow cloning the source repository for this run
     #[arg(long, global = true)]
@@ -49,8 +54,13 @@ impl NetFlags {
     /// The flags that repeat this run's network permissions, for the re-run line of a report.
     pub fn repeat(&self) -> String {
         let mut s = String::new();
-        for (on, f) in [(self.no_git, "--no-git"), (self.offline, "--offline"), (self.allow_git, "--allow-git"),
-                        (self.allow_crates_io, "--allow-crates-io"), (self.allow_image_pull, "--allow-image-pull")] {
+        for (on, f) in [
+            (self.no_git, "--no-git"),
+            (self.offline, "--offline"),
+            (self.allow_git, "--allow-git"),
+            (self.allow_crates_io, "--allow-crates-io"),
+            (self.allow_image_pull, "--allow-image-pull"),
+        ] {
             if on {
                 s.push(' ');
                 s.push_str(f);
@@ -136,7 +146,9 @@ enum Command {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
-        Command::Config { action } => cmd::config::run(action, cli.network, cli.json).map(|()| ExitCode::SUCCESS),
+        Command::Config { action } => {
+            cmd::config::run(action, cli.network, cli.json).map(|()| ExitCode::SUCCESS)
+        }
         Command::Register(c) => cmd::register::run(c, cli.network, cli.json),
         Command::Update(c) => cmd::update::run(c, cli.network, cli.json),
         Command::Apply(c) => cmd::apply::run(c, cli.network, cli.json),
@@ -168,12 +180,27 @@ mod tests {
     #[test]
     fn net_flags_opt_in_then_offline_wins() {
         let base = Config::default();
-        let f = NetFlags { allow_git: true, allow_crates_io: true, ..NetFlags::default() };
+        let f = NetFlags {
+            allow_git: true,
+            allow_crates_io: true,
+            ..NetFlags::default()
+        };
         let c = f.apply(base.clone());
         assert!(c.allow_git && c.allow_crates_io && !c.allow_image_pull);
-        let c = NetFlags { no_git: true, ..f.clone() }.apply(base.clone());
+        let c = NetFlags {
+            no_git: true,
+            ..f.clone()
+        }
+        .apply(base.clone());
         assert!(!c.allow_git && c.allow_crates_io);
-        let c = NetFlags { offline: true, ..f.clone() }.apply(Config { allow_image_pull: true, ..base });
+        let c = NetFlags {
+            offline: true,
+            ..f.clone()
+        }
+        .apply(Config {
+            allow_image_pull: true,
+            ..base
+        });
         assert!(!c.allow_git && !c.allow_crates_io && !c.allow_image_pull);
     }
 }

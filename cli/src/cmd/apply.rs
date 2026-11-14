@@ -5,7 +5,10 @@ use crate::Network;
 use clap::Args;
 use registry_core::{Kind, Patch};
 use registry_sdk::loader::read_header;
-use registry_sdk::{Action, CtlBlobs, Manifest, RpcChain, UpdateArgs, find_entry, idl_sha256, plan, publish_idl, quote, quote_update, register, resolve, update};
+use registry_sdk::{
+    Action, CtlBlobs, Manifest, RpcChain, UpdateArgs, find_entry, idl_sha256, plan, publish_idl,
+    quote, quote_update, register, resolve, update,
+};
 use serde_json::json;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -25,36 +28,63 @@ pub struct Cmd {
 
 fn changed(p: &Patch) -> Vec<&'static str> {
     let set = [
-        ("version", p.version.is_some()), ("description", p.description.is_some()), ("tags", p.tags.is_some()),
-        ("author_label", p.author_label.is_some()), ("idl", p.idl_sha256.is_some()), ("image_id", p.image_id.is_some()),
-        ("source_url", p.source_url.is_some()), ("commit", p.source_commit.is_some()), ("source_archive", p.source_sha256.is_some()),
+        ("version", p.version.is_some()),
+        ("description", p.description.is_some()),
+        ("tags", p.tags.is_some()),
+        ("author_label", p.author_label.is_some()),
+        ("idl", p.idl_sha256.is_some()),
+        ("image_id", p.image_id.is_some()),
+        ("source_url", p.source_url.is_some()),
+        ("commit", p.source_commit.is_some()),
+        ("source_archive", p.source_sha256.is_some()),
         ("build", p.build.is_some()),
     ];
-    set.into_iter().filter_map(|(n, s)| s.then_some(n)).collect()
+    set.into_iter()
+        .filter_map(|(n, s)| s.then_some(n))
+        .collect()
 }
 
 pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> {
     let cfg = load_config(network)?;
-    let text = std::fs::read_to_string(&c.file).map_err(|e| format!("{}: {e}", c.file.display()))?;
+    let text =
+        std::fs::read_to_string(&c.file).map_err(|e| format!("{}: {e}", c.file.display()))?;
     let m = Manifest::parse(&text).map_err(|e| e.to_string())?;
-    let (program, author, kind) = (m.program_id().map_err(|e| e.to_string())?, id_arg(&c.author)?, m.kind().map_err(|e| e.to_string())?);
+    let (program, author, kind) = (
+        m.program_id().map_err(|e| e.to_string())?,
+        id_arg(&c.author)?,
+        m.kind().map_err(|e| e.to_string())?,
+    );
     let idl_file = c.file.parent().unwrap_or(".".as_ref()).join(&m.idl);
     let idl_bytes = std::fs::read(&idl_file).map_err(|e| format!("{}: {e}", idl_file.display()))?;
     let sha = idl_sha256(&idl_bytes).map_err(|e| e.to_string())?;
 
     let chain = RpcChain::new(&cfg.sequencer_url).map_err(|e| e.to_string())?;
-    let image_id = read_header(&chain, program).map_err(|e| e.to_string())?.ok_or_else(|| format!("{} holds no program (no loader header)", m.program))?.image_id;
+    let image_id = read_header(&chain, program)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("{} holds no program (no loader header)", m.program))?
+        .image_id;
     let current = match kind {
-        Kind::Deployer => resolve(&chain, None, &cfg, program).map_err(|e| e.to_string())?.entry,
-        Kind::ThirdParty => find_entry(&chain, &cfg, kind, program, author).map_err(|e| e.to_string())?,
+        Kind::Deployer => {
+            resolve(&chain, None, &cfg, program)
+                .map_err(|e| e.to_string())?
+                .entry
+        }
+        Kind::ThirdParty => {
+            find_entry(&chain, &cfg, kind, program, author).map_err(|e| e.to_string())?
+        }
     };
     // The IDL goes to storage only when the entry has none yet or its hash differs, and never on a dry run.
     let cid = match &current {
         Some(e) if e.idl_sha256 == sha => e.idl_cid.clone(),
         _ if c.dry_run => String::new(),
-        _ => publish_idl(&CtlBlobs::new(&cfg), &idl_bytes).map_err(|e| e.to_string())?.0,
+        _ => {
+            publish_idl(&CtlBlobs::new(&cfg), &idl_bytes)
+                .map_err(|e| e.to_string())?
+                .0
+        }
     };
-    let action = plan(&m, author, current.as_ref(), &cid, sha, image_id).map_err(|e| e.to_string())?;
+    let action =
+        plan(&m, author, current.as_ref(), &cid, sha, image_id).map_err(|e| e.to_string())?;
 
     let (name, fields) = match &action {
         Action::Register(_) => ("register", vec![]),
@@ -62,7 +92,10 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
         Action::UpToDate => ("up to date", vec![]),
     };
     if as_json {
-        println!("{}", json!({"action": name.replace(' ', "_"), "changed": fields, "dry_run": c.dry_run}));
+        println!(
+            "{}",
+            json!({"action": name.replace(' ', "_"), "changed": fields, "dry_run": c.dry_run})
+        );
     } else if fields.is_empty() {
         println!("{name}: {}", m.name);
     } else {
@@ -71,7 +104,8 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
     if action == Action::UpToDate {
         return Ok(ExitCode::SUCCESS);
     }
-    let need_program = (matches!(action, Action::Register(_)) && kind == Kind::Deployer).then_some(program);
+    let need_program =
+        (matches!(action, Action::Register(_)) && kind == Kind::Deployer).then_some(program);
     let mut wallet = match open_wallet(&cfg, author, need_program) {
         Ok(Ok(w)) => w,
         Ok(Err(msg)) | Err(msg) if c.dry_run => {
@@ -90,12 +124,20 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
     match action {
         Action::Register(args) => {
             let q = quote(&cfg, &mut wallet, &args).map_err(|e| e.to_string())?;
-            run_send(program, kind, as_json, c.dry_run, q, || register(&chain, &cfg, &mut wallet, &args))
+            run_send(program, kind, as_json, c.dry_run, q, || {
+                register(&chain, &cfg, &mut wallet, &args)
+            })
         }
         Action::Update(patch) => {
-            let args = UpdateArgs { kind, program, patch };
+            let args = UpdateArgs {
+                kind,
+                program,
+                patch,
+            };
             let q = quote_update(&cfg, &mut wallet, &args).map_err(|e| e.to_string())?;
-            run_send(program, kind, as_json, c.dry_run, q, || update(&chain, &cfg, &mut wallet, &args))
+            run_send(program, kind, as_json, c.dry_run, q, || {
+                update(&chain, &cfg, &mut wallet, &args)
+            })
         }
         Action::UpToDate => unreachable!(),
     }

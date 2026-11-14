@@ -18,10 +18,18 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
     let (idx, src) = refresh(network, c.full)?;
     let n = idx.entries.len();
     match (as_json, src) {
-        (true, Source::Live) => println!("{}", json!({"entries": n, "source": "live", "full": c.full})),
-        (true, Source::Cache { age_secs }) => println!("{}", json!({"entries": n, "source": {"cache_age_secs": age_secs}, "full": c.full})),
+        (true, Source::Live) => println!(
+            "{}",
+            json!({"entries": n, "source": "live", "full": c.full})
+        ),
+        (true, Source::Cache { age_secs }) => println!(
+            "{}",
+            json!({"entries": n, "source": {"cache_age_secs": age_secs}, "full": c.full})
+        ),
         (false, Source::Live) => println!("synced: {n} entries"),
-        (false, Source::Cache { age_secs }) => println!("sequencer unreachable: {n} entries from the cache, synced {age_secs}s ago"),
+        (false, Source::Cache { age_secs }) => {
+            println!("sequencer unreachable: {n} entries from the cache, synced {age_secs}s ago")
+        }
     }
     Ok(ExitCode::SUCCESS)
 }

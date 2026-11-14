@@ -51,7 +51,9 @@ pub struct RpcChain {
 impl RpcChain {
     pub fn new(sequencer_url: &str) -> Result<Self> {
         let err = |e: &dyn std::fmt::Display| ChainError(format!("{sequencer_url}: {e}"));
-        let client = SequencerClientBuilder::default().build(sequencer_url).map_err(|e| err(&e))?;
+        let client = SequencerClientBuilder::default()
+            .build(sequencer_url)
+            .map_err(|e| err(&e))?;
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -60,7 +62,9 @@ impl RpcChain {
     }
 
     pub fn check_health(&self) -> Result<()> {
-        self.rt.block_on(self.client.check_health()).map_err(rpc_err)
+        self.rt
+            .block_on(self.client.check_health())
+            .map_err(rpc_err)
     }
 }
 
@@ -81,7 +85,10 @@ impl Chain for RpcChain {
     }
 
     fn send(&self, tx: &LeeTransaction) -> Result<TxHash> {
-        let h = self.rt.block_on(self.client.send_transaction(tx.clone())).map_err(rpc_err)?;
+        let h = self
+            .rt
+            .block_on(self.client.send_transaction(tx.clone()))
+            .map_err(rpc_err)?;
         Ok(h.0)
     }
 
@@ -104,8 +111,14 @@ impl Chain for RpcChain {
     }
 
     fn latest_block_time_ms(&self) -> Result<Option<u64>> {
-        let id = self.rt.block_on(self.client.get_last_block_id()).map_err(rpc_err)?;
-        let b = self.rt.block_on(self.client.get_block(id)).map_err(rpc_err)?;
+        let id = self
+            .rt
+            .block_on(self.client.get_last_block_id())
+            .map_err(rpc_err)?;
+        let b = self
+            .rt
+            .block_on(self.client.get_block(id))
+            .map_err(rpc_err)?;
         Ok(b.map(|b| b.header.timestamp))
     }
 }
@@ -133,7 +146,12 @@ impl MemChain {
 #[cfg(any(test, feature = "test-util"))]
 impl Chain for MemChain {
     fn get_actor_state(&self, account: Id, program: Id) -> Result<Option<Vec<u8>>> {
-        Ok(self.states.borrow().get(&(account, program)).filter(|b| !b.is_empty()).cloned())
+        Ok(self
+            .states
+            .borrow()
+            .get(&(account, program))
+            .filter(|b| !b.is_empty())
+            .cloned())
     }
     fn send(&self, tx: &LeeTransaction) -> Result<TxHash> {
         let h = tx.hash().0;
@@ -141,7 +159,11 @@ impl Chain for MemChain {
         Ok(h)
     }
     fn wait(&self, hash: TxHash, _timeout: Duration) -> Result<TxStatus> {
-        Ok(if self.sent.borrow().contains(&hash) { TxStatus::Included(1) } else { TxStatus::NotSeen })
+        Ok(if self.sent.borrow().contains(&hash) {
+            TxStatus::Included(1)
+        } else {
+            TxStatus::NotSeen
+        })
     }
     fn latest_block_time_ms(&self) -> Result<Option<u64>> {
         Ok(self.block_time_ms.get())
@@ -166,7 +188,10 @@ mod tests {
         let c = MemChain::default();
         assert_eq!(c.get_actor_state([1; 32], [2; 32]).unwrap(), None);
         c.set_state([1; 32], [2; 32], vec![9, 9]);
-        assert_eq!(c.get_actor_state([1; 32], [2; 32]).unwrap(), Some(vec![9, 9]));
+        assert_eq!(
+            c.get_actor_state([1; 32], [2; 32]).unwrap(),
+            Some(vec![9, 9])
+        );
         assert_eq!(c.get_actor_state([1; 32], [3; 32]).unwrap(), None);
         let h = c.send(&tx()).unwrap();
         assert_eq!(c.wait(h, Duration::ZERO).unwrap(), TxStatus::Included(1));
@@ -189,9 +214,15 @@ mod tests {
     fn reads_loader_header_from_local_stack() {
         let c = RpcChain::new(crate::config::LOCAL_SEQUENCER).unwrap();
         c.check_health().unwrap();
-        let hello: AccountId = std::env::var("HELLO_PROGRAM_ID").expect("HELLO_PROGRAM_ID").parse().unwrap();
+        let hello: AccountId = std::env::var("HELLO_PROGRAM_ID")
+            .expect("HELLO_PROGRAM_ID")
+            .parse()
+            .unwrap();
         let loader = [0xFE; 32];
-        let s = c.get_actor_state(*hello.value(), loader).unwrap().expect("header present");
+        let s = c
+            .get_actor_state(*hello.value(), loader)
+            .unwrap()
+            .expect("header present");
         assert_eq!(s.len(), 1 + 32 + 32 + 1);
         assert_eq!(s[0], 0);
     }

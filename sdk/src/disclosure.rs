@@ -3,9 +3,18 @@
 
 /// `(what is contacted and why, switch that avoids it)`.
 pub const DISCLOSURES: &[(&str, &str)] = &[
-    ("Git forge: clones the source repository to rebuild and verify a program.", "--no-git"),
-    ("crates.io: downloads Rust dependencies during a verification build.", "--offline"),
-    ("Builder image registry: pulls the pinned builder container image.", "--builder-local"),
+    (
+        "Git forge: clones the source repository to rebuild and verify a program.",
+        "--no-git",
+    ),
+    (
+        "crates.io: downloads Rust dependencies during a verification build.",
+        "--offline",
+    ),
+    (
+        "Builder image registry: pulls the pinned builder container image.",
+        "--builder-local",
+    ),
 ];
 
 /// Print the one line every optional network use owes the user, before the call is made.
@@ -28,8 +37,14 @@ pub fn host_of(url: &str) -> &str {
 mod tests {
     #[test]
     fn host_of_remotes() {
-        for (u, h) in [("https://github.com/o/r.git", "github.com"), ("ssh://git@host.example:22/o/r", "host.example"),
-                       ("git@gitlab.com:o/r.git", "gitlab.com"), ("/tmp/repo", ""), ("file:///tmp/repo", ""), ("repo", "")] {
+        for (u, h) in [
+            ("https://github.com/o/r.git", "github.com"),
+            ("ssh://git@host.example:22/o/r", "host.example"),
+            ("git@gitlab.com:o/r.git", "gitlab.com"),
+            ("/tmp/repo", ""),
+            ("file:///tmp/repo", ""),
+            ("repo", ""),
+        ] {
             assert_eq!(super::host_of(u), h, "{u}");
         }
     }

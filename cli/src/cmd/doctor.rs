@@ -33,5 +33,9 @@ pub fn run(network: Network, as_json: bool) -> Result<ExitCode, String> {
             }
         }
     }
-    Ok(if failed { ExitCode::from(1) } else { ExitCode::SUCCESS })
+    Ok(if failed {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
 }

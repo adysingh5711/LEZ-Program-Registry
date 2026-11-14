@@ -25,7 +25,10 @@ pub trait RegistryEvent: BorshSerialize {
     const NAME: &'static str;
 
     fn to_event(&self) -> Event {
-        Event { selector: selector(Self::NAME), data: borsh::to_vec(self).expect("Borsh to a Vec cannot fail") }
+        Event {
+            selector: selector(Self::NAME),
+            data: borsh::to_vec(self).expect("Borsh to a Vec cannot fail"),
+        }
     }
 }
 

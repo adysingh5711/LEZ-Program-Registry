@@ -3,7 +3,9 @@
 use super::{id_arg, kind_name, load_config};
 use crate::{NetFlags, Network};
 use clap::Args;
-use registry_sdk::{CtlBlobs, MATCH_MEANS, Opts, Report, RpcChain, Sandbox, SourceOrigin, Verdict, verify};
+use registry_sdk::{
+    CtlBlobs, MATCH_MEANS, Opts, Report, RpcChain, Sandbox, SourceOrigin, Verdict, verify,
+};
 use serde_json::json;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -60,25 +62,47 @@ fn print(r: &Report, c: &Cmd, network: Network, net: &NetFlags) {
     match &r.verdict {
         Verdict::BuildFailed(log) => println!("build log     {}", log.display()),
         Verdict::SourceUnavailable(why) => println!("reason        {why}"),
-        Verdict::Stale => println!("reason        the loader header points at another image than the entry; update the entry (update --refresh-image)"),
+        Verdict::Stale => println!(
+            "reason        the loader header points at another image than the entry; update the entry (update --refresh-image)"
+        ),
         _ => {}
     }
     println!("program       {} ({} entry)", c.program, kind_name(e.kind));
     println!("builder       {}", e.build.builder);
     println!("commit        {}", e.source_commit);
     println!("source        {}", origin(r.origin));
-    println!("rebuilt id    {}", r.rebuilt_image_id.as_ref().map_or("not built".into(), hex32));
+    println!(
+        "rebuilt id    {}",
+        r.rebuilt_image_id
+            .as_ref()
+            .map_or("not built".into(), hex32)
+    );
     println!("live id       {}", hex32(&r.live_image_id));
     println!("entry id      {}", hex32(&e.image_id));
     if let Some(eq) = r.elf_equal {
-        println!("deployed ELF  {}", if eq { "identical to the rebuild" } else { "differs from the rebuild" });
+        println!(
+            "deployed ELF  {}",
+            if eq {
+                "identical to the rebuild"
+            } else {
+                "differs from the rebuild"
+            }
+        );
     }
-    let list = |v: &[PathBuf]| if v.is_empty() { "none".to_string() } else { paths(v).join(", ") };
+    let list = |v: &[PathBuf]| {
+        if v.is_empty() {
+            "none".to_string()
+        } else {
+            paths(v).join(", ")
+        }
+    };
     println!("build scripts {}", list(&r.scan.build_scripts));
     println!("proc macros   {}", list(&r.scan.proc_macros));
     match &r.mark {
         Some(m) => println!("local mark    written (claim {})", &m.claim[..16]),
-        None if r.verdict == Verdict::Match => println!("local mark    not written (third-party entry)"),
+        None if r.verdict == Verdict::Match => {
+            println!("local mark    not written (third-party entry)")
+        }
         None => println!("local mark    not written"),
     }
     println!("re-run        {}", rerun(c, network, net));
@@ -90,16 +114,24 @@ pub fn run(c: Cmd, network: Network, as_json: bool, net: &NetFlags) -> Result<Ex
     let program = id_arg(&c.program)?;
     let author = c.third_party.as_deref().map(id_arg).transpose()?;
     let chain = RpcChain::new(&cfg.sequencer_url).map_err(|e| e.to_string())?;
-    let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
     let opts = Opts {
         third_party_author: author,
         elf: c.elf,
-        sandbox: Sandbox { allow_crates_io: cfg.allow_crates_io, allow_image_pull: cfg.allow_image_pull, builder_tar: net.builder_local.clone(), ..Sandbox::default() },
+        sandbox: Sandbox {
+            allow_crates_io: cfg.allow_crates_io,
+            allow_image_pull: cfg.allow_image_pull,
+            builder_tar: net.builder_local.clone(),
+            ..Sandbox::default()
+        },
         log: std::env::temp_dir().join(format!("lez-registry-verify-{}.log", c.program)),
         now_ms,
         marks_path: None,
     };
-    let r = verify(&cfg, &chain, &CtlBlobs::new(&cfg), program, &opts).map_err(|e| e.to_string())?;
+    let r =
+        verify(&cfg, &chain, &CtlBlobs::new(&cfg), program, &opts).map_err(|e| e.to_string())?;
     if as_json {
         let (log, reason) = match &r.verdict {
             Verdict::BuildFailed(p) => (Some(p.display().to_string()), None),
@@ -120,5 +152,9 @@ pub fn run(c: Cmd, network: Network, as_json: bool, net: &NetFlags) -> Result<Ex
     } else {
         print(&r, &c, network, net);
     }
-    Ok(if r.verdict == Verdict::Match { ExitCode::SUCCESS } else { ExitCode::from(1) })
+    Ok(if r.verdict == Verdict::Match {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
 }

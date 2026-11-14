@@ -50,7 +50,11 @@ fn all() -> Vec<State> {
             author_count: 0,
         }),
         State::ThirdParty(entry(Kind::ThirdParty)),
-        State::Root(Root { layout: LAYOUT, head: Some(id(9)), count: 3 }),
+        State::Root(Root {
+            layout: LAYOUT,
+            head: Some(id(9)),
+            count: 3,
+        }),
     ]
 }
 
@@ -94,5 +98,8 @@ fn short_and_truncated() {
     assert_eq!(decode_record(&[]), Err(DecodeError::Empty));
     assert_eq!(decode_record(&[2]), Err(DecodeError::Empty));
     let b = encode_record(&all()[0]);
-    assert!(matches!(decode_record(&b[..b.len() - 1]), Err(DecodeError::Malformed(_))));
+    assert!(matches!(
+        decode_record(&b[..b.len() - 1]),
+        Err(DecodeError::Malformed(_))
+    ));
 }

@@ -20,7 +20,10 @@ fn env() {
 /// Call through the ABI and free the reply.
 fn ffi(method: Option<&str>, json: Option<&str>) -> String {
     env();
-    let (m, j) = (method.map(|s| CString::new(s).unwrap()), json.map(|s| CString::new(s).unwrap()));
+    let (m, j) = (
+        method.map(|s| CString::new(s).unwrap()),
+        json.map(|s| CString::new(s).unwrap()),
+    );
     let p = |c: &Option<CString>| c.as_ref().map_or(ptr::null(), |c| c.as_ptr());
     // SAFETY: both pointers are null or valid C strings that outlive the call; the reply is freed once.
     unsafe {
@@ -52,7 +55,10 @@ fn every_method_name_is_routed_and_answers_a_string() {
 
 #[test]
 fn bad_method_null_and_bad_input() {
-    assert_eq!(ffi(Some("nope"), Some("{}")), "error: unknown method `nope`");
+    assert_eq!(
+        ffi(Some("nope"), Some("{}")),
+        "error: unknown method `nope`"
+    );
     assert_eq!(ffi(None, Some("{}")), "error: method is null");
     assert!(ffi(Some("getConfig"), Some("{")).starts_with("error: bad JSON"));
     // invalid UTF-8 in the arguments

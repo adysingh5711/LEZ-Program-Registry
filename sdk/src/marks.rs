@@ -46,7 +46,8 @@ pub fn is_trusted(cfg: &Config, author: &Id) -> bool {
 
 fn load(path: &Path) -> Result<Store, SdkError> {
     match fs::read_to_string(path) {
-        Ok(s) => serde_json::from_str(&s).map_err(|e| SdkError::Config(format!("{}: {e}", path.display()))),
+        Ok(s) => serde_json::from_str(&s)
+            .map_err(|e| SdkError::Config(format!("{}: {e}", path.display()))),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Store::new()),
         Err(e) => Err(SdkError::Config(e.to_string())),
     }
@@ -62,7 +63,10 @@ pub fn set_mark_at(cfg: &Config, entry: &Entry, at_ms: u64, path: &Path) -> Resu
         at_ms,
         claim: hex::encode(claim(entry)),
     };
-    store.entry(hex::encode(cfg.registry_id)).or_default().insert(hex::encode(entry.program.0), mark.clone());
+    store
+        .entry(hex::encode(cfg.registry_id))
+        .or_default()
+        .insert(hex::encode(entry.program.0), mark.clone());
     let io = |e: io::Error| SdkError::Config(e.to_string());
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(io)?;
@@ -74,7 +78,12 @@ pub fn set_mark_at(cfg: &Config, entry: &Entry, at_ms: u64, path: &Path) -> Resu
 }
 
 /// The mark for `entry` under the config's registry, only while it still holds.
-pub fn local_mark_at(cfg: &Config, entry: &Entry, live_image_id: [u8; 32], path: &Path) -> Result<Option<Mark>, SdkError> {
+pub fn local_mark_at(
+    cfg: &Config,
+    entry: &Entry,
+    live_image_id: [u8; 32],
+    path: &Path,
+) -> Result<Option<Mark>, SdkError> {
     if entry.image_id != live_image_id {
         return Ok(None);
     }
@@ -86,14 +95,19 @@ pub fn local_mark_at(cfg: &Config, entry: &Entry, live_image_id: [u8; 32], path:
 }
 
 fn default_path() -> Result<PathBuf, SdkError> {
-    marks_path().ok_or_else(|| SdkError::Config("no $HOME or $XDG_CONFIG_HOME for verified.json".into()))
+    marks_path()
+        .ok_or_else(|| SdkError::Config("no $HOME or $XDG_CONFIG_HOME for verified.json".into()))
 }
 
 pub fn set_mark(cfg: &Config, entry: &Entry, at_ms: u64) -> Result<Mark, SdkError> {
     set_mark_at(cfg, entry, at_ms, &default_path()?)
 }
 
-pub fn local_mark(cfg: &Config, entry: &Entry, live_image_id: [u8; 32]) -> Result<Option<Mark>, SdkError> {
+pub fn local_mark(
+    cfg: &Config,
+    entry: &Entry,
+    live_image_id: [u8; 32],
+) -> Result<Option<Mark>, SdkError> {
     local_mark_at(cfg, entry, live_image_id, &default_path()?)
 }
 
@@ -105,18 +119,44 @@ mod marks_tests {
     const IMG: [u8; 32] = [3; 32];
 
     fn cfg(reg: u8) -> Config {
-        Config { registry_id: [reg; 32], ..Config::default() }
+        Config {
+            registry_id: [reg; 32],
+            ..Config::default()
+        }
     }
 
     fn entry() -> Entry {
         Entry {
-            layout: 1, kind: Kind::Deployer, program: AccountId([5; 32]), image_id: IMG, author: AccountId([6; 32]),
-            name: "counter".into(), version: "1.0.0".into(), author_label: "a".into(), description: "d".into(),
-            tags: vec![], idl_cid: String::new(), idl_sha256: [0; 32], source_url: String::new(),
-            source_commit: "abc".into(), source_cid: None, source_sha256: None,
-            build: BuildConfig { builder: "b@sha256:1".into(), manifest_path: "m".into(), bin: "x".into(), features: String::new(), locked: true },
-            registered_at_ms: 1, updated_at_ms: 1, revision: 0, seq: 0,
-            prev_global: None, prev_by_author: None, prev_third_party: None,
+            layout: 1,
+            kind: Kind::Deployer,
+            program: AccountId([5; 32]),
+            image_id: IMG,
+            author: AccountId([6; 32]),
+            name: "counter".into(),
+            version: "1.0.0".into(),
+            author_label: "a".into(),
+            description: "d".into(),
+            tags: vec![],
+            idl_cid: String::new(),
+            idl_sha256: [0; 32],
+            source_url: String::new(),
+            source_commit: "abc".into(),
+            source_cid: None,
+            source_sha256: None,
+            build: BuildConfig {
+                builder: "b@sha256:1".into(),
+                manifest_path: "m".into(),
+                bin: "x".into(),
+                features: String::new(),
+                locked: true,
+            },
+            registered_at_ms: 1,
+            updated_at_ms: 1,
+            revision: 0,
+            seq: 0,
+            prev_global: None,
+            prev_by_author: None,
+            prev_third_party: None,
         }
     }
 
@@ -132,8 +172,14 @@ mod marks_tests {
         let e = entry();
         assert_eq!(local_mark_at(&cfg(1), &e, IMG, &p).unwrap(), None);
         let m = set_mark_at(&cfg(1), &e, 42, &p).unwrap();
-        assert_eq!(local_mark_at(&cfg(1), &e, IMG, &p).unwrap(), Some(m.clone()));
-        assert_eq!((m.at_ms, m.commit.as_str(), m.builder.as_str()), (42, "abc", "b@sha256:1"));
+        assert_eq!(
+            local_mark_at(&cfg(1), &e, IMG, &p).unwrap(),
+            Some(m.clone())
+        );
+        assert_eq!(
+            (m.at_ms, m.commit.as_str(), m.builder.as_str()),
+            (42, "abc", "b@sha256:1")
+        );
     }
 
     #[test]
@@ -143,7 +189,10 @@ mod marks_tests {
         set_mark_at(&cfg(1), &e, 1, &p).unwrap();
         assert_eq!(local_mark_at(&cfg(1), &e, [4; 32], &p).unwrap(), None);
         // an update pointing the entry at a new image, header following it, is a new claim
-        let moved = Entry { image_id: [4; 32], ..e };
+        let moved = Entry {
+            image_id: [4; 32],
+            ..e
+        };
         assert_eq!(local_mark_at(&cfg(1), &moved, [4; 32], &p).unwrap(), None);
     }
 
@@ -161,8 +210,14 @@ mod marks_tests {
         let (_d, p) = dir();
         let e = entry();
         set_mark_at(&cfg(1), &e, 1, &p).unwrap();
-        let commit = Entry { source_commit: "def".into(), ..e.clone() };
-        let sha = Entry { source_sha256: Some([1; 32]), ..e.clone() };
+        let commit = Entry {
+            source_commit: "def".into(),
+            ..e.clone()
+        };
+        let sha = Entry {
+            source_sha256: Some([1; 32]),
+            ..e.clone()
+        };
         let mut build = e.clone();
         build.build.locked = false;
         for changed in [commit, sha, build] {
@@ -174,12 +229,24 @@ mod marks_tests {
     fn second_program_and_remark_keep_one_mark_each() {
         let (_d, p) = dir();
         let e = entry();
-        let other = Entry { program: AccountId([8; 32]), ..e.clone() };
+        let other = Entry {
+            program: AccountId([8; 32]),
+            ..e.clone()
+        };
         set_mark_at(&cfg(1), &e, 1, &p).unwrap();
         set_mark_at(&cfg(1), &other, 2, &p).unwrap();
         set_mark_at(&cfg(1), &e, 3, &p).unwrap();
-        assert_eq!(local_mark_at(&cfg(1), &e, IMG, &p).unwrap().unwrap().at_ms, 3);
-        assert_eq!(local_mark_at(&cfg(1), &other, IMG, &p).unwrap().unwrap().at_ms, 2);
+        assert_eq!(
+            local_mark_at(&cfg(1), &e, IMG, &p).unwrap().unwrap().at_ms,
+            3
+        );
+        assert_eq!(
+            local_mark_at(&cfg(1), &other, IMG, &p)
+                .unwrap()
+                .unwrap()
+                .at_ms,
+            2
+        );
     }
 
     #[test]
@@ -187,10 +254,16 @@ mod marks_tests {
         let (_d, p) = dir();
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(&p, "not json").unwrap();
-        assert!(matches!(local_mark_at(&cfg(1), &entry(), IMG, &p), Err(SdkError::Config(_))));
+        assert!(matches!(
+            local_mark_at(&cfg(1), &entry(), IMG, &p),
+            Err(SdkError::Config(_))
+        ));
         let c = cfg(1);
         assert!(!is_trusted(&c, &[6; 32]));
-        let t = Config { trusted_publishers: vec![[6; 32]], ..c };
+        let t = Config {
+            trusted_publishers: vec![[6; 32]],
+            ..c
+        };
         assert!(is_trusted(&t, &[6; 32]));
     }
 }

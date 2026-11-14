@@ -61,7 +61,10 @@ impl Config {
 
     /// Testnet profile. The sequencer URL and registry id are filled in at P6-01.
     pub fn testnet() -> Self {
-        Self { sequencer_url: String::new(), ..Self::default() }
+        Self {
+            sequencer_url: String::new(),
+            ..Self::default()
+        }
     }
 
     /// `logosctl` to run: env `LOGOSCTL`, then `storage_ctl`, then `logosctl`.
@@ -93,7 +96,8 @@ impl Config {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
         }
-        let s = toml::to_string_pretty(self).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let s = toml::to_string_pretty(self)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         fs::write(path, s)
     }
 }
@@ -142,7 +146,9 @@ mod b58_vec {
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Id>, D::Error> {
         Vec::<String>::deserialize(d)?
             .iter()
-            .map(|t| parse_id(t).ok_or_else(|| D::Error::custom(format!("not a 32-byte base58 id: {t}"))))
+            .map(|t| {
+                parse_id(t).ok_or_else(|| D::Error::custom(format!("not a 32-byte base58 id: {t}")))
+            })
             .collect()
     }
 }
@@ -162,7 +168,10 @@ mod config_tests {
     #[test]
     fn missing_file_gives_defaults() {
         let d = tempfile::tempdir().unwrap();
-        assert_eq!(Config::load(&d.path().join("nope.toml")).unwrap(), Config::default());
+        assert_eq!(
+            Config::load(&d.path().join("nope.toml")).unwrap(),
+            Config::default()
+        );
     }
 
     #[test]
@@ -198,14 +207,23 @@ mod config_tests {
     #[test]
     fn path_prefers_xdg_then_home() {
         let s = |x: &str| Some(x.to_string());
-        assert_eq!(config_path_from(s("/x"), s("/h")).unwrap(), PathBuf::from("/x/lez-registry/config.toml"));
-        assert_eq!(config_path_from(None, s("/h")).unwrap(), PathBuf::from("/h/.config/lez-registry/config.toml"));
+        assert_eq!(
+            config_path_from(s("/x"), s("/h")).unwrap(),
+            PathBuf::from("/x/lez-registry/config.toml")
+        );
+        assert_eq!(
+            config_path_from(None, s("/h")).unwrap(),
+            PathBuf::from("/h/.config/lez-registry/config.toml")
+        );
         assert!(config_path_from(None, None).is_none());
     }
 
     #[test]
     fn logosctl_env_wins() {
-        let c = Config { storage_ctl: Some("/cfg".into()), ..Config::default() };
+        let c = Config {
+            storage_ctl: Some("/cfg".into()),
+            ..Config::default()
+        };
         assert_eq!(c.storage_ctl_bin_with(Some("/env".into())), "/env");
         assert_eq!(c.storage_ctl_bin_with(None), "/cfg");
     }
@@ -214,7 +232,11 @@ mod config_tests {
     fn local_profile_reads_registry_id() {
         let d = tempfile::tempdir().unwrap();
         fs::create_dir_all(d.path().join(".lez/local")).unwrap();
-        fs::write(d.path().join(".lez/local/registry_id"), format!("{}\n", id_text(&[9; 32]))).unwrap();
+        fs::write(
+            d.path().join(".lez/local/registry_id"),
+            format!("{}\n", id_text(&[9; 32])),
+        )
+        .unwrap();
         let c = Config::local(d.path());
         assert_eq!(c.registry_id, [9; 32]);
         assert!(c.storage_ctl_dir.unwrap().ends_with(".lez/storage/ctl"));

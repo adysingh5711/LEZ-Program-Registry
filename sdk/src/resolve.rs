@@ -73,24 +73,48 @@ impl Resolved {
         let kind = self.kind.map_or("unregistered", kind_name);
         let freshness = freshness_name(self.freshness);
         let verified = verified && self.freshness == Some(Freshness::Fresh);
-        let who = self.entry.as_ref().map_or_else(|| "unregistered program".to_string(), |e| format!("{} {} by {}", e.name, e.version, e.author_label));
+        let who = self.entry.as_ref().map_or_else(
+            || "unregistered program".to_string(),
+            |e| format!("{} {} by {}", e.name, e.version, e.author_label),
+        );
         let mut parts = vec![who, kind.to_string(), freshness.to_string()];
         if self.header_immutable {
             parts.push("immutable".into());
         }
-        parts.push(if verified { "verified on this machine" } else { "not verified on this machine" }.into());
-        Label { text: parts.join(" | "), kind, freshness, verified }
+        parts.push(
+            if verified {
+                "verified on this machine"
+            } else {
+                "not verified on this machine"
+            }
+            .into(),
+        );
+        Label {
+            text: parts.join(" | "),
+            kind,
+            freshness,
+            verified,
+        }
     }
 }
 
 /// `blobs` is the user's storage client; `None` still serves an IDL that is in the blob cache.
-pub fn resolve(chain: &impl Chain, blobs: Option<&dyn Blobs>, cfg: &Config, program: Id) -> Result<Resolved, SdkError> {
+pub fn resolve(
+    chain: &impl Chain,
+    blobs: Option<&dyn Blobs>,
+    cfg: &Config,
+    program: Id,
+) -> Result<Resolved, SdkError> {
     let mut unsupported_layout = None;
     let (entry, third_party_count) = match chain.get_actor_state(program, cfg.registry_id)? {
         None => (None, 0),
         Some(b) => match decode_record(&b) {
             Ok(State::Account(a)) => (a.canonical, a.tp_count),
-            Ok(_) => return Err(SdkError::Decode("registry account holds an unexpected record".into())),
+            Ok(_) => {
+                return Err(SdkError::Decode(
+                    "registry account holds an unexpected record".into(),
+                ));
+            }
             // A newer layout is a fact about the program, not a failure.
             Err(DecodeError::UnsupportedLayout(n)) => {
                 unsupported_layout = Some(n);
@@ -99,14 +123,24 @@ pub fn resolve(chain: &impl Chain, blobs: Option<&dyn Blobs>, cfg: &Config, prog
             Err(e) => return Err(e.into()),
         },
     };
-    debug_assert!(entry.as_ref().is_none_or(|e| e.program == AccountId(program)));
+    debug_assert!(
+        entry
+            .as_ref()
+            .is_none_or(|e| e.program == AccountId(program))
+    );
     let header = read_header(chain, program)?;
     let freshness = match (&header, &entry) {
         (None, _) => Some(Freshness::NotAProgram),
         (Some(_), None) => None,
-        (Some(h), Some(e)) => Some(if h.image_id == e.image_id { Freshness::Fresh } else { Freshness::Stale }),
+        (Some(h), Some(e)) => Some(if h.image_id == e.image_id {
+            Freshness::Fresh
+        } else {
+            Freshness::Stale
+        }),
     };
-    let idl = entry.as_ref().map_or(IdlStatus::NotConfigured, |e| fetch_idl(blobs, e));
+    let idl = entry
+        .as_ref()
+        .map_or(IdlStatus::NotConfigured, |e| fetch_idl(blobs, e));
     Ok(Resolved {
         kind: entry.as_ref().map(|e| e.kind),
         idl,
@@ -123,17 +157,39 @@ mod label_tests {
     use super::*;
 
     fn r(freshness: Option<Freshness>, kind: Option<Kind>, immutable: bool) -> Resolved {
-        Resolved { entry: None, kind, freshness, third_party_count: 0, header_immutable: immutable, unsupported_layout: None, idl: IdlStatus::NotConfigured }
+        Resolved {
+            entry: None,
+            kind,
+            freshness,
+            third_party_count: 0,
+            header_immutable: immutable,
+            unsupported_layout: None,
+            idl: IdlStatus::NotConfigured,
+        }
     }
 
     #[test]
     fn label_states_facts_and_verified_needs_fresh() {
         let l = r(Some(Freshness::NotAProgram), None, false).label(true);
-        assert_eq!((l.kind, l.freshness, l.verified), ("unregistered", "no-program", false));
-        assert!(l.text.starts_with("unregistered program | unregistered | no-program"));
+        assert_eq!(
+            (l.kind, l.freshness, l.verified),
+            ("unregistered", "no-program", false)
+        );
+        assert!(
+            l.text
+                .starts_with("unregistered program | unregistered | no-program")
+        );
         let l = r(Some(Freshness::Stale), Some(Kind::Deployer), true).label(true);
-        assert!(!l.verified && l.text.contains("immutable") && l.text.ends_with("not verified on this machine"));
-        assert!(r(Some(Freshness::Fresh), Some(Kind::ThirdParty), false).label(true).verified);
+        assert!(
+            !l.verified
+                && l.text.contains("immutable")
+                && l.text.ends_with("not verified on this machine")
+        );
+        assert!(
+            r(Some(Freshness::Fresh), Some(Kind::ThirdParty), false)
+                .label(true)
+                .verified
+        );
     }
 }
 
@@ -148,28 +204,69 @@ mod tests {
     const REG: Id = [9; 32];
 
     fn cfg() -> Config {
-        Config { registry_id: REG, ..Config::default() }
+        Config {
+            registry_id: REG,
+            ..Config::default()
+        }
     }
 
     fn entry(image: [u8; 32]) -> Entry {
         Entry {
-            layout: LAYOUT, kind: Kind::Deployer, program: AccountId(P), image_id: image, author: AccountId([6; 32]),
-            name: "counter".into(), version: "1.0.0".into(), author_label: "a".into(), description: "d".into(),
-            tags: vec![], idl_cid: String::new(), idl_sha256: [0; 32], source_url: String::new(),
-            source_commit: String::new(), source_cid: None, source_sha256: None,
-            build: BuildConfig { builder: String::new(), manifest_path: String::new(), bin: String::new(), features: String::new(), locked: true },
-            registered_at_ms: 1, updated_at_ms: 1, revision: 0, seq: 0,
-            prev_global: None, prev_by_author: None, prev_third_party: None,
+            layout: LAYOUT,
+            kind: Kind::Deployer,
+            program: AccountId(P),
+            image_id: image,
+            author: AccountId([6; 32]),
+            name: "counter".into(),
+            version: "1.0.0".into(),
+            author_label: "a".into(),
+            description: "d".into(),
+            tags: vec![],
+            idl_cid: String::new(),
+            idl_sha256: [0; 32],
+            source_url: String::new(),
+            source_commit: String::new(),
+            source_cid: None,
+            source_sha256: None,
+            build: BuildConfig {
+                builder: String::new(),
+                manifest_path: String::new(),
+                bin: String::new(),
+                features: String::new(),
+                locked: true,
+            },
+            registered_at_ms: 1,
+            updated_at_ms: 1,
+            revision: 0,
+            seq: 0,
+            prev_global: None,
+            prev_by_author: None,
+            prev_third_party: None,
         }
     }
 
     fn plant_entry(c: &MemChain, e: Option<Entry>, tp_count: u32) {
-        let a = AccountRecord { layout: LAYOUT, canonical: e, tp_head: None, tp_count, author_head: None, author_count: 0 };
+        let a = AccountRecord {
+            layout: LAYOUT,
+            canonical: e,
+            tp_head: None,
+            tp_count,
+            author_head: None,
+            author_count: 0,
+        };
         c.set_state(P, REG, encode_record(&State::Account(a)));
     }
 
     fn plant_header(c: &MemChain, image: [u8; 32], immutable: bool) {
-        c.set_state(P, LOADER_ID, encode_header(&Header { image_id: image, first_segment: [1; 32], immutable }));
+        c.set_state(
+            P,
+            LOADER_ID,
+            encode_header(&Header {
+                image_id: image,
+                first_segment: [1; 32],
+                immutable,
+            }),
+        );
     }
 
     #[test]
@@ -179,7 +276,10 @@ mod tests {
         plant_header(&c, [2; 32], true);
         let r = resolve(&c, None, &cfg(), P).unwrap();
         assert_eq!(r.entry, Some(entry([2; 32])));
-        assert_eq!((r.kind, r.freshness, r.third_party_count, r.header_immutable), (Some(Kind::Deployer), Some(Freshness::Fresh), 3, true));
+        assert_eq!(
+            (r.kind, r.freshness, r.third_party_count, r.header_immutable),
+            (Some(Kind::Deployer), Some(Freshness::Fresh), 3, true)
+        );
     }
 
     #[test]
@@ -188,17 +288,26 @@ mod tests {
         plant_entry(&c, Some(entry([2; 32])), 0);
         plant_header(&c, [3; 32], false);
         let r = resolve(&c, None, &cfg(), P).unwrap();
-        assert_eq!((r.freshness, r.header_immutable), (Some(Freshness::Stale), false));
+        assert_eq!(
+            (r.freshness, r.header_immutable),
+            (Some(Freshness::Stale), false)
+        );
     }
 
     #[test]
     fn no_header_is_not_a_program() {
         let c = MemChain::default();
         plant_entry(&c, Some(entry([2; 32])), 0);
-        assert_eq!(resolve(&c, None, &cfg(), P).unwrap().freshness, Some(Freshness::NotAProgram));
+        assert_eq!(
+            resolve(&c, None, &cfg(), P).unwrap().freshness,
+            Some(Freshness::NotAProgram)
+        );
         // a segment account is not a header either
         c.set_state(P, LOADER_ID, vec![1, 0, 0, 0, 0, 0]);
-        assert_eq!(resolve(&c, None, &cfg(), P).unwrap().freshness, Some(Freshness::NotAProgram));
+        assert_eq!(
+            resolve(&c, None, &cfg(), P).unwrap().freshness,
+            Some(Freshness::NotAProgram)
+        );
     }
 
     #[test]
@@ -206,7 +315,16 @@ mod tests {
         let c = MemChain::default();
         plant_header(&c, [2; 32], true);
         let r = resolve(&c, None, &cfg(), P).unwrap();
-        assert_eq!((r.entry, r.kind, r.freshness, r.third_party_count, r.header_immutable), (None, None, None, 0, true));
+        assert_eq!(
+            (
+                r.entry,
+                r.kind,
+                r.freshness,
+                r.third_party_count,
+                r.header_immutable
+            ),
+            (None, None, None, 0, true)
+        );
         // third-party entries only, no deployer entry
         plant_entry(&c, None, 2);
         let r = resolve(&c, None, &cfg(), P).unwrap();
@@ -219,16 +337,31 @@ mod tests {
         c.set_state(P, REG, vec![0, 9, 9]);
         plant_header(&c, [2; 32], true);
         let r = resolve(&c, None, &cfg(), P).unwrap();
-        assert_eq!((r.entry, r.unsupported_layout, r.freshness, r.header_immutable), (None, Some(9), None, true));
+        assert_eq!(
+            (
+                r.entry,
+                r.unsupported_layout,
+                r.freshness,
+                r.header_immutable
+            ),
+            (None, Some(9), None, true)
+        );
     }
 
     #[test]
     fn bad_registry_state_is_an_error_not_a_panic() {
         let c = MemChain::default();
         c.set_state(P, REG, vec![0, 9, 9]); // unsupported layout
-        let root = State::Root(registry_core::Root { layout: LAYOUT, head: None, count: 0 });
+        let root = State::Root(registry_core::Root {
+            layout: LAYOUT,
+            head: None,
+            count: 0,
+        });
         c.set_state(P, REG, encode_record(&root));
-        assert!(matches!(resolve(&c, None, &cfg(), P), Err(SdkError::Decode(_))));
+        assert!(matches!(
+            resolve(&c, None, &cfg(), P),
+            Err(SdkError::Decode(_))
+        ));
     }
 
     #[test]
@@ -236,7 +369,11 @@ mod tests {
         use crate::{IdlStatus, storage::MemBlobs};
         let c = MemChain::default();
         // a hash no cache holds: with no storage the entry still resolves, the IDL says why not
-        let e = Entry { idl_cid: "cid".into(), idl_sha256: [0xA5; 32], ..entry([2; 32]) };
+        let e = Entry {
+            idl_cid: "cid".into(),
+            idl_sha256: [0xA5; 32],
+            ..entry([2; 32])
+        };
         plant_entry(&c, Some(e.clone()), 0);
         plant_header(&c, [2; 32], true);
         let r = resolve(&c, None, &cfg(), P).unwrap();

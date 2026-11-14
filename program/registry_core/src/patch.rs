@@ -31,17 +31,29 @@ pub struct Patch {
 
 /// Checks every set field against the limits. Needs no entry, so the author hop can refuse early.
 pub fn check_patch(p: &Patch) -> Result<(), LimitError> {
-    if let Some(v) = &p.version { check_version(v)?; }
-    if let Some(v) = &p.description { check_description(v)?; }
-    if let Some(v) = &p.tags { check_tags(v)?; }
-    if let Some(v) = &p.author_label { check_author_label(v)?; }
-    if let Some(v) = &p.idl_cid { check_idl_cid(v)?; }
+    if let Some(v) = &p.version {
+        check_version(v)?;
+    }
+    if let Some(v) = &p.description {
+        check_description(v)?;
+    }
+    if let Some(v) = &p.tags {
+        check_tags(v)?;
+    }
+    if let Some(v) = &p.author_label {
+        check_author_label(v)?;
+    }
+    if let Some(v) = &p.idl_cid {
+        check_idl_cid(v)?;
+    }
     check_source(
         p.source_url.as_deref().unwrap_or(""),
         p.source_commit.as_deref().unwrap_or(""),
         p.source_cid.as_deref(),
     )?;
-    if let Some(v) = &p.build { check_build(v)?; }
+    if let Some(v) = &p.build {
+        check_build(v)?;
+    }
     Ok(())
 }
 
@@ -51,8 +63,23 @@ pub fn apply_patch(e: &mut Entry, p: Patch) -> Result<(), LimitError> {
     check_patch(&p)?;
 
     macro_rules! set { ($($f:ident),*) => { $( if let Some(v) = p.$f { e.$f = v; } )* }; }
-    set!(version, description, tags, author_label, idl_cid, idl_sha256, image_id, source_url, source_commit, build);
-    if let Some(v) = p.source_cid { e.source_cid = Some(v); }
-    if let Some(v) = p.source_sha256 { e.source_sha256 = Some(v); }
+    set!(
+        version,
+        description,
+        tags,
+        author_label,
+        idl_cid,
+        idl_sha256,
+        image_id,
+        source_url,
+        source_commit,
+        build
+    );
+    if let Some(v) = p.source_cid {
+        e.source_cid = Some(v);
+    }
+    if let Some(v) = p.source_sha256 {
+        e.source_sha256 = Some(v);
+    }
     Ok(())
 }

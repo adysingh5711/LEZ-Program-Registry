@@ -25,7 +25,11 @@ pub struct Stats {
 pub fn stats(index: &Index, exclude: &[Id], verified: impl Fn(&Indexed) -> bool) -> Stats {
     let (mut authors, mut images) = (BTreeSet::new(), BTreeSet::new());
     let mut s = Stats::default();
-    for i in index.entries.values().filter(|i| !exclude.contains(&i.entry.author.0)) {
+    for i in index
+        .entries
+        .values()
+        .filter(|i| !exclude.contains(&i.entry.author.0))
+    {
         let e = &i.entry;
         s.total += 1;
         authors.insert(e.author.0);
@@ -44,7 +48,8 @@ pub fn stats(index: &Index, exclude: &[Id], verified: impl Fn(&Indexed) -> bool)
 /// `stats` with the real local marks of this machine.
 pub fn stats_with_marks(index: &Index, cfg: &Config, exclude: &[Id]) -> Stats {
     stats(index, exclude, |i| {
-        i.live_image_id.is_some_and(|live| local_mark(cfg, &i.entry, live).ok().flatten().is_some())
+        i.live_image_id
+            .is_some_and(|live| local_mark(cfg, &i.entry, live).ok().flatten().is_some())
     })
 }
 
@@ -77,19 +82,50 @@ mod stats_tests {
 
     fn e(seq: u64, kind: Kind, author: u8, image: u8, at_ms: u64) -> Indexed {
         let entry = Entry {
-            layout: 1, kind, program: AccountId([seq as u8; 32]), image_id: [image; 32], author: AccountId([author; 32]),
-            name: "n".into(), version: "1".into(), author_label: "a".into(), description: "d".into(), tags: vec![],
-            idl_cid: String::new(), idl_sha256: [0; 32], source_url: String::new(), source_commit: "c".into(),
-            source_cid: None, source_sha256: None,
-            build: BuildConfig { builder: "b".into(), manifest_path: "m".into(), bin: "x".into(), features: String::new(), locked: true },
-            registered_at_ms: at_ms, updated_at_ms: at_ms, revision: 0, seq,
-            prev_global: None, prev_by_author: None, prev_third_party: None,
+            layout: 1,
+            kind,
+            program: AccountId([seq as u8; 32]),
+            image_id: [image; 32],
+            author: AccountId([author; 32]),
+            name: "n".into(),
+            version: "1".into(),
+            author_label: "a".into(),
+            description: "d".into(),
+            tags: vec![],
+            idl_cid: String::new(),
+            idl_sha256: [0; 32],
+            source_url: String::new(),
+            source_commit: "c".into(),
+            source_cid: None,
+            source_sha256: None,
+            build: BuildConfig {
+                builder: "b".into(),
+                manifest_path: "m".into(),
+                bin: "x".into(),
+                features: String::new(),
+                locked: true,
+            },
+            registered_at_ms: at_ms,
+            updated_at_ms: at_ms,
+            revision: 0,
+            seq,
+            prev_global: None,
+            prev_by_author: None,
+            prev_third_party: None,
         };
-        Indexed { entry, addr: [seq as u8; 32], has_program: true, live_image_id: Some([image; 32]) }
+        Indexed {
+            entry,
+            addr: [seq as u8; 32],
+            has_program: true,
+            live_image_id: Some([image; 32]),
+        }
     }
 
     fn index(rows: Vec<Indexed>) -> Index {
-        Index { synced_at: 1, entries: rows.into_iter().map(|i| (i.entry.seq, i)).collect() }
+        Index {
+            synced_at: 1,
+            entries: rows.into_iter().map(|i| (i.entry.seq, i)).collect(),
+        }
     }
 
     #[test]
@@ -110,7 +146,10 @@ mod stats_tests {
             e(2, Kind::Deployer, 3, 3, 1_769_000_000_000),
         ]);
         let s = stats(&idx, &[], |_| false);
-        assert_eq!(s.by_month.into_iter().collect::<Vec<_>>(), [("2025-12".into(), 1), ("2026-01".into(), 2)]);
+        assert_eq!(
+            s.by_month.into_iter().collect::<Vec<_>>(),
+            [("2025-12".into(), 1), ("2026-01".into(), 2)]
+        );
     }
 
     #[test]
@@ -122,10 +161,30 @@ mod stats_tests {
             e(3, Kind::Deployer, 9, 8, 0),
         ]);
         let s = stats(&idx, &[], |i| i.entry.seq < 2);
-        assert_eq!((s.total, s.authors, s.image_ids, s.deployer, s.third_party, s.verified), (4, 3, 2, 3, 1, 2));
+        assert_eq!(
+            (
+                s.total,
+                s.authors,
+                s.image_ids,
+                s.deployer,
+                s.third_party,
+                s.verified
+            ),
+            (4, 3, 2, 3, 1, 2)
+        );
         // dropping author 1 removes both of its entries and the image only it used
         let s = stats(&idx, &[[1; 32]], |_| true);
-        assert_eq!((s.total, s.authors, s.image_ids, s.deployer, s.third_party, s.verified), (2, 2, 1, 2, 0, 2));
+        assert_eq!(
+            (
+                s.total,
+                s.authors,
+                s.image_ids,
+                s.deployer,
+                s.third_party,
+                s.verified
+            ),
+            (2, 2, 1, 2, 0, 2)
+        );
         assert_eq!(stats(&Index::default(), &[], |_| true), Stats::default());
     }
 
@@ -133,7 +192,10 @@ mod stats_tests {
     fn stats_exclude_file_skips_comments_and_rejects_junk() {
         let id = bs58::encode([4u8; 32]).into_string();
         let id2 = bs58::encode([5u8; 32]).into_string();
-        assert_eq!(parse_exclude(&format!("# team\n{id}  # me\n\n{id2}\n")).unwrap(), vec![[4; 32], [5; 32]]);
+        assert_eq!(
+            parse_exclude(&format!("# team\n{id}  # me\n\n{id2}\n")).unwrap(),
+            vec![[4; 32], [5; 32]]
+        );
         assert!(parse_exclude("nope").is_err());
     }
 }

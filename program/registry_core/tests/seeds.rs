@@ -39,7 +39,11 @@ fn pda_equals_lez_for_public_pda() {
     if std::env::var_os("UPDATE_VECTORS").is_some() {
         std::fs::write(path, &want).unwrap();
     }
-    assert_eq!(std::fs::read_to_string(path).unwrap(), want, "vectors.json is stale");
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap(),
+        want,
+        "vectors.json is stale"
+    );
 }
 
 #[test]

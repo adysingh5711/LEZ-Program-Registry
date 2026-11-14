@@ -6,16 +6,34 @@
 
 use registry_core::{BuildConfig, EntryFields, Kind, Patch, State, decode_record};
 use registry_sdk::config::{Config, parse_id};
-use registry_sdk::{Chain, Effect, RegisterArgs, RpcChain, SdkError, UpdateArgs, Wallet, keys_available, quote, register, update};
+use registry_sdk::{
+    Chain, Effect, RegisterArgs, RpcChain, SdkError, UpdateArgs, Wallet, keys_available, quote,
+    register, update,
+};
 use std::path::Path;
 use std::process::Command;
 
 fn fields(name: &str) -> EntryFields {
     EntryFields {
-        name: name.into(), version: "1.0.0".into(), author_label: "write_local".into(), description: "local stack test".into(),
-        tags: vec!["test".into()], idl_cid: "zDvZRwzkTestCid".into(), idl_sha256: [3; 32], image_id: [4; 32],
-        source_url: "https://example.invalid/repo".into(), source_commit: "abc123".into(), source_cid: None, source_sha256: None,
-        build: BuildConfig { builder: "r0.1.91.1".into(), manifest_path: "Cargo.toml".into(), bin: "x".into(), features: String::new(), locked: true },
+        name: name.into(),
+        version: "1.0.0".into(),
+        author_label: "write_local".into(),
+        description: "local stack test".into(),
+        tags: vec!["test".into()],
+        idl_cid: "zDvZRwzkTestCid".into(),
+        idl_sha256: [3; 32],
+        image_id: [4; 32],
+        source_url: "https://example.invalid/repo".into(),
+        source_commit: "abc123".into(),
+        source_cid: None,
+        source_sha256: None,
+        build: BuildConfig {
+            builder: "r0.1.91.1".into(),
+            manifest_path: "Cargo.toml".into(),
+            bin: "x".into(),
+            features: String::new(),
+            locked: true,
+        },
     }
 }
 
@@ -38,7 +56,10 @@ fn deployer_third_party_register_update_and_not_author() {
         std::env::set_var("LEE_WALLET_PASSWORD", "");
     }
     let cfg = Config::local(&root);
-    assert_ne!(cfg.registry_id, [0; 32], "run scripts/deploy.sh local first");
+    assert_ne!(
+        cfg.registry_id, [0; 32],
+        "run scripts/deploy.sh local first"
+    );
     let chain = RpcChain::new(&cfg.sequencer_url).unwrap();
     chain.check_health().unwrap();
     let a = parse_id(&std::env::var("WRITE_LOCAL_AUTHOR").expect("WRITE_LOCAL_AUTHOR")).unwrap();
@@ -46,43 +67,105 @@ fn deployer_third_party_register_update_and_not_author() {
 
     // Deployer register: author A and program P both sign.
     let p = w.new_account().unwrap();
-    assert_eq!(keys_available(&w, a, p), registry_sdk::KeysAvailable { author: true, program: true });
+    assert_eq!(
+        keys_available(&w, a, p),
+        registry_sdk::KeysAvailable {
+            author: true,
+            program: true
+        }
+    );
     assert!(!keys_available(&w, a, [0x55; 32]).program);
-    let args = RegisterArgs { kind: Kind::Deployer, program: p, fields: fields("wl-deployer") };
+    let args = RegisterArgs {
+        kind: Kind::Deployer,
+        program: p,
+        fields: fields("wl-deployer"),
+    };
     let q = quote(&cfg, &mut w, &args).unwrap();
     println!("quote: {q:?}");
     assert!(q.cycles > 0 && q.fee > 0 && q.reserve >= q.fee && q.wire_bytes > 0);
-    assert_eq!(register(&chain, &cfg, &mut w, &args).unwrap().effect, Effect::Applied);
+    assert_eq!(
+        register(&chain, &cfg, &mut w, &args).unwrap().effect,
+        Effect::Applied
+    );
     assert_eq!(entry_revision(&chain, &cfg, p), Some(0));
     // A second entry for the same slot is refused by the simulation: nothing is sent.
-    assert!(matches!(register(&chain, &cfg, &mut w, &args), Err(SdkError::Tx(_))));
+    assert!(matches!(
+        register(&chain, &cfg, &mut w, &args),
+        Err(SdkError::Tx(_))
+    ));
 
     // Third-party register: only A signs, the program account is just declared.
     let other = w.new_account().unwrap();
-    let tp = RegisterArgs { kind: Kind::ThirdParty, program: other, fields: fields("wl-third-party") };
-    assert_eq!(register(&chain, &cfg, &mut w, &tp).unwrap().effect, Effect::Applied);
+    let tp = RegisterArgs {
+        kind: Kind::ThirdParty,
+        program: other,
+        fields: fields("wl-third-party"),
+    };
+    assert_eq!(
+        register(&chain, &cfg, &mut w, &tp).unwrap().effect,
+        Effect::Applied
+    );
 
     // Update by the author: revision goes 0 -> 1. Same for the third-party entry.
-    let patch = Patch { description: Some("changed".into()), ..Patch::default() };
-    let up = UpdateArgs { kind: Kind::Deployer, program: p, patch: patch.clone() };
-    assert_eq!(update(&chain, &cfg, &mut w, &up).unwrap().effect, Effect::Applied);
+    let patch = Patch {
+        description: Some("changed".into()),
+        ..Patch::default()
+    };
+    let up = UpdateArgs {
+        kind: Kind::Deployer,
+        program: p,
+        patch: patch.clone(),
+    };
+    assert_eq!(
+        update(&chain, &cfg, &mut w, &up).unwrap().effect,
+        Effect::Applied
+    );
     assert_eq!(entry_revision(&chain, &cfg, p), Some(1));
-    let tup = UpdateArgs { kind: Kind::ThirdParty, program: other, patch: patch.clone() };
-    assert_eq!(update(&chain, &cfg, &mut w, &tup).unwrap().effect, Effect::Applied);
+    let tup = UpdateArgs {
+        kind: Kind::ThirdParty,
+        program: other,
+        patch: patch.clone(),
+    };
+    assert_eq!(
+        update(&chain, &cfg, &mut w, &tup).unwrap().effect,
+        Effect::Applied
+    );
 
     // Another funded account signing the update: the program says NotAuthor.
     let b = w.new_account().unwrap();
-    let lez = std::env::var("LEZ").unwrap_or_else(|_| "/Users/aditya/Dev/Hackathons/logos-works/logos-execution-zone-v0.4".into());
+    let lez = std::env::var("LEZ").unwrap_or_else(|_| {
+        "/Users/aditya/Dev/Hackathons/logos-works/logos-execution-zone-v0.4".into()
+    });
     let fund = Command::new(format!("{lez}/target/release/wallet"))
-        .args(["auth-transfer", "send", "--from", &format!("Public/{}", bs58::encode(a).into_string()), "--to", &format!("Public/{}", bs58::encode(b).into_string()), "--amount", "1000000000"])
+        .args([
+            "auth-transfer",
+            "send",
+            "--from",
+            &format!("Public/{}", bs58::encode(a).into_string()),
+            "--to",
+            &format!("Public/{}", bs58::encode(b).into_string()),
+            "--amount",
+            "1000000000",
+        ])
         .stdin(std::process::Stdio::null())
         .output()
         .unwrap();
-    assert!(fund.status.success(), "{}", String::from_utf8_lossy(&fund.stderr));
+    assert!(
+        fund.status.success(),
+        "{}",
+        String::from_utf8_lossy(&fund.stderr)
+    );
     drop(w);
     let mut wb = Wallet::open(&cfg, b).unwrap();
-    let bad = UpdateArgs { kind: Kind::Deployer, program: p, patch };
+    let bad = UpdateArgs {
+        kind: Kind::Deployer,
+        program: p,
+        patch,
+    };
     let err = update(&chain, &cfg, &mut wb, &bad).unwrap_err();
-    assert_eq!(err, SdkError::Tx("only the entry's author can apply this".into()));
+    assert_eq!(
+        err,
+        SdkError::Tx("only the entry's author can apply this".into())
+    );
     assert_eq!(entry_revision(&chain, &cfg, p), Some(1));
 }

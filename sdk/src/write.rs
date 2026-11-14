@@ -9,7 +9,9 @@ use crate::config::{Config, Id};
 use crate::error::{SdkError, tx_reason};
 use lee_core::program::PdaSeed;
 use registry_core::seeds::{root_seed, tp_seed};
-use registry_core::{AccountId, EntryFields, Entry, Kind, Msg, Patch, State, decode_record, entry_addr};
+use registry_core::{
+    AccountId, Entry, EntryFields, Kind, Msg, Patch, State, decode_record, entry_addr,
+};
 use sequencer_service_rpc::{SequencerClient, SequencerClientBuilder};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use wallet::{AccountIdentity, AccountMention, DryRunReport, ExecutionFailureKind, WalletCore};
@@ -99,10 +101,18 @@ pub fn mentions(kind: Kind, register: bool, author: Id, program: Id) -> Vec<Ment
     match (register, kind) {
         (true, Kind::Deployer) => vec![Signed(author), Pda(root_seed()), Signed(program)],
         (true, Kind::ThirdParty) => {
-            vec![Signed(author), Pda(root_seed()), Unsigned(program), Pda(tp_seed(&AccountId(program), &AccountId(author)))]
+            vec![
+                Signed(author),
+                Pda(root_seed()),
+                Unsigned(program),
+                Pda(tp_seed(&AccountId(program), &AccountId(author))),
+            ]
         }
         (false, Kind::Deployer) => vec![Signed(author), Unsigned(program)],
-        (false, Kind::ThirdParty) => vec![Signed(author), Pda(tp_seed(&AccountId(program), &AccountId(author)))],
+        (false, Kind::ThirdParty) => vec![
+            Signed(author),
+            Pda(tp_seed(&AccountId(program), &AccountId(author))),
+        ],
     }
 }
 
@@ -116,69 +126,172 @@ fn plan(cfg: &Config, kind: Kind, register: bool, author: Id, program: Id, msg: 
 }
 
 fn register_msg(args: &RegisterArgs, now_ms: u64) -> Msg {
-    Msg::Register { kind: args.kind, program: AccountId(args.program), fields: args.fields.clone(), now_ms }
+    Msg::Register {
+        kind: args.kind,
+        program: AccountId(args.program),
+        fields: args.fields.clone(),
+        now_ms,
+    }
 }
 
 fn update_msg(args: &UpdateArgs, now_ms: u64) -> Msg {
-    Msg::Update { kind: args.kind, program: AccountId(args.program), patch: args.patch.clone(), now_ms }
+    Msg::Update {
+        kind: args.kind,
+        program: AccountId(args.program),
+        patch: args.patch.clone(),
+        now_ms,
+    }
 }
 
 fn clock() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 /// Sends nothing. Returns the wallet's dry-run numbers.
 pub fn quote(cfg: &Config, sub: &mut impl Submit, args: &RegisterArgs) -> Result<Quote, SdkError> {
-    let p = plan(cfg, args.kind, true, sub.author(), args.program, &register_msg(args, clock()));
+    let p = plan(
+        cfg,
+        args.kind,
+        true,
+        sub.author(),
+        args.program,
+        &register_msg(args, clock()),
+    );
     sub.quote(&p)
 }
 
 /// Same as `quote` for an update. Sends nothing.
-pub fn quote_update(cfg: &Config, sub: &mut impl Submit, args: &UpdateArgs) -> Result<Quote, SdkError> {
-    let p = plan(cfg, args.kind, false, sub.author(), args.program, &update_msg(args, clock()));
+pub fn quote_update(
+    cfg: &Config,
+    sub: &mut impl Submit,
+    args: &UpdateArgs,
+) -> Result<Quote, SdkError> {
+    let p = plan(
+        cfg,
+        args.kind,
+        false,
+        sub.author(),
+        args.program,
+        &update_msg(args, clock()),
+    );
     sub.quote(&p)
 }
 
-pub fn register(chain: &impl Chain, cfg: &Config, sub: &mut impl Submit, args: &RegisterArgs) -> Result<Receipt, SdkError> {
+pub fn register(
+    chain: &impl Chain,
+    cfg: &Config,
+    sub: &mut impl Submit,
+    args: &RegisterArgs,
+) -> Result<Receipt, SdkError> {
     register_with(chain, cfg, sub, args, POLL, clock)
 }
 
-pub fn update(chain: &impl Chain, cfg: &Config, sub: &mut impl Submit, args: &UpdateArgs) -> Result<Receipt, SdkError> {
+pub fn update(
+    chain: &impl Chain,
+    cfg: &Config,
+    sub: &mut impl Submit,
+    args: &UpdateArgs,
+) -> Result<Receipt, SdkError> {
     update_with(chain, cfg, sub, args, POLL, clock)
 }
 
 fn register_with(
-    chain: &impl Chain, cfg: &Config, sub: &mut impl Submit, args: &RegisterArgs, poll: Duration, mut now: impl FnMut() -> u64,
+    chain: &impl Chain,
+    cfg: &Config,
+    sub: &mut impl Submit,
+    args: &RegisterArgs,
+    poll: Duration,
+    mut now: impl FnMut() -> u64,
 ) -> Result<Receipt, SdkError> {
     let a = sub.author();
-    send_twice(chain, cfg, sub, args.kind, args.program, poll, |now_ms| {
-        (plan(cfg, args.kind, true, a, args.program, &register_msg(args, now_ms)), now_ms)
-    }, |e, now_ms| e.registered_at_ms == now_ms && e.author.0 == a, &mut now)
+    send_twice(
+        chain,
+        cfg,
+        sub,
+        args.kind,
+        args.program,
+        poll,
+        |now_ms| {
+            (
+                plan(
+                    cfg,
+                    args.kind,
+                    true,
+                    a,
+                    args.program,
+                    &register_msg(args, now_ms),
+                ),
+                now_ms,
+            )
+        },
+        |e, now_ms| e.registered_at_ms == now_ms && e.author.0 == a,
+        &mut now,
+    )
 }
 
 fn update_with(
-    chain: &impl Chain, cfg: &Config, sub: &mut impl Submit, args: &UpdateArgs, poll: Duration, mut now: impl FnMut() -> u64,
+    chain: &impl Chain,
+    cfg: &Config,
+    sub: &mut impl Submit,
+    args: &UpdateArgs,
+    poll: Duration,
+    mut now: impl FnMut() -> u64,
 ) -> Result<Receipt, SdkError> {
     let a = sub.author();
     let base = find_entry(chain, cfg, args.kind, args.program, a)?
         .ok_or_else(|| SdkError::Tx(tx_reason("NotFound").into()))?
         .revision;
-    send_twice(chain, cfg, sub, args.kind, args.program, poll, |now_ms| {
-        (plan(cfg, args.kind, false, a, args.program, &update_msg(args, now_ms)), now_ms)
-    }, |e, _| e.revision == base + 1, &mut now)
+    send_twice(
+        chain,
+        cfg,
+        sub,
+        args.kind,
+        args.program,
+        poll,
+        |now_ms| {
+            (
+                plan(
+                    cfg,
+                    args.kind,
+                    false,
+                    a,
+                    args.program,
+                    &update_msg(args, now_ms),
+                ),
+                now_ms,
+            )
+        },
+        |e, _| e.revision == base + 1,
+        &mut now,
+    )
 }
 
 /// Send, poll for the effect, and on `NotApplied` try once more with a fresh `now_ms`.
 #[allow(clippy::too_many_arguments)]
 fn send_twice(
-    chain: &impl Chain, cfg: &Config, sub: &mut impl Submit, kind: Kind, program: Id, poll: Duration,
-    build: impl Fn(u64) -> (Plan, u64), applied: impl Fn(&Entry, u64) -> bool, now: &mut impl FnMut() -> u64,
+    chain: &impl Chain,
+    cfg: &Config,
+    sub: &mut impl Submit,
+    kind: Kind,
+    program: Id,
+    poll: Duration,
+    build: impl Fn(u64) -> (Plan, u64),
+    applied: impl Fn(&Entry, u64) -> bool,
+    now: &mut impl FnMut() -> u64,
 ) -> Result<Receipt, SdkError> {
     let a = sub.author();
-    let mut last = Receipt { tx: [0; 32], effect: Effect::NotApplied };
+    let mut last = Receipt {
+        tx: [0; 32],
+        effect: Effect::NotApplied,
+    };
     for _ in 0..2 {
         let (p, now_ms) = build(now());
-        last = Receipt { tx: sub.send(&p)?, effect: Effect::NotApplied };
+        last = Receipt {
+            tx: sub.send(&p)?,
+            effect: Effect::NotApplied,
+        };
         last.effect = confirm(chain, cfg, kind, program, a, poll, |e| applied(e, now_ms));
         if last.effect != Effect::NotApplied {
             break;
@@ -187,7 +300,15 @@ fn send_twice(
     Ok(last)
 }
 
-fn confirm(chain: &impl Chain, cfg: &Config, kind: Kind, program: Id, author: Id, poll: Duration, applied: impl Fn(&Entry) -> bool) -> Effect {
+fn confirm(
+    chain: &impl Chain,
+    cfg: &Config,
+    kind: Kind,
+    program: Id,
+    author: Id,
+    poll: Duration,
+    applied: impl Fn(&Entry) -> bool,
+) -> Effect {
     let end = Instant::now() + poll;
     loop {
         match find_entry(chain, cfg, kind, program, author) {
@@ -204,10 +325,18 @@ fn confirm(chain: &impl Chain, cfg: &Config, kind: Kind, program: Id, author: Id
 }
 
 /// The entry for `(kind, program, author)`, `None` when there is none yet.
-pub fn find_entry(chain: &impl Chain, cfg: &Config, kind: Kind, program: Id, author: Id) -> Result<Option<Entry>, SdkError> {
+pub fn find_entry(
+    chain: &impl Chain,
+    cfg: &Config,
+    kind: Kind,
+    program: Id,
+    author: Id,
+) -> Result<Option<Entry>, SdkError> {
     let reg = AccountId(cfg.registry_id);
     let addr = entry_addr(&reg, kind, &AccountId(program), &AccountId(author));
-    let Some(b) = chain.get_actor_state(addr.0, cfg.registry_id)? else { return Ok(None) };
+    let Some(b) = chain.get_actor_state(addr.0, cfg.registry_id)? else {
+        return Ok(None);
+    };
     Ok(match decode_record(&b)? {
         State::Account(a) => a.canonical,
         State::ThirdParty(e) => Some(e),
@@ -217,8 +346,16 @@ pub fn find_entry(chain: &impl Chain, cfg: &Config, kind: Kind, program: Id, aut
 
 /// Which of the two keys the wallet holds. Deployer register needs both (R9).
 pub fn keys_available(wallet: &Wallet, author: Id, program: Id) -> KeysAvailable {
-    let has = |id: Id| wallet.core.get_account_public_signing_key(lee_core::account::AccountId::new(id)).is_some();
-    KeysAvailable { author: has(author), program: has(program) }
+    let has = |id: Id| {
+        wallet
+            .core
+            .get_account_public_signing_key(lee_core::account::AccountId::new(id))
+            .is_some()
+    };
+    KeysAvailable {
+        author: has(author),
+        program: has(program),
+    }
 }
 
 /// The LEZ wallet in `LEE_WALLET_HOME_DIR`, bound to the account that authors and pays.
@@ -232,12 +369,16 @@ impl Wallet {
     pub fn open(cfg: &Config, author: Id) -> Result<Self, SdkError> {
         // The wallet falls back to the user's home when this is unset: refuse instead.
         if std::env::var_os(wallet::HOME_DIR_ENV_VAR).is_none() {
-            return Err(SdkError::Config(format!("set {} to the wallet folder", wallet::HOME_DIR_ENV_VAR)));
+            return Err(SdkError::Config(format!(
+                "set {} to the wallet folder",
+                wallet::HOME_DIR_ENV_VAR
+            )));
         }
         let client = SequencerClientBuilder::default()
             .build(&cfg.sequencer_url)
             .map_err(|e| SdkError::Rpc(format!("{}: {e}", cfg.sequencer_url)))?;
-        let core = WalletCore::from_env_with_client(client).map_err(|e| SdkError::Config(format!("wallet: {e:#}")))?;
+        let core = WalletCore::from_env_with_client(client)
+            .map_err(|e| SdkError::Config(format!("wallet: {e:#}")))?;
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -248,16 +389,27 @@ impl Wallet {
     /// A fresh public account whose key the wallet now holds (for tests and first-time setup).
     pub fn new_account(&mut self) -> Result<Id, SdkError> {
         let id = self.core.create_new_account_public(None).0;
-        self.core.store_persistent_data().map_err(|e| SdkError::Config(format!("wallet: {e:#}")))?;
+        self.core
+            .store_persistent_data()
+            .map_err(|e| SdkError::Config(format!("wallet: {e:#}")))?;
         Ok(*id.value())
     }
 
-    fn call(&mut self, plan: &Plan, dry: bool) -> Result<sequencer_service_protocol::HashType, ExecutionFailureKind> {
+    fn call(
+        &mut self,
+        plan: &Plan,
+        dry: bool,
+    ) -> Result<sequencer_service_protocol::HashType, ExecutionFailureKind> {
         let reg = lee_core::account::AccountId::new(plan.registry);
         let accounts: Vec<AccountMention> = plan.mentions.iter().map(|m| mention(m, reg)).collect();
         let payer = lee_core::account::AccountId::new(plan.payer);
         self.core.set_dry_run(dry);
-        let r = self.rt.block_on(self.core.send_pub_tx_paid_by(accounts, 0, plan.msg.clone(), Some(payer)));
+        let r = self.rt.block_on(self.core.send_pub_tx_paid_by(
+            accounts,
+            0,
+            plan.msg.clone(),
+            Some(payer),
+        ));
         self.core.set_dry_run(false);
         r
     }
@@ -268,7 +420,10 @@ fn mention(m: &Mention, reg: lee_core::account::AccountId) -> AccountMention {
     match m {
         Mention::Signed(i) => AccountIdentity::Public(Id32::new(*i)),
         Mention::Unsigned(i) => AccountIdentity::PublicNoSign(Id32::new(*i)),
-        Mention::Pda(seed) => AccountIdentity::PublicPda { program: reg, seed: PdaSeed::new(*seed) },
+        Mention::Pda(seed) => AccountIdentity::PublicPda {
+            program: reg,
+            seed: PdaSeed::new(*seed),
+        },
     }
     .select_program_actor_state(reg)
 }
@@ -277,9 +432,9 @@ fn failure(e: ExecutionFailureKind) -> SdkError {
     match e {
         // Simulated refusal: nothing was sent and no fee is due.
         ExecutionFailureKind::SimulatedRevert(t) => SdkError::Tx(tx_reason(&t).into()),
-        ExecutionFailureKind::KeyNotFoundError => {
-            SdkError::Config("the wallet does not hold a key this transaction needs (see keys_available)".into())
-        }
+        ExecutionFailureKind::KeyNotFoundError => SdkError::Config(
+            "the wallet does not hold a key this transaction needs (see keys_available)".into(),
+        ),
         e => SdkError::Rpc(e.to_string()),
     }
 }
@@ -292,13 +447,29 @@ impl Submit for Wallet {
     fn quote(&mut self, plan: &Plan) -> Result<Quote, SdkError> {
         match self.call(plan, true) {
             Err(ExecutionFailureKind::DryRun(r)) => match *r {
-                DryRunReport::Public { fee, cycles, wire_bytes, fee_at_head, reserve_at_head, revert_reason, .. } => {
+                DryRunReport::Public {
+                    fee,
+                    cycles,
+                    wire_bytes,
+                    fee_at_head,
+                    reserve_at_head,
+                    revert_reason,
+                    ..
+                } => {
                     if let Some(t) = revert_reason {
                         return Err(SdkError::Tx(tx_reason(&t).into()));
                     }
-                    Ok(Quote { cycles, gas_limit: fee.gas_limit, fee: fee_at_head, reserve: reserve_at_head, wire_bytes })
+                    Ok(Quote {
+                        cycles,
+                        gas_limit: fee.gas_limit,
+                        fee: fee_at_head,
+                        reserve: reserve_at_head,
+                        wire_bytes,
+                    })
                 }
-                DryRunReport::Private { .. } => Err(SdkError::Rpc("wallet returned a private dry run".into())),
+                DryRunReport::Private { .. } => {
+                    Err(SdkError::Rpc("wallet returned a private dry run".into()))
+                }
             },
             Err(e) => Err(failure(e)),
             Ok(_) => Err(SdkError::Rpc("dry run sent a transaction".into())),
@@ -322,18 +493,37 @@ mod tests {
     const REG: Id = [9; 32];
 
     fn cfg() -> Config {
-        Config { registry_id: REG, ..Config::default() }
+        Config {
+            registry_id: REG,
+            ..Config::default()
+        }
     }
 
     fn build() -> BuildConfig {
-        BuildConfig { builder: "b".into(), manifest_path: "m".into(), bin: "x".into(), features: String::new(), locked: true }
+        BuildConfig {
+            builder: "b".into(),
+            manifest_path: "m".into(),
+            bin: "x".into(),
+            features: String::new(),
+            locked: true,
+        }
     }
 
     fn fields() -> EntryFields {
         EntryFields {
-            name: "demo".into(), version: "1.0.0".into(), author_label: "me".into(), description: "d".into(), tags: vec![],
-            idl_cid: "cid".into(), idl_sha256: [3; 32], image_id: [4; 32], source_url: String::new(), source_commit: String::new(),
-            source_cid: None, source_sha256: None, build: build(),
+            name: "demo".into(),
+            version: "1.0.0".into(),
+            author_label: "me".into(),
+            description: "d".into(),
+            tags: vec![],
+            idl_cid: "cid".into(),
+            idl_sha256: [3; 32],
+            image_id: [4; 32],
+            source_url: String::new(),
+            source_commit: String::new(),
+            source_cid: None,
+            source_sha256: None,
+            build: build(),
         }
     }
 
@@ -341,10 +531,22 @@ mod tests {
     fn write_declared_actors_per_kind() {
         use Mention::*;
         let tp = tp_seed(&AccountId(P), &AccountId(A));
-        assert_eq!(mentions(Kind::Deployer, true, A, P), vec![Signed(A), Pda(root_seed()), Signed(P)]);
-        assert_eq!(mentions(Kind::ThirdParty, true, A, P), vec![Signed(A), Pda(root_seed()), Unsigned(P), Pda(tp)]);
-        assert_eq!(mentions(Kind::Deployer, false, A, P), vec![Signed(A), Unsigned(P)]);
-        assert_eq!(mentions(Kind::ThirdParty, false, A, P), vec![Signed(A), Pda(tp)]);
+        assert_eq!(
+            mentions(Kind::Deployer, true, A, P),
+            vec![Signed(A), Pda(root_seed()), Signed(P)]
+        );
+        assert_eq!(
+            mentions(Kind::ThirdParty, true, A, P),
+            vec![Signed(A), Pda(root_seed()), Unsigned(P), Pda(tp)]
+        );
+        assert_eq!(
+            mentions(Kind::Deployer, false, A, P),
+            vec![Signed(A), Unsigned(P)]
+        );
+        assert_eq!(
+            mentions(Kind::ThirdParty, false, A, P),
+            vec![Signed(A), Pda(tp)]
+        );
     }
 
     /// Fake wallet: records plans; `lands` says whether the Nth send changes the chain.
@@ -360,7 +562,13 @@ mod tests {
             A
         }
         fn quote(&mut self, _: &Plan) -> Result<Quote, SdkError> {
-            Ok(Quote { cycles: 1, gas_limit: 2, fee: 3, reserve: 4, wire_bytes: 5 })
+            Ok(Quote {
+                cycles: 1,
+                gas_limit: 2,
+                fee: 3,
+                reserve: 4,
+                wire_bytes: 5,
+            })
         }
         fn send(&mut self, p: &Plan) -> Result<TxHash, SdkError> {
             if let Some(r) = self.refuse {
@@ -371,10 +579,27 @@ mod tests {
             if self.lands[n] {
                 let m: Msg = borsh::from_slice(&p.msg).unwrap();
                 let (now_ms, program, kind) = match &m {
-                    Msg::Register { now_ms, program, kind, .. } | Msg::Update { now_ms, program, kind, .. } => (*now_ms, program.0, *kind),
+                    Msg::Register {
+                        now_ms,
+                        program,
+                        kind,
+                        ..
+                    }
+                    | Msg::Update {
+                        now_ms,
+                        program,
+                        kind,
+                        ..
+                    } => (*now_ms, program.0, *kind),
                 };
                 // The tests plant revision 0 first, so an update lands as revision 1.
-                plant(self.chain, kind, program, now_ms, u32::from(matches!(m, Msg::Update { .. })));
+                plant(
+                    self.chain,
+                    kind,
+                    program,
+                    now_ms,
+                    u32::from(matches!(m, Msg::Update { .. })),
+                );
             }
             Ok([n as u8; 32])
         }
@@ -382,11 +607,30 @@ mod tests {
 
     fn entry(kind: Kind, program: Id, now_ms: u64, revision: u32) -> Entry {
         Entry {
-            layout: LAYOUT, kind, program: AccountId(program), image_id: [4; 32], author: AccountId(A), name: "demo".into(),
-            version: "1.0.0".into(), author_label: "me".into(), description: "d".into(), tags: vec![], idl_cid: "cid".into(),
-            idl_sha256: [3; 32], source_url: String::new(), source_commit: String::new(), source_cid: None, source_sha256: None,
-            build: build(), registered_at_ms: now_ms, updated_at_ms: now_ms, revision, seq: 0, prev_global: None,
-            prev_by_author: None, prev_third_party: None,
+            layout: LAYOUT,
+            kind,
+            program: AccountId(program),
+            image_id: [4; 32],
+            author: AccountId(A),
+            name: "demo".into(),
+            version: "1.0.0".into(),
+            author_label: "me".into(),
+            description: "d".into(),
+            tags: vec![],
+            idl_cid: "cid".into(),
+            idl_sha256: [3; 32],
+            source_url: String::new(),
+            source_commit: String::new(),
+            source_cid: None,
+            source_sha256: None,
+            build: build(),
+            registered_at_ms: now_ms,
+            updated_at_ms: now_ms,
+            revision,
+            seq: 0,
+            prev_global: None,
+            prev_by_author: None,
+            prev_third_party: None,
         }
     }
 
@@ -395,7 +639,12 @@ mod tests {
         let addr = entry_addr(&AccountId(REG), kind, &AccountId(program), &AccountId(A));
         let rec = match kind {
             Kind::Deployer => State::Account(AccountRecord {
-                layout: LAYOUT, canonical: Some(e), tp_head: None, tp_count: 0, author_head: None, author_count: 0,
+                layout: LAYOUT,
+                canonical: Some(e),
+                tp_head: None,
+                tp_count: 0,
+                author_head: None,
+                author_count: 0,
             }),
             Kind::ThirdParty => State::ThirdParty(e),
         };
@@ -403,11 +652,20 @@ mod tests {
     }
 
     fn fake(chain: &MemChain, lands: Vec<bool>) -> Fake<'_> {
-        Fake { chain, lands, sent: RefCell::new(vec![]), refuse: None }
+        Fake {
+            chain,
+            lands,
+            sent: RefCell::new(vec![]),
+            refuse: None,
+        }
     }
 
     fn reg_args(kind: Kind) -> RegisterArgs {
-        RegisterArgs { kind, program: P, fields: fields() }
+        RegisterArgs {
+            kind,
+            program: P,
+            fields: fields(),
+        }
     }
 
     fn ticking() -> impl FnMut() -> u64 {
@@ -423,7 +681,15 @@ mod tests {
         for kind in [Kind::Deployer, Kind::ThirdParty] {
             let c = MemChain::default();
             let mut f = fake(&c, vec![true]);
-            let r = register_with(&c, &cfg(), &mut f, &reg_args(kind), Duration::ZERO, ticking()).unwrap();
+            let r = register_with(
+                &c,
+                &cfg(),
+                &mut f,
+                &reg_args(kind),
+                Duration::ZERO,
+                ticking(),
+            )
+            .unwrap();
             assert_eq!(r.effect, Effect::Applied);
             assert_eq!(f.sent.borrow().len(), 1);
             assert_eq!(f.sent.borrow()[0].payer, A);
@@ -434,18 +700,39 @@ mod tests {
     fn write_not_applied_retries_once_with_fresh_now_ms() {
         let c = MemChain::default();
         let mut f = fake(&c, vec![false, true]);
-        let r = register_with(&c, &cfg(), &mut f, &reg_args(Kind::Deployer), Duration::ZERO, ticking()).unwrap();
+        let r = register_with(
+            &c,
+            &cfg(),
+            &mut f,
+            &reg_args(Kind::Deployer),
+            Duration::ZERO,
+            ticking(),
+        )
+        .unwrap();
         assert_eq!(r.effect, Effect::Applied);
-        let ms: Vec<u64> = f.sent.borrow().iter().map(|p| match borsh::from_slice::<Msg>(&p.msg).unwrap() {
-            Msg::Register { now_ms, .. } => now_ms,
-            _ => unreachable!(),
-        }).collect();
+        let ms: Vec<u64> = f
+            .sent
+            .borrow()
+            .iter()
+            .map(|p| match borsh::from_slice::<Msg>(&p.msg).unwrap() {
+                Msg::Register { now_ms, .. } => now_ms,
+                _ => unreachable!(),
+            })
+            .collect();
         assert_eq!(ms.len(), 2);
         assert_ne!(ms[0], ms[1]);
 
         let c = MemChain::default();
         let mut f = fake(&c, vec![false, false]);
-        let r = register_with(&c, &cfg(), &mut f, &reg_args(Kind::Deployer), Duration::ZERO, ticking()).unwrap();
+        let r = register_with(
+            &c,
+            &cfg(),
+            &mut f,
+            &reg_args(Kind::Deployer),
+            Duration::ZERO,
+            ticking(),
+        )
+        .unwrap();
         assert_eq!(r.effect, Effect::NotApplied);
         assert_eq!(f.sent.borrow().len(), 2, "one retry only");
     }
@@ -455,12 +742,30 @@ mod tests {
         let c = MemChain::default();
         let mut f = fake(&c, vec![]);
         f.refuse = Some("SlotTaken");
-        assert_eq!(register_with(&c, &cfg(), &mut f, &reg_args(Kind::Deployer), Duration::ZERO, ticking()), Err(SdkError::Tx("SlotTaken".into())));
+        assert_eq!(
+            register_with(
+                &c,
+                &cfg(),
+                &mut f,
+                &reg_args(Kind::Deployer),
+                Duration::ZERO,
+                ticking()
+            ),
+            Err(SdkError::Tx("SlotTaken".into()))
+        );
         // garbage state at the entry address: cannot decode, so effect is Unknown
         let c = MemChain::default();
         c.set_state(P, REG, vec![0xFF; 4]);
         let mut f = fake(&c, vec![false]);
-        let r = register_with(&c, &cfg(), &mut f, &reg_args(Kind::Deployer), Duration::ZERO, ticking()).unwrap();
+        let r = register_with(
+            &c,
+            &cfg(),
+            &mut f,
+            &reg_args(Kind::Deployer),
+            Duration::ZERO,
+            ticking(),
+        )
+        .unwrap();
         assert_eq!(r.effect, Effect::Unknown);
     }
 
@@ -469,18 +774,32 @@ mod tests {
         let c = MemChain::default();
         plant(&c, Kind::Deployer, P, 5, 0);
         let mut f = fake(&c, vec![true]);
-        let args = UpdateArgs { kind: Kind::Deployer, program: P, patch: Patch::default() };
+        let args = UpdateArgs {
+            kind: Kind::Deployer,
+            program: P,
+            patch: Patch::default(),
+        };
         let r = update_with(&c, &cfg(), &mut f, &args, Duration::ZERO, ticking()).unwrap();
         assert_eq!(r.effect, Effect::Applied);
-        assert_eq!(f.sent.borrow()[0].mentions, vec![Mention::Signed(A), Mention::Unsigned(P)]);
+        assert_eq!(
+            f.sent.borrow()[0].mentions,
+            vec![Mention::Signed(A), Mention::Unsigned(P)]
+        );
     }
 
     #[test]
     fn write_update_without_entry_is_not_sent() {
         let c = MemChain::default();
         let mut f = fake(&c, vec![true]);
-        let args = UpdateArgs { kind: Kind::ThirdParty, program: P, patch: Patch::default() };
-        assert!(matches!(update_with(&c, &cfg(), &mut f, &args, Duration::ZERO, ticking()), Err(SdkError::Tx(_))));
+        let args = UpdateArgs {
+            kind: Kind::ThirdParty,
+            program: P,
+            patch: Patch::default(),
+        };
+        assert!(matches!(
+            update_with(&c, &cfg(), &mut f, &args, Duration::ZERO, ticking()),
+            Err(SdkError::Tx(_))
+        ));
         assert!(f.sent.borrow().is_empty());
     }
 }

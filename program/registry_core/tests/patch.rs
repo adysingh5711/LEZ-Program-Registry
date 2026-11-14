@@ -67,52 +67,146 @@ fn patch_sets_only_given_fields() {
     want.source_sha256 = Some([7; 32]);
     assert_eq!(e, want);
     // frozen fields untouched
-    assert_eq!((e.name.as_str(), e.kind, e.program, e.author, e.registered_at_ms, e.seq), ("counter", Kind::Deployer, id(1), id(3), 10, 7));
-    assert_eq!((e.prev_global, e.prev_by_author), (Some(id(6)), Some(id(8))));
+    assert_eq!(
+        (
+            e.name.as_str(),
+            e.kind,
+            e.program,
+            e.author,
+            e.registered_at_ms,
+            e.seq
+        ),
+        ("counter", Kind::Deployer, id(1), id(3), 10, 7)
+    );
+    assert_eq!(
+        (e.prev_global, e.prev_by_author),
+        (Some(id(6)), Some(id(8)))
+    );
 }
 
 fn expect_edge(n: usize, mk: impl Fn(String) -> Patch) {
     let mut e = entry();
     assert_eq!(apply_patch(&mut e, mk("a".repeat(n))), Ok(()), "{n}");
     let before = e.clone();
-    assert!(matches!(apply_patch(&mut e, mk("a".repeat(n + 1))), Err(LimitError::TooLong(_))), "{}", n + 1);
+    assert!(
+        matches!(
+            apply_patch(&mut e, mk("a".repeat(n + 1))),
+            Err(LimitError::TooLong(_))
+        ),
+        "{}",
+        n + 1
+    );
     assert_eq!(e, before, "failed patch must not write");
 }
 
 #[test]
 fn patch_limit_boundaries() {
-    expect_edge(VERSION, |s| Patch { version: Some(s), ..Default::default() });
-    expect_edge(DESCRIPTION, |s| Patch { description: Some(s), ..Default::default() });
-    expect_edge(AUTHOR_LABEL, |s| Patch { author_label: Some(s), ..Default::default() });
-    expect_edge(IDL_CID, |s| Patch { idl_cid: Some(s), ..Default::default() });
-    expect_edge(SOURCE_URL, |s| Patch { source_url: Some(s), ..Default::default() });
-    expect_edge(SOURCE_COMMIT, |s| Patch { source_commit: Some(s), ..Default::default() });
-    expect_edge(SOURCE_CID, |s| Patch { source_cid: Some(s), ..Default::default() });
+    expect_edge(VERSION, |s| Patch {
+        version: Some(s),
+        ..Default::default()
+    });
+    expect_edge(DESCRIPTION, |s| Patch {
+        description: Some(s),
+        ..Default::default()
+    });
+    expect_edge(AUTHOR_LABEL, |s| Patch {
+        author_label: Some(s),
+        ..Default::default()
+    });
+    expect_edge(IDL_CID, |s| Patch {
+        idl_cid: Some(s),
+        ..Default::default()
+    });
+    expect_edge(SOURCE_URL, |s| Patch {
+        source_url: Some(s),
+        ..Default::default()
+    });
+    expect_edge(SOURCE_COMMIT, |s| Patch {
+        source_commit: Some(s),
+        ..Default::default()
+    });
+    expect_edge(SOURCE_CID, |s| Patch {
+        source_cid: Some(s),
+        ..Default::default()
+    });
     expect_edge(BUILDER, |s| {
         let mut b = entry().build;
         b.builder = s;
-        Patch { build: Some(b), ..Default::default() }
+        Patch {
+            build: Some(b),
+            ..Default::default()
+        }
     });
-    expect_edge(TAG, |s| Patch { tags: Some(vec![s]), ..Default::default() });
+    expect_edge(TAG, |s| Patch {
+        tags: Some(vec![s]),
+        ..Default::default()
+    });
 }
 
 #[test]
 fn patch_tag_count_and_required() {
     let mut e = entry();
-    assert_eq!(apply_patch(&mut e, Patch { tags: Some(vec!["t".into(); TAGS]), ..Default::default() }), Ok(()));
-    assert_eq!(apply_patch(&mut e, Patch { tags: Some(vec!["t".into(); TAGS + 1]), ..Default::default() }), Err(LimitError::TooLong("tags")));
-    assert_eq!(apply_patch(&mut e, Patch { version: Some(String::new()), ..Default::default() }), Err(LimitError::Empty("version")));
-    assert_eq!(apply_patch(&mut e, Patch { description: Some(String::new()), ..Default::default() }), Err(LimitError::Empty("description")));
+    assert_eq!(
+        apply_patch(
+            &mut e,
+            Patch {
+                tags: Some(vec!["t".into(); TAGS]),
+                ..Default::default()
+            }
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        apply_patch(
+            &mut e,
+            Patch {
+                tags: Some(vec!["t".into(); TAGS + 1]),
+                ..Default::default()
+            }
+        ),
+        Err(LimitError::TooLong("tags"))
+    );
+    assert_eq!(
+        apply_patch(
+            &mut e,
+            Patch {
+                version: Some(String::new()),
+                ..Default::default()
+            }
+        ),
+        Err(LimitError::Empty("version"))
+    );
+    assert_eq!(
+        apply_patch(
+            &mut e,
+            Patch {
+                description: Some(String::new()),
+                ..Default::default()
+            }
+        ),
+        Err(LimitError::Empty("description"))
+    );
 }
 
 #[test]
 fn patch_borsh_roundtrip_and_msg_order() {
     use borsh::BorshDeserialize;
-    let p = Patch { version: Some("1".into()), ..Default::default() };
-    let m = Msg::Update { kind: Kind::Deployer, program: id(1), patch: p, now_ms: 5 };
+    let p = Patch {
+        version: Some("1".into()),
+        ..Default::default()
+    };
+    let m = Msg::Update {
+        kind: Kind::Deployer,
+        program: id(1),
+        patch: p,
+        now_ms: 5,
+    };
     let b = borsh::to_vec(&m).unwrap();
     assert_eq!(b[0], 1, "Update is variant 1 (append-only)");
     assert_eq!(Msg::try_from_slice(&b).unwrap(), m);
-    let i = Internal::Apply { patch: Patch::default(), now_ms: 1 };
+    let i = Internal::Apply {
+        patch: Patch::default(),
+        now_ms: 1,
+    };
     assert_eq!(borsh::to_vec(&i).unwrap()[0], 3, "Apply is variant 3");
 }
