@@ -1,0 +1,211 @@
+//! The registry rules as one pure function. The guest decodes the message by sender (`Msg` at the
+//! root only, `Internal` from our own program only, ADR-16) and calls `handle`.
+
+use crate::codec::{DecodeError, decode_record, encode_record};
+use crate::ctx::{Ctx, Effects};
+use crate::limits::{self, LimitError};
+use crate::msg::{EntryFields, Internal, Msg};
+use crate::records::*;
+use crate::seeds::{pda, root_seed, tp_seed};
+
+/// Window length for the first hop (ADR-05): `[now_ms, now_ms + 600_000)`.
+pub const WINDOW_MS: u64 = 600_000;
+
+pub enum Input {
+    Public(Msg),
+    Internal(Internal),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RegError {
+    /// A public message arrived as a nested call (ADR-16).
+    NestedCall,
+    /// An internal message came from outside the registry or the wrong actor.
+    ForgedInternal,
+    Unauthorized,
+    /// The slot already holds a deployer entry.
+    SlotTaken,
+    /// The message reached the wrong account.
+    BadTarget,
+    BadName,
+    FieldTooLong(&'static str),
+    FieldEmpty(&'static str),
+    /// Stored state does not decode as the expected record.
+    BadState(String),
+    /// Not built yet (later work items).
+    Unsupported,
+}
+
+impl core::fmt::Display for RegError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+impl std::error::Error for RegError {}
+
+impl From<DecodeError> for RegError {
+    fn from(e: DecodeError) -> Self {
+        Self::BadState(e.to_string())
+    }
+}
+
+fn limit_err(e: LimitError) -> RegError {
+    match e {
+        LimitError::BadName => RegError::BadName,
+        LimitError::Empty(w) => RegError::FieldEmpty(w),
+        LimitError::TooLong(w) => RegError::FieldTooLong(w),
+    }
+}
+
+/// Where the entry for `(kind, program, author)` lives.
+pub fn entry_addr(self_program: &AccountId, kind: Kind, program: &AccountId, author: &AccountId) -> AccountId {
+    match kind {
+        Kind::Deployer => *program,
+        Kind::ThirdParty => pda(self_program, &tp_seed(program, author)),
+    }
+}
+
+pub fn root_addr(self_program: &AccountId) -> AccountId {
+    pda(self_program, &root_seed())
+}
+
+fn blank_account() -> AccountRecord {
+    AccountRecord { layout: LAYOUT, canonical: None, tp_head: None, tp_count: 0, author_head: None, author_count: 0 }
+}
+
+fn read_account(b: &[u8]) -> Result<AccountRecord, RegError> {
+    if b.is_empty() {
+        return Ok(blank_account());
+    }
+    match decode_record(b)? {
+        State::Account(a) => Ok(a),
+        _ => Err(RegError::BadState("expected an account record".into())),
+    }
+}
+
+fn read_root(b: &[u8]) -> Result<Root, RegError> {
+    if b.is_empty() {
+        return Ok(Root { layout: LAYOUT, head: None, count: 0 });
+    }
+    match decode_record(b)? {
+        State::Root(r) => Ok(r),
+        _ => Err(RegError::BadState("expected the root record".into())),
+    }
+}
+
+pub fn handle(ctx: &Ctx, input: Input) -> Result<Effects, RegError> {
+    match input {
+        Input::Public(m) => {
+            if ctx.from.is_some() {
+                return Err(RegError::NestedCall);
+            }
+            match m {
+                Msg::Register { kind, program, fields, now_ms } => register(ctx, kind, program, fields, now_ms),
+                Msg::Update { .. } => Err(RegError::Unsupported), // P1-06
+            }
+        }
+        Input::Internal(m) => {
+            if ctx.from.is_none() || !ctx.from_own_program {
+                return Err(RegError::ForgedInternal);
+            }
+            match m {
+                Internal::Append { entry } => append(ctx, entry),
+                Internal::Place { entry } => place(ctx, entry),
+                Internal::Store { .. } | Internal::Apply { .. } => Err(RegError::Unsupported), // P1-05, P1-06
+            }
+        }
+    }
+}
+
+/// Hop 1, at the author actor `(A, REG)`.
+fn register(ctx: &Ctx, kind: Kind, program: AccountId, f: EntryFields, now_ms: u64) -> Result<Effects, RegError> {
+    if !ctx.is_authorized {
+        return Err(RegError::Unauthorized);
+    }
+    // check_name reports a too-long name as BadName; say what is wrong.
+    if f.name.len() > limits::NAME {
+        return Err(RegError::FieldTooLong("name"));
+    }
+    limits::validate_fields(&f).map_err(limit_err)?;
+
+    let author = ctx.receiver;
+    let mut acct = read_account(ctx.pre_state)?;
+    let entry = Entry {
+        layout: LAYOUT,
+        kind,
+        program,
+        image_id: f.image_id,
+        author,
+        name: f.name,
+        version: f.version,
+        author_label: f.author_label,
+        description: f.description,
+        tags: f.tags,
+        idl_cid: f.idl_cid,
+        idl_sha256: f.idl_sha256,
+        source_url: f.source_url,
+        source_commit: f.source_commit,
+        source_cid: f.source_cid,
+        source_sha256: f.source_sha256,
+        build: f.build,
+        registered_at_ms: now_ms,
+        updated_at_ms: now_ms,
+        revision: 0,
+        seq: 0, // Root assigns
+        prev_global: None,
+        prev_by_author: acct.author_head,
+        prev_third_party: None,
+    };
+    acct.author_head = Some(entry_addr(&ctx.self_program, kind, &program, &author));
+    acct.author_count += 1;
+    Ok(Effects {
+        new_state: encode_record(&State::Account(acct)),
+        forward: Some((root_addr(&ctx.self_program), Internal::Append { entry })),
+        window: Some((now_ms, now_ms.saturating_add(WINDOW_MS))),
+    })
+}
+
+/// Hop 2, at Root. The sender is the author actor of `entry.author`.
+fn append(ctx: &Ctx, mut entry: Entry) -> Result<Effects, RegError> {
+    if ctx.receiver != root_addr(&ctx.self_program) {
+        return Err(RegError::BadTarget);
+    }
+    if ctx.from != Some(entry.author) {
+        return Err(RegError::ForgedInternal);
+    }
+    let mut root = read_root(ctx.pre_state)?;
+    entry.seq = root.count;
+    entry.prev_global = root.head;
+    root.head = Some(entry_addr(&ctx.self_program, entry.kind, &entry.program, &entry.author));
+    root.count += 1;
+    Ok(Effects {
+        new_state: encode_record(&State::Root(root)),
+        forward: Some((entry.program, Internal::Place { entry })),
+        window: None,
+    })
+}
+
+/// Hop 3, at the slot `(P, REG)`. Sent by Root only.
+fn place(ctx: &Ctx, entry: Entry) -> Result<Effects, RegError> {
+    if ctx.receiver != entry.program {
+        return Err(RegError::BadTarget);
+    }
+    if ctx.from != Some(root_addr(&ctx.self_program)) {
+        return Err(RegError::ForgedInternal);
+    }
+    match entry.kind {
+        Kind::Deployer => {
+            // Only the holder of P's key (or P's owner program) makes this true.
+            if !ctx.is_authorized {
+                return Err(RegError::Unauthorized);
+            }
+            let mut acct = read_account(ctx.pre_state)?;
+            if acct.canonical.is_some() {
+                return Err(RegError::SlotTaken);
+            }
+            acct.canonical = Some(entry);
+            Ok(Effects { new_state: encode_record(&State::Account(acct)), forward: None, window: None })
+        }
+        Kind::ThirdParty => Err(RegError::Unsupported), // P1-05
+    }
+}
