@@ -43,9 +43,9 @@ enum Command {
         action: cmd::config::Action,
     },
     /// Create a deployer or third-party entry
-    Register,
+    Register(cmd::register::Cmd),
     /// Patch an entry you authored
-    Update,
+    Update(cmd::update::Cmd),
     /// Apply a pending update
     Apply,
     /// Metadata, kind, freshness, IDL status, local mark
@@ -73,14 +73,16 @@ enum Command {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
-        Command::Config { action } => cmd::config::run(action, cli.network, cli.json),
+        Command::Config { action } => cmd::config::run(action, cli.network, cli.json).map(|()| ExitCode::SUCCESS),
+        Command::Register(c) => cmd::register::run(c, cli.network, cli.json),
+        Command::Update(c) => cmd::update::run(c, cli.network, cli.json),
         _ => {
             eprintln!("not yet");
             return ExitCode::from(1);
         }
     };
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(e) => {
             eprintln!("error: {e}");
             ExitCode::from(1)

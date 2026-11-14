@@ -42,7 +42,7 @@ fn set_trust_untrust_persist() {
 #[test]
 fn stubs_say_not_yet() {
     let d = tempfile::tempdir().unwrap();
-    let o = run(d.path(), &["register"]);
+    let o = run(d.path(), &["doctor"]);
     assert!(!o.status.success());
     assert!(String::from_utf8_lossy(&o.stderr).contains("not yet"));
 }

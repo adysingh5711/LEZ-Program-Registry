@@ -132,6 +132,12 @@ pub fn quote(cfg: &Config, sub: &mut impl Submit, args: &RegisterArgs) -> Result
     sub.quote(&p)
 }
 
+/// Same as `quote` for an update. Sends nothing.
+pub fn quote_update(cfg: &Config, sub: &mut impl Submit, args: &UpdateArgs) -> Result<Quote, SdkError> {
+    let p = plan(cfg, args.kind, false, sub.author(), args.program, &update_msg(args, clock()));
+    sub.quote(&p)
+}
+
 pub fn register(chain: &impl Chain, cfg: &Config, sub: &mut impl Submit, args: &RegisterArgs) -> Result<Receipt, SdkError> {
     register_with(chain, cfg, sub, args, POLL, clock)
 }
@@ -197,7 +203,7 @@ fn confirm(chain: &impl Chain, cfg: &Config, kind: Kind, program: Id, author: Id
 }
 
 /// The entry for `(kind, program, author)`, `None` when there is none yet.
-fn find_entry(chain: &impl Chain, cfg: &Config, kind: Kind, program: Id, author: Id) -> Result<Option<Entry>, SdkError> {
+pub fn find_entry(chain: &impl Chain, cfg: &Config, kind: Kind, program: Id, author: Id) -> Result<Option<Entry>, SdkError> {
     let reg = AccountId(cfg.registry_id);
     let addr = entry_addr(&reg, kind, &AccountId(program), &AccountId(author));
     let Some(b) = chain.get_actor_state(addr.0, cfg.registry_id)? else { return Ok(None) };

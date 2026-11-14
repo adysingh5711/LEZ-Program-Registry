@@ -3705,7 +3705,10 @@ dependencies = [
 name = "lez-registry"
 version = "0.1.0"
 dependencies = [
+ "bs58",
  "clap",
+ "hex",
+ "registry_core",
  "registry_sdk",
  "serde_json",
  "tempfile",

@@ -1,0 +1,77 @@
+//! `register`: create a deployer or third-party entry.
+
+use super::{ArchiveFlags, BuildFlags, EXIT_KEY, IdlSource, id_arg, load_config, open_wallet, run_send};
+use crate::Network;
+use clap::Args;
+use registry_core::{BuildConfig, EntryFields, Kind};
+use registry_sdk::loader::read_header;
+use registry_sdk::{RegisterArgs, RpcChain, quote, register};
+use std::process::ExitCode;
+
+#[derive(Args)]
+pub struct Cmd {
+    /// Register a program you did not deploy (only the author key signs)
+    #[arg(long)]
+    third_party: bool,
+    /// Program account (base58)
+    #[arg(long)]
+    program: String,
+    /// Account that signs, pays and authors (base58)
+    #[arg(long)]
+    author: String,
+    #[arg(long)]
+    name: String,
+    #[arg(long)]
+    version: String,
+    #[arg(long)]
+    description: String,
+    #[arg(long)]
+    author_label: String,
+    /// Up to 8 tags
+    #[arg(long = "tag")]
+    tags: Vec<String>,
+    #[command(flatten)]
+    idl: IdlSource,
+    #[arg(long, default_value = "")]
+    source_url: String,
+    /// Commit hash of the source
+    #[arg(long, default_value = "")]
+    commit: String,
+    #[command(flatten)]
+    archive: ArchiveFlags,
+    #[command(flatten)]
+    build: BuildFlags,
+    /// Print the fee and send nothing
+    #[arg(long)]
+    dry_run: bool,
+}
+
+pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> {
+    let cfg = load_config(network)?;
+    let (program, author) = (id_arg(&c.program)?, id_arg(&c.author)?);
+    let kind = if c.third_party { Kind::ThirdParty } else { Kind::Deployer };
+    let mut wallet = match open_wallet(&cfg, author, (kind == Kind::Deployer).then_some(program))? {
+        Ok(w) => w,
+        Err(msg) => {
+            eprintln!("{msg}");
+            return Ok(ExitCode::from(EXIT_KEY));
+        }
+    };
+    let chain = RpcChain::new(&cfg.sequencer_url).map_err(|e| e.to_string())?;
+    let header = read_header(&chain, program).map_err(|e| e.to_string())?;
+    let image_id = header.ok_or_else(|| format!("{} holds no program (no loader header)", c.program))?.image_id;
+    let (idl_cid, idl_sha256) = c.idl.resolve(&cfg)?.ok_or("give --idl <file>, or --idl-cid with --idl-sha256")?;
+    let (source_cid, source_sha256) = c.archive.resolve()?.unzip();
+    let b = c.build;
+    let fields = EntryFields {
+        name: c.name, version: c.version, author_label: c.author_label, description: c.description, tags: c.tags,
+        idl_cid, idl_sha256, image_id, source_url: c.source_url, source_commit: c.commit, source_cid, source_sha256,
+        build: BuildConfig {
+            builder: b.builder.unwrap_or_default(), manifest_path: b.manifest.unwrap_or_default(), bin: b.bin.unwrap_or_default(),
+            features: b.features.unwrap_or_default(), locked: true,
+        },
+    };
+    let args = RegisterArgs { kind, program, fields };
+    let q = quote(&cfg, &mut wallet, &args).map_err(|e| e.to_string())?;
+    run_send(program, kind, as_json, c.dry_run, q, || register(&chain, &cfg, &mut wallet, &args))
+}
