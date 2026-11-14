@@ -278,3 +278,52 @@ what they depend on.
 
 - D-1: the hybrid of ADR-01 is accepted (raw actor guest, stock SPEL for `generate-idl` and `inspect` only). We will ask the LP-0023 maintainers to accept this reading.
 - D-2 to D-7: plan defaults kept (continue to M6; local sequencer until testnet 0.4; header mutable until submission, then frozen; public `docs/design.md`; read-only Core Module in v1; nothing for PR #188 until it merges).
+
+## Build route (2026-11-14)
+
+### ADR-25 The guest is its own Cargo workspace with its own lockfile
+
+What happened: `lez-registry build` gave image id `03f31632...238f`, while the
+committed artifact held `61538f35...acea`. The guest source and
+`registry_core` had not changed. The guest was a member of the root
+workspace, so it built from the root `Cargo.lock`. Adding the SDK and CLI
+crates moved the guest's `risc0-zkvm` from 3.1.0 to 3.0.5 and
+`risc0-zkos-v1compat` from 2.2.3 to 2.2.2 in that shared file. A second
+effect: `cargo risczero build` resolves on the host without `--locked`. The
+guest and the host crates spelled the LEZ git URL in two ways, so each build
+rewrote the root `Cargo.lock`.
+
+| Option | Verdict |
+|---|---|
+| A. Keep the shared lockfile, regenerate the artifacts | Rejected. The image id moves again with the next host dependency. After the header freeze (ADR-13) that cannot be repaired |
+| B. Guest in its own workspace, keep the old lockfile and the old id | Rejected. The old lockfile floated the guest to `risc0-zkvm` 3.1.0, above the pinned 3.0.5 that LEZ rc3 and the host prover use |
+| C. Guest in its own workspace with a lockfile at the pinned versions, then regenerate the artifacts once | **Chosen** |
+
+Decision:
+
+- `program/methods/guest` is excluded from the root workspace and has its own
+  `[workspace]` table and its own committed `Cargo.lock`.
+- The image id now depends only on `program/methods/guest` (with its
+  lockfile), `program/registry_core` and the builder image tag. A copy that
+  holds only those two folders builds the same bytes. A change to the SDK,
+  the CLI or the root `Cargo.lock` cannot move it.
+- The guest lockfile was cut from the root lockfile, so the versions equal
+  the LEZ rc3 set: `risc0-zkvm` 3.0.5 (`RISC0_VERSION`). `scripts/build-guest.sh`
+  refuses to build when that version differs from `pins.env`.
+- `rebuild` (the one build path, also used by `verify`) first runs
+  `cargo metadata --locked` on the manifest. A missing or stale lockfile is an
+  error. So the host resolve of `cargo risczero` has nothing to rewrite: a
+  build cannot dirty the checkout and cannot use versions that are not committed.
+- New image id: `dcf7ff2f5d6941ffd0a9fd78b663b2faf84fe057331752399d90b89da5267efa`.
+  `artifacts/` and `docs/cycles.md` are regenerated. Only a local deploy
+  existed, so the change cost one local redeploy.
+
+Effect on work items:
+
+- P3-04b: `cargo vendor` runs on the guest manifest, so the source archive
+  holds the guest's dependencies only (236 packages, not the host set).
+- P3-05 to P3-09: a verifier needs the source commit, the manifest path and
+  the builder tag. Nothing outside the guest folder and `registry_core`
+  enters the image.
+- P5-07: the two-runner check compares against `artifacts/image_id.txt` as planned.
+- Rule for publishers (P5-11 guide): give the guest its own lockfile and commit it.
