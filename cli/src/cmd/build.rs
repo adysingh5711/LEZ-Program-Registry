@@ -1,8 +1,10 @@
 //! `build`: reproducible container build of a local checkout; prints the image id.
 
+use super::load_config;
+use crate::Network;
 use clap::Args;
 use registry_core::BuildConfig;
-use registry_sdk::{doctor::builder_tag, image_id, rebuild};
+use registry_sdk::{CtlBlobs, archive, doctor::builder_tag, image_id, rebuild, upload_archive};
 use serde_json::json;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -27,19 +29,37 @@ pub struct Cmd {
     /// Output folder, must be empty or new (default: .lez/build/<bin>, replaced on each run)
     #[arg(long)]
     out: Option<PathBuf>,
+    /// Instead of building: upload a source archive of --commit (git archive plus vendored guest
+    /// dependencies) to your storage node and print its CID and SHA-256
+    #[arg(long)]
+    archive: bool,
+    /// Commit to archive
+    #[arg(long, default_value = "HEAD", requires = "archive")]
+    commit: String,
 }
 
-pub fn run(c: Cmd, as_json: bool) -> Result<ExitCode, String> {
+pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> {
+    let cfg = BuildConfig {
+        builder: c.builder.unwrap_or_else(|| builder_tag().into()), manifest_path: c.manifest, bin: c.bin, features: c.features, locked: true,
+    };
+    if c.archive {
+        let bytes = archive(&c.src, &c.commit, &cfg).map_err(|e| e.to_string())?;
+        let (cid, sha) = upload_archive(&CtlBlobs::new(&load_config(network)?), &bytes).map_err(|e| e.to_string())?;
+        let sha = hex::encode(sha);
+        if as_json {
+            println!("{}", json!({"cid": cid, "sha256": sha, "bytes": bytes.len()}));
+        } else {
+            println!("cid {cid}\nsha256 {sha}\n{} bytes", bytes.len());
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
     let out = match c.out {
         Some(o) => o,
         None => {
-            let d = c.src.join(".lez/build").join(&c.bin);
+            let d = c.src.join(".lez/build").join(&cfg.bin);
             std::fs::remove_dir_all(&d).ok(); // our own scratch folder
             d
         }
-    };
-    let cfg = BuildConfig {
-        builder: c.builder.unwrap_or_else(|| builder_tag().into()), manifest_path: c.manifest, bin: c.bin, features: c.features, locked: true,
     };
     let elf = rebuild(&c.src, &cfg, &out).map_err(|e| e.to_string())?;
     let id = image_id(&elf).map_err(|e| e.to_string())?;
