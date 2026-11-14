@@ -3,8 +3,9 @@
 //! Reads `(P, registry)` for the deployer entry and third-party count, and `(P, loader)` for the
 //! header. Nothing is cached here (ADR-20: `resolve` always reads live state).
 
-use crate::chain::{Chain, ChainError};
+use crate::chain::Chain;
 use crate::config::{Config, Id};
+use crate::error::SdkError;
 use crate::loader::read_header;
 use registry_core::{AccountId, DecodeError, Entry, Kind, State, decode_record};
 
@@ -28,43 +29,23 @@ pub struct Resolved {
     pub third_party_count: u32,
     /// False when there is no header.
     pub header_immutable: bool,
+    /// The registry account holds a layout newer than this client reads (entry is `None`).
+    pub unsupported_layout: Option<u8>,
 }
 
-#[derive(Debug)]
-pub enum ResolveError {
-    Chain(ChainError),
-    Decode(DecodeError),
-    /// The registry account at `(P, registry)` holds another record kind.
-    WrongRecord,
-}
-
-impl From<ChainError> for ResolveError {
-    fn from(e: ChainError) -> Self {
-        Self::Chain(e)
-    }
-}
-impl From<DecodeError> for ResolveError {
-    fn from(e: DecodeError) -> Self {
-        Self::Decode(e)
-    }
-}
-impl std::fmt::Display for ResolveError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Chain(e) => e.fmt(f),
-            Self::Decode(e) => e.fmt(f),
-            Self::WrongRecord => f.write_str("registry account holds an unexpected record"),
-        }
-    }
-}
-impl std::error::Error for ResolveError {}
-
-pub fn resolve(chain: &impl Chain, cfg: &Config, program: Id) -> Result<Resolved, ResolveError> {
+pub fn resolve(chain: &impl Chain, cfg: &Config, program: Id) -> Result<Resolved, SdkError> {
+    let mut unsupported_layout = None;
     let (entry, third_party_count) = match chain.get_actor_state(program, cfg.registry_id)? {
         None => (None, 0),
-        Some(b) => match decode_record(&b)? {
-            State::Account(a) => (a.canonical, a.tp_count),
-            _ => return Err(ResolveError::WrongRecord),
+        Some(b) => match decode_record(&b) {
+            Ok(State::Account(a)) => (a.canonical, a.tp_count),
+            Ok(_) => return Err(SdkError::Decode("registry account holds an unexpected record".into())),
+            // A newer layout is a fact about the program, not a failure.
+            Err(DecodeError::UnsupportedLayout(n)) => {
+                unsupported_layout = Some(n);
+                (None, 0)
+            }
+            Err(e) => return Err(e.into()),
         },
     };
     debug_assert!(entry.as_ref().is_none_or(|e| e.program == AccountId(program)));
@@ -80,6 +61,7 @@ pub fn resolve(chain: &impl Chain, cfg: &Config, program: Id) -> Result<Resolved
         freshness,
         third_party_count,
         header_immutable: header.is_some_and(|h| h.immutable),
+        unsupported_layout,
     })
 }
 
@@ -160,12 +142,20 @@ mod tests {
     }
 
     #[test]
+    fn unsupported_layout_is_not_an_error() {
+        let c = MemChain::default();
+        c.set_state(P, REG, vec![0, 9, 9]);
+        plant_header(&c, [2; 32], true);
+        let r = resolve(&c, &cfg(), P).unwrap();
+        assert_eq!((r.entry, r.unsupported_layout, r.freshness, r.header_immutable), (None, Some(9), None, true));
+    }
+
+    #[test]
     fn bad_registry_state_is_an_error_not_a_panic() {
         let c = MemChain::default();
         c.set_state(P, REG, vec![0, 9, 9]); // unsupported layout
-        assert!(matches!(resolve(&c, &cfg(), P), Err(ResolveError::Decode(DecodeError::UnsupportedLayout(9)))));
         let root = State::Root(registry_core::Root { layout: LAYOUT, head: None, count: 0 });
         c.set_state(P, REG, encode_record(&root));
-        assert!(matches!(resolve(&c, &cfg(), P), Err(ResolveError::WrongRecord)));
+        assert!(matches!(resolve(&c, &cfg(), P), Err(SdkError::Decode(_))));
     }
 }
