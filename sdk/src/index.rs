@@ -107,7 +107,7 @@ fn still_valid(chain: &impl Chain, cfg: &Config, index: &Index, head: &Option<Ac
     Ok(true)
 }
 
-fn read_entry(chain: &impl Chain, cfg: &Config, addr: Id) -> Result<Entry, SdkError> {
+pub(crate) fn read_entry(chain: &impl Chain, cfg: &Config, addr: Id) -> Result<Entry, SdkError> {
     let b = chain
         .get_actor_state(addr, cfg.registry_id)?
         .ok_or_else(|| SdkError::Decode("list pointer leads to an empty account".into()))?;

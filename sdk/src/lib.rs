@@ -12,3 +12,5 @@ pub mod resolve;
 pub use resolve::{Freshness, Resolved, resolve};
 pub mod index;
 pub use index::{Index, Indexed, sync};
+pub mod search;
+pub use search::{Hit, Query, by_author, search, third_party};
