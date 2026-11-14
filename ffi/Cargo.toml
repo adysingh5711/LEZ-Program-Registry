@@ -1,0 +1,23 @@
+[package]
+name = "registry_ffi"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[lib]
+# rlib lets the integration tests link the crate; the Core Module loads the cdylib.
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[dependencies]
+registry_sdk = { path = "../sdk" }
+registry_core = { path = "../program/registry_core" }
+serde_json = "1"
+bs58 = "0.5"
+hex = "0.4"
+
+[dev-dependencies]
+registry_sdk = { path = "../sdk", features = ["test-util"] }
+tempfile = "3"
+
+[build-dependencies]
+cbindgen = "0.29"

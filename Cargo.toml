@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["program/registry_core", "program/tests", "bench", "sdk", "cli"]
+members = ["program/registry_core", "program/tests", "bench", "sdk", "cli", "ffi"]
 # The guest is its own workspace with its own Cargo.lock (ADR-25): the image id must not move when
 # host crates change. It builds for riscv32im through scripts/build-guest.sh, never on the host.
 exclude = ["program/methods/guest"]
