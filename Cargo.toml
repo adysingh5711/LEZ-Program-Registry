@@ -1,5 +1,5 @@
 [workspace]
 resolver = "2"
-members = ["program/registry_core", "program/methods/guest", "program/tests", "bench"]
+members = ["program/registry_core", "program/methods/guest", "program/tests", "bench", "sdk"]
 # The guest builds for riscv32im through scripts/build-guest.sh, never on the host.
 default-members = ["program/registry_core"]

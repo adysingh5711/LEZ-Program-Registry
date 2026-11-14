@@ -2091,6 +2091,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "registry_sdk"
+version = "0.1.0"
+dependencies = [
+ "bs58",
+ "registry_core",
+ "serde",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "rfc6979"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
