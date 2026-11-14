@@ -3,6 +3,7 @@
 
 use crate::codec::{DecodeError, decode_record, encode_record};
 use crate::ctx::{Ctx, Effects};
+use crate::events::{Registered, RegistryEvent, Updated};
 use crate::limits::{self, LimitError};
 use crate::msg::{EntryFields, Internal, Msg};
 use crate::patch::{Patch, apply_patch, check_patch};
@@ -70,6 +71,10 @@ pub fn entry_addr(self_program: &AccountId, kind: Kind, program: &AccountId, aut
 
 pub fn root_addr(self_program: &AccountId) -> AccountId {
     pda(self_program, &root_seed())
+}
+
+fn registered(e: &Entry) -> Registered {
+    Registered { program: e.program, author: e.author, kind: e.kind, seq: e.seq }
 }
 
 fn blank_account() -> AccountRecord {
@@ -166,6 +171,7 @@ fn register(ctx: &Ctx, kind: Kind, program: AccountId, f: EntryFields, now_ms: u
         new_state: encode_record(&State::Account(acct)),
         forward: Some((root_addr(&ctx.self_program), Internal::Append { entry })),
         window: Some((now_ms, now_ms.saturating_add(WINDOW_MS))),
+        event: None,
     })
 }
 
@@ -186,6 +192,7 @@ fn append(ctx: &Ctx, mut entry: Entry) -> Result<Effects, RegError> {
         new_state: encode_record(&State::Root(root)),
         forward: Some((entry.program, Internal::Place { entry })),
         window: None,
+        event: None,
     })
 }
 
@@ -207,8 +214,9 @@ fn place(ctx: &Ctx, mut entry: Entry) -> Result<Effects, RegError> {
             if acct.canonical.is_some() {
                 return Err(RegError::SlotTaken);
             }
+            let event = Some(registered(&entry).to_event());
             acct.canonical = Some(entry);
-            Ok(Effects { new_state: encode_record(&State::Account(acct)), forward: None, window: None })
+            Ok(Effects { new_state: encode_record(&State::Account(acct)), forward: None, window: None, event })
         }
         Kind::ThirdParty => {
             // No authorisation on P: a third party writes about a program it does not own (A3).
@@ -221,6 +229,7 @@ fn place(ctx: &Ctx, mut entry: Entry) -> Result<Effects, RegError> {
                 new_state: encode_record(&State::Account(acct)),
                 forward: Some((pda_addr, Internal::Store { entry })),
                 window: None,
+                event: None,
             })
         }
     }
@@ -238,7 +247,8 @@ fn store(ctx: &Ctx, entry: Entry) -> Result<Effects, RegError> {
     if !ctx.pre_state.is_empty() {
         return Err(RegError::SlotTaken);
     }
-    Ok(Effects { new_state: encode_record(&State::ThirdParty(entry)), forward: None, window: None })
+    let event = Some(registered(&entry).to_event());
+    Ok(Effects { new_state: encode_record(&State::ThirdParty(entry)), forward: None, window: None, event })
 }
 
 /// Hop 1 of an update, at the author actor `(A, REG)`. Its own state does not change.
@@ -252,13 +262,14 @@ fn update(ctx: &Ctx, kind: Kind, program: AccountId, patch: Patch, now_ms: u64) 
         new_state: ctx.pre_state.to_vec(),
         forward: Some((target, Internal::Apply { patch, now_ms })),
         window: Some((now_ms, now_ms.saturating_add(WINDOW_MS))),
+        event: None,
     })
 }
 
 /// Hop 2 of an update, at the slot or the third-party PDA. Sent by the author actor only.
 fn apply(ctx: &Ctx, patch: Patch, now_ms: u64) -> Result<Effects, RegError> {
     let from = ctx.from.ok_or(RegError::ForgedInternal)?;
-    let patch_entry = |e: &mut Entry| -> Result<(), RegError> {
+    let patch_entry = |e: &mut Entry| -> Result<Updated, RegError> {
         if ctx.receiver != entry_addr(&ctx.self_program, e.kind, &e.program, &e.author) {
             return Err(RegError::BadTarget);
         }
@@ -268,21 +279,21 @@ fn apply(ctx: &Ctx, patch: Patch, now_ms: u64) -> Result<Effects, RegError> {
         apply_patch(e, patch.clone()).map_err(limit_err)?;
         e.revision += 1;
         e.updated_at_ms = now_ms;
-        Ok(())
+        Ok(Updated { program: e.program, author: e.author, kind: e.kind, revision: e.revision })
     };
     if ctx.pre_state.is_empty() {
         return Err(RegError::NotFound);
     }
-    let new_state = match decode_record(ctx.pre_state)? {
+    let (new_state, updated) = match decode_record(ctx.pre_state)? {
         State::Account(mut a) => {
-            patch_entry(a.canonical.as_mut().ok_or(RegError::NotFound)?)?;
-            State::Account(a)
+            let u = patch_entry(a.canonical.as_mut().ok_or(RegError::NotFound)?)?;
+            (State::Account(a), u)
         }
         State::ThirdParty(mut e) => {
-            patch_entry(&mut e)?;
-            State::ThirdParty(e)
+            let u = patch_entry(&mut e)?;
+            (State::ThirdParty(e), u)
         }
         State::Root(_) => return Err(RegError::BadTarget),
     };
-    Ok(Effects { new_state: encode_record(&new_state), forward: None, window: None })
+    Ok(Effects { new_state: encode_record(&new_state), forward: None, window: None, event: Some(updated.to_event()) })
 }

@@ -1,0 +1,633 @@
+{
+  "version": "2",
+  "name": "lez_registry",
+  "messages": [
+    {
+      "name": "Register",
+      "tag": 0,
+      "docs": "Create an entry about `program`. `now_ms` opens the timestamp window (ADR-05).",
+      "fields": [
+        {
+          "name": "kind",
+          "type": {
+            "defined": "Kind"
+          }
+        },
+        {
+          "name": "program",
+          "type": "account_id"
+        },
+        {
+          "name": "fields",
+          "type": {
+            "defined": "EntryFields"
+          }
+        },
+        {
+          "name": "now_ms",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "Update",
+      "tag": 1,
+      "docs": "Patch an entry that the signer authored. Name and identity fields are not patchable.",
+      "fields": [
+        {
+          "name": "kind",
+          "type": {
+            "defined": "Kind"
+          }
+        },
+        {
+          "name": "program",
+          "type": "account_id"
+        },
+        {
+          "name": "patch",
+          "type": {
+            "defined": "Patch"
+          }
+        },
+        {
+          "name": "now_ms",
+          "type": "u64"
+        }
+      ]
+    }
+  ],
+  "state": {
+    "defined": "State"
+  },
+  "events": [
+    {
+      "name": "Registered",
+      "selector": "9320717d3e342760",
+      "type": {
+        "defined": "Registered"
+      }
+    },
+    {
+      "name": "Updated",
+      "selector": "cc3800f61c15dcdd",
+      "type": {
+        "defined": "Updated"
+      }
+    }
+  ],
+  "types": [
+    {
+      "name": "AccountRecord",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "layout",
+          "type": "u8",
+          "docs": "Layout version, starts at 1."
+        },
+        {
+          "name": "canonical",
+          "type": {
+            "option": {
+              "defined": "Entry"
+            }
+          },
+          "docs": "The deployer entry, stored at actor (program, registry). Present only for a registered program."
+        },
+        {
+          "name": "tp_head",
+          "type": {
+            "option": "account_id"
+          },
+          "docs": "Newest third-party entry about this account. A third-party entry lives at the registry PDA with seed sha256(\"lpr:tp:v1\" || program || author)."
+        },
+        {
+          "name": "tp_count",
+          "type": "u32",
+          "docs": "Number of third-party entries about this account."
+        },
+        {
+          "name": "author_head",
+          "type": {
+            "option": "account_id"
+          },
+          "docs": "Newest entry authored by this account."
+        },
+        {
+          "name": "author_count",
+          "type": "u32",
+          "docs": "Number of entries authored by this account."
+        }
+      ]
+    },
+    {
+      "name": "BuildConfig",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "builder",
+          "type": "string",
+          "docs": "Builder image reference, tag or digest. Max 96 bytes."
+        },
+        {
+          "name": "manifest_path",
+          "type": "string",
+          "docs": "Path of the guest manifest. Max 128 bytes."
+        },
+        {
+          "name": "bin",
+          "type": "string",
+          "docs": "Binary name. Max 64 bytes."
+        },
+        {
+          "name": "features",
+          "type": "string",
+          "docs": "Cargo features. Max 128 bytes."
+        },
+        {
+          "name": "locked",
+          "type": "bool",
+          "docs": "Built with `--locked`."
+        }
+      ]
+    },
+    {
+      "name": "Entry",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "layout",
+          "type": "u8",
+          "docs": "Layout version, starts at 1. Also checked for a stand-alone third-party entry."
+        },
+        {
+          "name": "kind",
+          "type": {
+            "defined": "Kind"
+          }
+        },
+        {
+          "name": "program",
+          "type": "account_id",
+          "docs": "The program account id."
+        },
+        {
+          "name": "image_id",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          },
+          "docs": "Image the entry describes. Lets clients detect a repointed loader header."
+        },
+        {
+          "name": "author",
+          "type": "account_id",
+          "docs": "Proven signer. The only account that can update."
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "docs": "Printable ASCII, required. Max 64 bytes."
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "docs": "Required. Max 32 bytes."
+        },
+        {
+          "name": "author_label",
+          "type": "string",
+          "docs": "Display name of the author. Max 64 bytes."
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "docs": "Required. Max 512 bytes."
+        },
+        {
+          "name": "tags",
+          "type": {
+            "vec": "string"
+          },
+          "docs": "Up to 8 tags. Each max 24 bytes."
+        },
+        {
+          "name": "idl_cid",
+          "type": "string",
+          "docs": "IDL pointer, a Logos Storage CID. Max 128 bytes."
+        },
+        {
+          "name": "idl_sha256",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          },
+          "docs": "SHA-256 of the IDL bytes."
+        },
+        {
+          "name": "source_url",
+          "type": "string",
+          "docs": "Repository URL. Max 200 bytes."
+        },
+        {
+          "name": "source_commit",
+          "type": "string",
+          "docs": "Commit hash, hex. Max 64 bytes."
+        },
+        {
+          "name": "source_cid",
+          "type": {
+            "option": "string"
+          },
+          "docs": "Source archive CID on Logos Storage. Max 128 bytes."
+        },
+        {
+          "name": "source_sha256",
+          "type": {
+            "option": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          "docs": "SHA-256 of that archive."
+        },
+        {
+          "name": "build",
+          "type": {
+            "defined": "BuildConfig"
+          }
+        },
+        {
+          "name": "registered_at_ms",
+          "type": "u64",
+          "docs": "Chain-enforced window time of the registration, in ms."
+        },
+        {
+          "name": "updated_at_ms",
+          "type": "u64",
+          "docs": "Same, for the last update."
+        },
+        {
+          "name": "revision",
+          "type": "u32",
+          "docs": "Incremented by each update."
+        },
+        {
+          "name": "seq",
+          "type": "u64",
+          "docs": "Position in the global list."
+        },
+        {
+          "name": "prev_global",
+          "type": {
+            "option": "account_id"
+          },
+          "docs": "Previous entry in the global list."
+        },
+        {
+          "name": "prev_by_author",
+          "type": {
+            "option": "account_id"
+          },
+          "docs": "Previous entry by the same author."
+        },
+        {
+          "name": "prev_third_party",
+          "type": {
+            "option": "account_id"
+          },
+          "docs": "Previous third-party entry about the same program."
+        }
+      ]
+    },
+    {
+      "name": "EntryFields",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "docs": "Printable ASCII 0x20 to 0x7E, no leading or trailing space. 1 to 64 bytes."
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "docs": "Required. Max 32 bytes."
+        },
+        {
+          "name": "author_label",
+          "type": "string",
+          "docs": "Display name of the author. Max 64 bytes."
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "docs": "Required. Max 512 bytes."
+        },
+        {
+          "name": "tags",
+          "type": {
+            "vec": "string"
+          },
+          "docs": "Up to 8 tags. Each max 24 bytes."
+        },
+        {
+          "name": "idl_cid",
+          "type": "string",
+          "docs": "IDL pointer, a Logos Storage CID. Max 128 bytes."
+        },
+        {
+          "name": "idl_sha256",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          },
+          "docs": "SHA-256 of the IDL bytes."
+        },
+        {
+          "name": "image_id",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          },
+          "docs": "Image the entry describes."
+        },
+        {
+          "name": "source_url",
+          "type": "string",
+          "docs": "Repository URL. Max 200 bytes."
+        },
+        {
+          "name": "source_commit",
+          "type": "string",
+          "docs": "Commit hash, hex. Max 64 bytes."
+        },
+        {
+          "name": "source_cid",
+          "type": {
+            "option": "string"
+          },
+          "docs": "Source archive CID on Logos Storage. Max 128 bytes."
+        },
+        {
+          "name": "source_sha256",
+          "type": {
+            "option": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          "docs": "SHA-256 of that archive."
+        },
+        {
+          "name": "build",
+          "type": {
+            "defined": "BuildConfig"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Kind",
+      "kind": "enum",
+      "variants": [
+        {
+          "name": "Deployer"
+        },
+        {
+          "name": "ThirdParty"
+        }
+      ]
+    },
+    {
+      "name": "Patch",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "version",
+          "type": {
+            "option": "string"
+          },
+          "docs": "Max 32 bytes."
+        },
+        {
+          "name": "description",
+          "type": {
+            "option": "string"
+          },
+          "docs": "Max 512 bytes."
+        },
+        {
+          "name": "tags",
+          "type": {
+            "option": {
+              "vec": "string"
+            }
+          },
+          "docs": "Up to 8 tags. Each max 24 bytes."
+        },
+        {
+          "name": "author_label",
+          "type": {
+            "option": "string"
+          },
+          "docs": "Max 64 bytes."
+        },
+        {
+          "name": "idl_cid",
+          "type": {
+            "option": "string"
+          },
+          "docs": "Max 128 bytes."
+        },
+        {
+          "name": "idl_sha256",
+          "type": {
+            "option": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        },
+        {
+          "name": "image_id",
+          "type": {
+            "option": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        },
+        {
+          "name": "source_url",
+          "type": {
+            "option": "string"
+          },
+          "docs": "Max 200 bytes."
+        },
+        {
+          "name": "source_commit",
+          "type": {
+            "option": "string"
+          },
+          "docs": "Max 64 bytes."
+        },
+        {
+          "name": "source_cid",
+          "type": {
+            "option": "string"
+          },
+          "docs": "Max 128 bytes. A patch can set the archive, not clear it."
+        },
+        {
+          "name": "source_sha256",
+          "type": {
+            "option": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        },
+        {
+          "name": "build",
+          "type": {
+            "option": {
+              "defined": "BuildConfig"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Registered",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "program",
+          "type": "account_id"
+        },
+        {
+          "name": "author",
+          "type": "account_id"
+        },
+        {
+          "name": "kind",
+          "type": {
+            "defined": "Kind"
+          }
+        },
+        {
+          "name": "seq",
+          "type": "u64",
+          "docs": "Position in the global list."
+        }
+      ]
+    },
+    {
+      "name": "Root",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "layout",
+          "type": "u8",
+          "docs": "Layout version, starts at 1."
+        },
+        {
+          "name": "head",
+          "type": {
+            "option": "account_id"
+          },
+          "docs": "Newest entry of the global list. This record lives at the registry PDA with seed sha256(\"lpr:root:v1\")."
+        },
+        {
+          "name": "count",
+          "type": "u64",
+          "docs": "Number of entries in the global list."
+        }
+      ]
+    },
+    {
+      "name": "State",
+      "kind": "enum",
+      "variants": [
+        {
+          "name": "Account",
+          "fields": [
+            {
+              "name": "0",
+              "type": {
+                "defined": "AccountRecord"
+              }
+            }
+          ]
+        },
+        {
+          "name": "ThirdParty",
+          "fields": [
+            {
+              "name": "0",
+              "type": {
+                "defined": "Entry"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Root",
+          "fields": [
+            {
+              "name": "0",
+              "type": {
+                "defined": "Root"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Updated",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "program",
+          "type": "account_id"
+        },
+        {
+          "name": "author",
+          "type": "account_id"
+        },
+        {
+          "name": "kind",
+          "type": {
+            "defined": "Kind"
+          }
+        },
+        {
+          "name": "revision",
+          "type": "u32",
+          "docs": "Revision after the update."
+        }
+      ]
+    }
+  ]
+}

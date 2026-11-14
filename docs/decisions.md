@@ -35,7 +35,7 @@ Decision:
 - Guest: a thin `actor_entrypoint!` wrapper on `lee_core` at the pinned tag. All
   rules stay in `registry_core`. This is the shape SPEL's own 0.4 branch expects.
 - IDL: `idl/registry.json` is the unmodified output of
-  `spel generate-idl program/registry_core --message Msg --state State --events events`
+  `spel generate-idl program/registry_core --message Msg --state State --events events --namespace lez_registry`
   at the pinned SPEL commit. CI regenerates it and fails on any difference.
 - Interop check: the end-to-end test reads a registry entry with stock
   `spel inspect` and the committed IDL.

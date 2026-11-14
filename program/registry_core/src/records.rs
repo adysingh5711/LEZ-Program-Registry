@@ -15,6 +15,10 @@ pub const LAYOUT: u8 = 1;
 pub struct AccountId(pub [u8; 32]);
 
 /// The state of one registry account. Variant index = tag byte (0, 1, 2).
+///
+/// Addresses: slot and author index are at actor (X, registry), the account X itself. A third-party
+/// entry is at the PDA with seed sha256("lpr:tp:v1" || program || author). Root is at the PDA with
+/// seed sha256("lpr:root:v1"). A PDA is sha256(prefix || registry program id || seed).
 #[derive(Debug, Clone, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub enum State {
     /// Tag 0. Slot for program X and author index for author X, at actor (X, registry).
@@ -33,9 +37,9 @@ pub type Record = State;
 pub struct AccountRecord {
     /// Layout version, starts at 1.
     pub layout: u8,
-    /// The deployer entry. Present only for a registered program.
+    /// The deployer entry, stored at actor (program, registry). Present only for a registered program.
     pub canonical: Option<Entry>,
-    /// Newest third-party entry about this account.
+    /// Newest third-party entry about this account. A third-party entry lives at the registry PDA with seed sha256("lpr:tp:v1" || program || author).
     pub tp_head: Option<AccountId>,
     /// Number of third-party entries about this account.
     pub tp_count: u32,
@@ -49,7 +53,7 @@ pub struct AccountRecord {
 pub struct Root {
     /// Layout version, starts at 1.
     pub layout: u8,
-    /// Newest entry of the global list.
+    /// Newest entry of the global list. This record lives at the registry PDA with seed sha256("lpr:root:v1").
     pub head: Option<AccountId>,
     /// Number of entries in the global list.
     pub count: u64,

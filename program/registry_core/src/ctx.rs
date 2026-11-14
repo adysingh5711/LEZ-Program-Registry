@@ -1,6 +1,7 @@
 //! What a hop sees and what it returns. The guest fills `Ctx` from the LEZ receive input and applies
 //! `Effects`; tests fill it by hand. No LEZ types here.
 
+use crate::events::Event;
 use crate::msg::Internal;
 use crate::records::AccountId;
 
@@ -27,4 +28,6 @@ pub struct Effects {
     pub forward: Option<(AccountId, Internal)>,
     /// Timestamp window `[from, to)` in ms. Windows of all hops intersect (ADR-05).
     pub window: Option<(u64, u64)>,
+    /// Event of the final hop of a flow. `None` on every other hop.
+    pub event: Option<Event>,
 }
