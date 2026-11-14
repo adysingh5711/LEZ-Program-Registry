@@ -1,0 +1,18 @@
+{
+  "name": "lez_registry_ui",
+  "display_name": "LEZ Program Registry",
+  "version": "0.1.0",
+  "type": "ui_qml",
+  "category": "blockchain",
+  "description": "Browse and verify programs in the LEZ program registry",
+  "view": "Main.qml",
+  "icon": "src/icons/registry.png",
+  "dependencies": ["lez_registry"],
+  "provides": [],
+  "uses": [],
+  "nix": {
+    "packages": { "build": [], "runtime": [] },
+    "external_libraries": [],
+    "cmake": { "find_packages": [], "extra_sources": [], "extra_include_dirs": [], "extra_link_libraries": [] }
+  }
+}
