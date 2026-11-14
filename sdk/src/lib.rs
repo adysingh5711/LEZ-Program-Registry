@@ -14,3 +14,7 @@ pub mod index;
 pub use index::{Index, Indexed, sync};
 pub mod search;
 pub use search::{Hit, Query, by_author, search, third_party};
+pub mod offline;
+pub use offline::{Source, list, list_at, resolve_or_cache, resolve_or_cache_at};
+pub mod disclosure;
+pub use disclosure::DISCLOSURES;

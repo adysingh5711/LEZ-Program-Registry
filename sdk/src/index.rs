@@ -165,7 +165,7 @@ fn save(index: &Index, path: &Path) -> std::io::Result<()> {
 }
 
 /// Missing file: empty. Unreadable or corrupt file: deleted, empty (so the caller does a full sync).
-fn load(path: &Path) -> Index {
+pub(crate) fn load(path: &Path) -> Index {
     let Ok(bytes) = fs::read(path) else { return Index::default() };
     parse(&bytes).unwrap_or_else(|| {
         let _ = fs::remove_file(path);
