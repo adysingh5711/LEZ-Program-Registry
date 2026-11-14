@@ -1,0 +1,32 @@
+name: guest
+
+# Reproducibility of the registry guest (Req 26): the pinned risc0 builder container must give the
+# committed image id on x86_64 and on arm64 Linux. A different id on one architecture fails the job.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  image-id:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install risc0 tools at the pinned version
+        run: |
+          . ./pins.env
+          curl -fsSL https://risczero.com/install | bash
+          echo "$HOME/.risc0/bin" >> "$GITHUB_PATH"
+          "$HOME/.risc0/bin/rzup" install cargo-risczero "$RISC0_VERSION"
+          "$HOME/.risc0/bin/rzup" install r0vm "$RISC0_VERSION"
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/build-guest.sh
+      # build-guest.sh overwrites artifacts/image_id.txt and registry.bin: any diff is a changed build.
+      - name: Image id equals the committed one
+        run: git diff --exit-code -- artifacts/image_id.txt artifacts/registry.bin

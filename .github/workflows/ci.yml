@@ -1,0 +1,63 @@
+name: ci
+
+# Standard checks on every push and pull request. The toolchain comes from rust-toolchain.toml.
+# Each job runs one command that also runs locally, so a red job is reproducible on a laptop.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo fmt --check
+
+  clippy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace
+
+  # idl/registry.json must equal what stock SPEL (SPEL_REV in pins.env) generates from the program.
+  idl:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .lez/tools
+          key: spel-${{ hashFiles('pins.env') }}
+      - run: scripts/check-idl.sh
+
+  # Host workspace and the separate guest workspace (ADR-25) both stay MIT / Apache-2.0 compatible.
+  licences:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: program/methods/guest/Cargo.toml
+          command: check licenses
+
+  # Both metadata.json versions equal the crate versions, and a v* tag equals them (GITHUB_REF_NAME).
+  versions:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/check-versions.sh
