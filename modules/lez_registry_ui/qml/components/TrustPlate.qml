@@ -1,8 +1,7 @@
 // The trust plate of the entry page: the verdict on this machine, who wrote the entry, how fresh the read is, the
 // IDL state and the verify command, in one framed block. Plain panel, 1 px edgeStrong border, no shadow.
 // `resolved` is the resolveProgram reply (read, never recomputed). Below compactWidth the rows stack.
-// Hook for the later band (ADR-27, a later step): the lozenge lattice goes behind the seal only, in `sealSlot` of
-// TrustLabel. Nothing is drawn there yet, and no pattern may sit behind any text.
+// The lozenge lattice band (ADR-27) is drawn behind the seal only, in `sealSlot` of TrustLabel. No pattern sits behind any text.
 import QtQuick
 
 Rectangle {

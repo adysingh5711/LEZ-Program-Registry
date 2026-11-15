@@ -228,10 +228,10 @@ Item {
 
             TrustPlate { id: plate; objectName: "trustPlate"; theme: p.theme; width: parent.width; resolved: p.shown; program: p.program }
 
-            Text { text: "Interface (IDL)"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
+            SectionTitle { theme: p.theme; width: parent.width; text: "Interface (IDL)" }
             IdlPanel { theme: p.theme; width: parent.width; idl: p.shown ? p.shown.idl : null }
 
-            Text { text: "Source and build"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
+            SectionTitle { theme: p.theme; width: parent.width; text: "Source and build" }
             Column {
                 width: parent.width
                 Field { theme: p.theme; label: "Repository"; copyable: true; value: p.entry ? p.entry.source_url : ""; mono: true }
@@ -247,7 +247,7 @@ Item {
                 Field { theme: p.theme; label: "IDL SHA-256"; copyable: true; value: p.entry ? p.entry.idl_sha256 : ""; mono: true }
             }
 
-            Text { text: "Registration details"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
+            SectionTitle { theme: p.theme; width: parent.width; text: "Registration details" }
             Column {
                 width: parent.width
                 Field { theme: p.theme; label: "Author account"; copyable: true; value: p.entry ? p.entry.author : ""; mono: true }
@@ -258,16 +258,7 @@ Item {
                 Field { theme: p.theme; label: "Updated"; value: p.entry ? p.stamp(p.entry.updated_at_ms) + "  (revision\u00a0" + p.entry.revision + ")" : ""; mono: true }
             }
 
-            Row {   // the count is set in the sans: the display face has old-style numerals that read as letters
-                spacing: theme.s2
-                Text { text: "Other descriptions"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
-                Text {
-                    visible: p.resolved !== null
-                    y: theme.s4 + 6
-                    text: p.resolved ? "(" + p.resolved.third_party_count + ")" : ""
-                    color: theme.textMuted; font.family: theme.mono; font.pixelSize: theme.sizeData
-                }
-            }
+            SectionTitle { theme: p.theme; width: parent.width; text: "Other descriptions"; count: p.resolved ? "(" + p.resolved.third_party_count + ")" : "" }
             Text {
                 visible: p.resolved && p.resolved.third_party_count === 0
                 text: "No one else has described this program."

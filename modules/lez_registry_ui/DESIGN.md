@@ -166,7 +166,7 @@ the panel with the lattice at 12% over it, the worst case behind a mark.
 Four SVG files in `qml/assets/`, drawn in gold at fixed internal alpha. The pattern opacity ceilings
 are tokens. Text must still pass the contrast table with a pattern behind it, so patterns are never
 placed behind rows of data. The section-rule ornament has no file: it is line art drawn with
-`QtQuick.Shapes`.
+QML rectangles (a 6 px square turned 45 degrees, about 8 px point to point).
 
 | File | Motif | Where | Opacity |
 |---|---|---|---|
