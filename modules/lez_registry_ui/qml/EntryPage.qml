@@ -279,7 +279,27 @@ Item {
                 font.pixelSize: theme.sizeBody
                 wrapMode: Text.Wrap
             }
-            VerifiedSeal { visible: p.mark !== null; theme: p.theme; width: parent.width; mark: p.mark }
+            Row {
+                visible: p.mark !== null
+                width: parent.width
+                spacing: theme.s4
+                TrustSeal { id: seal; theme: p.theme; verdict: "match"; size: theme.sealLg; label: "Verified match on this machine"; anchors.verticalCenter: parent.verticalCenter }
+                Column {
+                    width: parent.width - seal.width - theme.s4
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: theme.s1
+                    Text { text: "Verified match"; color: theme.ok; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
+                    Text {
+                        width: parent.width
+                        text: p.mark ? "Rebuilt on this machine from commit " + p.mark.commit.slice(0, 12) + " with " + p.mark.builder + ", on "
+                            + new Date(p.mark.at_ms).toISOString().slice(0, 10) + ". The image ID equals the one the loader holds now." : ""
+                        color: theme.textMuted
+                        font.pixelSize: theme.sizeBody
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                    }
+                }
+            }
             Text { visible: p.mark === null; text: "Not verified on this machine."; color: theme.textMuted; font.pixelSize: theme.sizeBody }
             CopyBlock { theme: p.theme; width: parent.width; command: "lez-registry verify " + p.program }
         }

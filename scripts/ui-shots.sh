@@ -16,6 +16,13 @@ for w in 1280:wide 800:narrow; do
     "$qd/bin/qml" "$here/ui-shots.qml" -- "file://$here/../modules/lez_registry_ui/qml/Main.qml" "${w%%:*}" "$out" "${w##*:}" "$docs" 2>&1 | tee "$out/log-${w##*:}" || true
   if grep -v "does not support createPlatformOpenGLContext" "$out/log-${w##*:}" | grep -q .; then fail=1; fi
 done
+# The six trust seals at 14, 24 and 56 px, in colour and in greyscale (scripts/ui-seals.qml): trust-seals*.png, also copied to docs/screenshots/.
+rm -f "$out/log-seals"
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=false;qt.text.*=false" \
+QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" QML_IMPORT_PATH="$qd/lib/qt-6/qml" \
+  "$qd/bin/qml" "$here/ui-seals.qml" -- "$out" "$docs" 2>&1 | tee "$out/log-seals" || true
+if grep -v "does not support createPlatformOpenGLContext" "$out/log-seals" | grep -q .; then fail=1; fi
+[ -s "$out/trust-seals-grey.png" ] || { echo "ui-seals.qml wrote no greyscale image" >&2; fail=1; }
 # The QML sample of docs/integrate.md (examples/qml-resolve/Resolve.qml) against a mocked core. Its check.qml exits non-zero on a text mismatch.
 rm -f "$out/log-resolve"
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=false;qt.text.*=false" \
