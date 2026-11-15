@@ -1,0 +1,28 @@
+{
+  "name": "registry_integration_example",
+  "display_name": "Registry Integration Example",
+  "version": "0.1.0",
+  "type": "ui_qml",
+  "category": "blockchain",
+  "description": "Smallest UI module that resolves a typed program ID through lez_registry",
+  "view": "qml/Main.qml",
+  "icon": "src/icons/registry.png",
+  "dependencies": [
+    "lez_registry"
+  ],
+  "provides": [],
+  "uses": [],
+  "nix": {
+    "packages": {
+      "build": [],
+      "runtime": []
+    },
+    "external_libraries": [],
+    "cmake": {
+      "find_packages": [],
+      "extra_sources": [],
+      "extra_include_dirs": [],
+      "extra_link_libraries": []
+    }
+  }
+}

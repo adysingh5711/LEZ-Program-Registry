@@ -2,7 +2,7 @@
 # Offscreen render of modules/lez_registry_ui/qml/Main.qml against a mocked core: every screen and state at 1280 px
 # (wide) and 800 px (narrow). Prints QML warnings and exits non-zero on any. All PNGs go to the out dir; the six
 # README shots (wide) are also written to docs/screenshots/.
-#   Also runs examples/qml-resolve/check.qml (the docs/integrate.md sample).
+#   Also runs examples/qml-resolve/check.qml (the docs/integrate.md sample) and examples/integration-module/check.qml.
 #   scripts/ui-shots.sh [out dir]      default: $TMPDIR/lez-ui-shots
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -23,5 +23,14 @@ QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" 
   "$qd/bin/qml" "$here/../examples/qml-resolve/check.qml" -- "$out" 2>&1 | tee "$out/log-resolve" || true
 grep -q "all states ok" "$out/log-resolve" || fail=1
 if grep -v "does not support createPlatformOpenGLContext\|all states ok" "$out/log-resolve" | grep -q .; then fail=1; fi
+cmp -s "$here/../examples/qml-resolve/Resolve.qml" "$here/../examples/integration-module/qml/Resolve.qml" \
+  || { echo "examples/integration-module/qml/Resolve.qml differs from examples/qml-resolve/Resolve.qml" >&2; fail=1; }
+# The integration kit module (examples/integration-module/qml/Main.qml): type an ID, press Enter, check the answer.
+rm -f "$out/log-integration"
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=false;qt.text.*=false" \
+QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" QML_IMPORT_PATH="$qd/lib/qt-6/qml" \
+  "$qd/bin/qml" "$here/../examples/integration-module/check.qml" -- "$out" 2>&1 | tee "$out/log-integration" || true
+grep -q "integration module: ok" "$out/log-integration" || fail=1
+if grep -v "does not support createPlatformOpenGLContext\|integration module: ok" "$out/log-integration" | grep -q .; then fail=1; fi
 echo "$(ls "$out"/*.png | wc -l | tr -d ' ') shots in $out; $(ls "$docs"/*.png | wc -l | tr -d ' ') in $docs"
 exit $fail

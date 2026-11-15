@@ -49,6 +49,14 @@ From a shell: `logoscore call lez_registry resolveProgram '{"program":"<id>"}'`.
 The sample is [`examples/qml-resolve/Resolve.qml`](../examples/qml-resolve/Resolve.qml). Set its `program` property.
 It shows the name and version, the kind, the freshness, the local mark, and "IDL unavailable (reason)".
 
+A complete, buildable module is in [`examples/integration-module`](../examples/integration-module): `metadata.json`,
+`flake.nix`, and a `qml/Main.qml` with a text field that feeds `Resolve.qml`. Copy it as a starting point. Keep
+`Resolve.qml` inside `qml/`, because the module builder copies that directory and not only the entry file. A `ui_qml`
+module also needs a 256x256 PNG icon named in `metadata.json`.
+
+If a coding agent does the integration for you, point it at [`skills/lez-registry/SKILL.md`](../skills/lez-registry/SKILL.md).
+It holds the same three steps, the reply shape and how to show "IDL unavailable".
+
 ## The reply
 
 Field values below are made up. The field names come from `resolved_json` and `entry_json` in `ffi/src/lib.rs`.
@@ -176,10 +184,14 @@ Tested:
   of each and that every visible `Text` is `PlainText`. It also covers a JSON reply that is encoded twice.
 - The method names, argument keys and reply fields on this page were read from `modules/lez_registry/lez_registry.lidl`
   and `ffi/src/lib.rs`. The unit tests in `ffi/src/lib.rs` cover `resolveProgram` on an in-memory chain.
+- `examples/integration-module`: `nix build .#lgx` and `.#lgx-portable` succeed, and `scripts/check-lgx-manifest.py` passes on the
+  portable bundle, which contains `Main.qml` and `Resolve.qml`. `examples/integration-module/check.qml` (run by
+  `scripts/ui-shots.sh`) types an ID into `Main.qml` and checks the mocked answer on screen.
 - `qmllint` 6.9.2 on both QML files reports only style notes. `Resolve.qml` has one: it calls `mock` as a `var` property.
 
 Not tested:
 
+- `examples/integration-module` against a running stack and the real `lez_registry` module in Basecamp or `logoscore`.
 - `Resolve.qml` against the real `lez_registry` module, in Basecamp or `logoscore`. The mock is written from the Rust
   code, so a mismatch with the real bridge would not show up.
 - How the host installs `storage_module` for a consumer module.
