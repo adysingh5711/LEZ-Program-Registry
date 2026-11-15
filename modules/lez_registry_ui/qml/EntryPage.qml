@@ -1,5 +1,5 @@
-// Entry detail: every entry field, the trust label, third-party entries, source and build fields and the
-// copyable verify command. Reads through the funnel in Main.qml (`core`). Facts only: no score, no ranking.
+// Entry detail: the trust plate first (verdict on this machine, kind, freshness, verify command), then the IDL,
+// source and build fields, registration details and other descriptions. Reads through the funnel in Main.qml (`core`). Facts only: no score, no ranking.
 import QtQuick
 import "components"
 
@@ -14,18 +14,15 @@ Item {
 
     property var resolved: null           // the resolveProgram reply
     property var thirdParty: []
-    property var mark: null               // localMark reply's mark: set only when the core confirms it against the live image
     property bool loading: false
     property string error: ""
     property int seq: 0
     readonly property var entry: resolved ? resolved.entry : null
-    readonly property var label: resolved ? resolved.label : null
 
     function stamp(ms) { return ms ? new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "" }
     function load() {
         resolved = null
         thirdParty = []
-        mark = null
         error = ""
         if (program === "") return
         var mine = ++seq
@@ -35,10 +32,6 @@ Item {
             loading = false
             if (typeof r === "string") { error = r; return }
             resolved = r
-            if (r.entry !== null)
-                core("localMark", { program: program }, function (m) {
-                    if (mine === seq && typeof m !== "string") mark = m.mark
-                })
             if (r.third_party_count > 0)
                 core("thirdPartyEntries", { program: program }, function (t) {
                     if (mine === seq && typeof t !== "string") thirdParty = t.entries || []
@@ -142,30 +135,6 @@ Item {
                 }
             }
 
-            // The trust label: the core's fields, drawn as mark plus word. Rendered, never recomputed (ADR-24).
-            Flow {
-                width: parent.width
-                spacing: theme.s2
-                KindBadge { theme: p.theme; kind: p.entry ? p.entry.kind : "deployer" }
-                FreshnessBadge { theme: p.theme; freshness: p.resolved ? p.resolved.freshness : "unknown"; source: p.resolved ? p.resolved.source : "live" }
-                Badge {
-                    theme: p.theme
-                    label: p.label && p.label.verified ? "Verified match" : "Not verified on this machine"
-                    variant: p.label && p.label.verified ? "check" : "dash"
-                    tone: p.label && p.label.verified ? theme.ok : theme.textMuted
-                    wash: p.label && p.label.verified ? theme.okWash : Qt.alpha(theme.textMuted, 0.14)
-                }
-                Badge {
-                    theme: p.theme
-                    readonly property bool ok: p.resolved && p.resolved.idl && p.resolved.idl.status === "available"
-                    label: ok ? "IDL available" : "IDL unavailable"
-                    variant: ok ? "open" : "dash"
-                    tone: ok ? theme.textMuted : theme.info
-                    wash: ok ? Qt.alpha(theme.textMuted, 0.14) : theme.infoWash
-                }
-                Badge { visible: p.resolved && p.resolved.header_immutable === true; theme: p.theme; label: "Header immutable" }
-            }
-
             Text {
                 width: Math.min(parent.width, 640)
                 text: p.entry ? p.entry.description : ""
@@ -185,17 +154,10 @@ Item {
                 wrapMode: Text.Wrap
             }
 
-            Text { text: "Details"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
-            Column {
-                width: parent.width
-                Field { theme: p.theme; label: "Author"; value: p.entry ? p.entry.author_label : "" }
-                Field { theme: p.theme; label: "Author account"; value: p.entry ? p.entry.author : ""; mono: true }
-                Field { theme: p.theme; label: "Kind"; value: p.entry ? (p.entry.kind === "deployer" ? "Deployer entry" : "Third-party entry") : "" }
-                Field { theme: p.theme; label: "Program ID"; value: p.entry ? p.entry.program : ""; mono: true }
-                Field { theme: p.theme; label: "Image ID"; value: p.entry ? p.entry.image_id : ""; mono: true }
-                Field { theme: p.theme; label: "Registered"; value: p.entry ? p.stamp(p.entry.registered_at_ms) : ""; mono: true }
-                Field { theme: p.theme; label: "Updated"; value: p.entry ? p.stamp(p.entry.updated_at_ms) + "  (revision " + p.entry.revision + ")" : ""; mono: true }
-            }
+            TrustPlate { theme: p.theme; width: parent.width; resolved: p.resolved; program: p.program }
+
+            Text { text: "Interface (IDL)"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
+            IdlPanel { theme: p.theme; width: parent.width; idl: p.resolved ? p.resolved.idl : null }
 
             Text { text: "Source and build"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
             Column {
@@ -213,9 +175,20 @@ Item {
                 Field { theme: p.theme; label: "IDL SHA-256"; value: p.entry ? p.entry.idl_sha256 : ""; mono: true }
             }
 
+            Text { text: "Registration details"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
+            Column {
+                width: parent.width
+                Field { theme: p.theme; label: "Author account"; value: p.entry ? p.entry.author : ""; mono: true }
+                Field { theme: p.theme; label: "Program ID"; value: p.entry ? p.entry.program : ""; mono: true }
+                Field { theme: p.theme; label: "Image ID"; value: p.entry ? p.entry.image_id : ""; mono: true }
+                Field { theme: p.theme; label: "Loader header"; value: p.resolved && p.resolved.header_immutable === true ? "immutable" : "" }
+                Field { theme: p.theme; label: "Registered"; value: p.entry ? p.stamp(p.entry.registered_at_ms) : ""; mono: true }
+                Field { theme: p.theme; label: "Updated"; value: p.entry ? p.stamp(p.entry.updated_at_ms) + "  (revision " + p.entry.revision + ")" : ""; mono: true }
+            }
+
             Row {   // the count is set in the sans: the display face has old-style numerals that read as letters
                 spacing: theme.s2
-                Text { text: "Third-party entries"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
+                Text { text: "Other descriptions"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
                 Text {
                     visible: p.resolved !== null
                     y: theme.s4 + 6
@@ -267,41 +240,6 @@ Item {
                     }
                 }
             }
-
-            Text { text: "Interface (IDL)"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
-            IdlPanel { theme: p.theme; width: parent.width; idl: p.resolved ? p.resolved.idl : null }
-
-            Text { text: "Verify this program"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
-            Text {
-                width: Math.min(parent.width, 640)
-                text: "Verification rebuilds the program from its source with the CLI. A match proves the source builds to the image the loader holds. It does not prove the code is safe."
-                color: theme.textMuted
-                font.pixelSize: theme.sizeBody
-                wrapMode: Text.Wrap
-            }
-            Row {
-                visible: p.mark !== null
-                width: parent.width
-                spacing: theme.s4
-                TrustSeal { id: seal; theme: p.theme; verdict: "match"; size: theme.sealLg; label: "Verified match on this machine"; anchors.verticalCenter: parent.verticalCenter }
-                Column {
-                    width: parent.width - seal.width - theme.s4
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: theme.s1
-                    Text { text: "Verified match"; color: theme.ok; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
-                    Text {
-                        width: parent.width
-                        text: p.mark ? "Rebuilt on this machine from commit " + p.mark.commit.slice(0, 12) + " with " + p.mark.builder + ", on "
-                            + new Date(p.mark.at_ms).toISOString().slice(0, 10) + ". The image ID equals the one the loader holds now." : ""
-                        color: theme.textMuted
-                        font.pixelSize: theme.sizeBody
-                        wrapMode: Text.Wrap
-                        textFormat: Text.PlainText
-                    }
-                }
-            }
-            Text { visible: p.mark === null; text: "Not verified on this machine."; color: theme.textMuted; font.pixelSize: theme.sizeBody }
-            CopyBlock { theme: p.theme; width: parent.width; command: "lez-registry verify " + p.program }
         }
 
         Rectangle {

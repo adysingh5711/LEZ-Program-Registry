@@ -22,6 +22,18 @@ Item {
             build: { builder: "risczero/risc0-guest-builder:r0.1.88", manifest_path: "program/Cargo.toml", bin: "counter", features: "", locked: true },
             registered_at_ms: 1760000000000, updated_at_ms: 1761000000000, revision: 3, seq: 4 }
     }
+    // The six verdicts of docs/integrate.md "Local verdict": ids "v-<verdict>" (and pA, a match) map to a verdict name.
+    function verdictOf(program) { return program === pA ? "match" : program.indexOf("v-") === 0 ? program.slice(2) : "unverified" }
+    function localResult(v, program) {   // the nine keys, or null for stale and unverified
+        if (v === "stale" || v === "unverified" || v === "quantum") return null
+        var hex = "cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34"
+        var r = { verdict: v, at_ms: 1761500000000, image_id: "ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12",
+            commit: "0123456789abcdef0123456789abcdef01234567", builder: "risczero/risc0-guest-builder:r0.1.88",
+            rebuilt_image_id: v === "match" || v === "mismatch" ? hex : null, elf: false, reason: null, reason_text: null }
+        if (v === "mismatch") { r.reason = "image-id-differs"; r.reason_text = "The rebuilt image ID differs from the one on chain." }
+        if (v === "source-unavailable") { r.reason = "archive-not-found"; r.reason_text = "The storage node did not return the source archive." }
+        return r
+    }
     function mock(method, args, done) {
         if (method === "resolveProgram" && args.program === "slow") return          // never answers: the loading state
         if (method === "listEntries" || method === "searchEntries") {
@@ -34,21 +46,22 @@ Item {
             if (args.program === "nothing") { done({ registered: false, entry: null, kind: null, freshness: "no-program", third_party_count: 0, header_immutable: false, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "no-program", verified: false } }); return }
             if (args.program === "bad") { done("error: sequencer unreachable: connection refused"); return }
             if (args.program === "layout") { done({ registered: false, entry: null, kind: null, freshness: "unknown", third_party_count: 0, header_immutable: false, unsupported_layout: 9, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "unknown", verified: false } }); return }
-            var good = args.program === pA     // pA: IDL available and a local mark. Anything else: a corrupt IDL, not verified.
+            var v = verdictOf(args.program)     // pA and the "v-<verdict>" ids carry a verdict; anything else is unverified with a corrupt IDL
+            var good = v !== "unverified" || args.program === "v-unverified"
             var e = entry("deployer", args.program, "counter", "Alice")
-            var fresh = args.program === "stale" ? "stale" : args.program === "cached" ? "unknown" : "fresh"
+            var fresh = v === "stale" || args.program === "stale" ? "stale" : args.program === "cached" ? "unknown" : "fresh"
             var idl = good || args.program === "plain" ? { status: "available", idl: idlDoc } : args.program === "stale" ? { status: "unresolvable", reason: "storage node has no such content" } : { status: "parse-error", reason: "expected value at line 1 column 1" }
             if (args.program === "hostile") {   // untrusted chain text: markup, a very long name, no spaces
                 e.name = "<b>bold</b><img src='http://127.0.0.1:9/x.png'/> " + "very-long-program-name-without-breaks-".repeat(5)
                 e.author_label = "<i>Mallory</i>"; e.version = "<u>9.9.9</u>"
                 e.description = "<h1>Not a heading</h1> <a href='http://example.org'>not a link</a> " + "unbroken".repeat(30)
                 e.tags = ["<b>x</b>", "a-tag-with-no-breaks-" + "z".repeat(60)]
+                e.build.builder = "<b>builder</b> " + "x".repeat(80)
             }
             done({ registered: true, entry: e, kind: "deployer", freshness: fresh, third_party_count: 1, header_immutable: false, unsupported_layout: null,
-                idl: idl, source: args.program === "cached" ? { cache_age_secs: 7300 } : "live", label: { text: "counter", kind: "deployer", freshness: fresh, verified: good } })
-        } else if (method === "localMark")
-            done({ mark: args.program === pA ? { image_id: "ab12", commit: "0123456789abcdef0123456789abcdef01234567", builder: "risczero/risc0-guest-builder:r0.1.88", at_ms: 1761500000000 } : null })
-        else if (method === "thirdPartyEntries")
+                idl: idl, source: args.program === "cached" ? { cache_age_secs: 7300 } : "live",
+                label: { text: "counter", kind: "deployer", freshness: fresh, verified: v === "match", verdict: v }, local_result: localResult(v, args.program) })
+        } else if (method === "thirdPartyEntries")
             done({ count: 1, entries: [entry("third-party", args.program, "counter notes", "Carol")] })
         else if (method === "getConfig")
             done({ config: cfg, config_path: "/home/user/.config/lez-registry/config.json" })
@@ -92,6 +105,11 @@ Item {
         ["04b-entry-idl-available", tall, "02-entry-idl-available", go("plain")],
         ["05-entry-idl-unavailable", tall, "03-entry-idl-unavailable", go(pB)],
         ["06-entry-stale-idl-unresolvable", tall, "", go("stale")],
+        ["06b-entry-mismatch", tall, "", go("v-mismatch")],
+        ["06c-entry-build-failed", tall, "", go("v-build-failed")],
+        ["06d-entry-source-unavailable", tall, "", go("v-source-unavailable")],
+        ["06e-entry-unverified", tall, "", go("v-unverified")],
+        ["06f-entry-stale-verdict", tall, "", go("v-stale")],
         ["07-entry-cached-unknown", tall, "", go("cached")],
         ["08-entry-hostile-text", tall, "", go("hostile")],
         ["09-entry-loading", 800, "", go("slow")],
