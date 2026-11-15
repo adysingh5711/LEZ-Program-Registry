@@ -11,6 +11,8 @@ fn fields(name: &str) -> EntryFields {
         tags: vec!["demo".into()],
         idl_cid: "zDv".into(),
         idl_sha256: [4; 32],
+        listing_cid: String::new(),
+        listing_sha256: [0; 32],
         image_id: [2; 32],
         source_url: "https://example.org".into(),
         source_commit: "ab".repeat(20),
@@ -72,6 +74,43 @@ fn happy_path() {
         (1, Some(id(P)), Some(id(P)))
     );
     assert_eq!(c.account(id(A)).unwrap().author_count, 2);
+}
+
+#[test]
+fn register_copies_the_listing() {
+    let mut c = Chain::new(&[id(A), id(P)]);
+    let mut f = fields("counter");
+    (f.listing_cid, f.listing_sha256) = ("zList".into(), [7; 32]);
+    let msg = Input::Public(Msg::Register {
+        kind: Kind::Deployer,
+        program: id(P),
+        fields: f,
+        now_ms: 1_000,
+    });
+    c.send(id(A), msg).unwrap();
+    let e = c.account(id(P)).unwrap().canonical.unwrap();
+    assert_eq!(
+        (e.listing_cid.as_str(), e.listing_sha256),
+        ("zList", [7; 32])
+    );
+}
+
+#[test]
+fn over_long_listing_cid_is_field_too_long() {
+    let mut c = Chain::new(&[id(A), id(P)]);
+    let mut f = fields("counter");
+    f.listing_cid = "a".repeat(registry_core::limits::LISTING_CID + 1);
+    let msg = Input::Public(Msg::Register {
+        kind: Kind::Deployer,
+        program: id(P),
+        fields: f,
+        now_ms: 1_000,
+    });
+    assert_eq!(
+        c.send(id(A), msg).err(),
+        Some(RegError::FieldTooLong("listing_cid"))
+    );
+    assert!(c.account(id(P)).is_none());
 }
 
 #[test]

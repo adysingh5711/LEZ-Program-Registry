@@ -43,13 +43,16 @@ fn entry() -> impl Strategy<Value = Entry> {
     );
     let nums = (any::<u64>(), any::<u64>(), any::<u32>(), any::<u64>());
     let links = (of(aid()), of(aid()), of(aid()));
-    (ids, text, src, nums, links).prop_map(|(i, t, s, n, l)| Entry {
+    let listing = (".{0,20}", any::<[u8; 32]>());
+    (ids, text, src, nums, links, listing).prop_map(|(i, t, s, n, l, li)| Entry {
         layout: LAYOUT,
         kind: i.0,
         program: i.1,
         image_id: i.2,
         author: i.3,
         idl_sha256: i.4,
+        listing_cid: li.0,
+        listing_sha256: li.1,
         name: t.0,
         version: t.1,
         author_label: t.2,

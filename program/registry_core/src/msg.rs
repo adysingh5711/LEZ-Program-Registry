@@ -33,6 +33,10 @@ pub struct EntryFields {
     /// SHA-256 of that archive.
     pub source_sha256: Option<[u8; 32]>,
     pub build: BuildConfig,
+    /// Listing manifest pointer, a Logos Storage CID. Empty means no listing. Max 128 bytes.
+    pub listing_cid: String,
+    /// SHA-256 of the canonical listing manifest.
+    pub listing_sha256: [u8; 32],
 }
 
 /// Public messages, sent by a transaction to the author actor `(A, REG)`.

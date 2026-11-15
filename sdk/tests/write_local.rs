@@ -22,6 +22,8 @@ fn fields(name: &str) -> EntryFields {
         tags: vec!["test".into()],
         idl_cid: "zDvZRwzkTestCid".into(),
         idl_sha256: [3; 32],
+        listing_cid: String::new(),
+        listing_sha256: [0; 32],
         image_id: [4; 32],
         source_url: "https://example.invalid/repo".into(),
         source_commit: "abc123".into(),

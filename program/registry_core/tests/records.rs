@@ -18,6 +18,8 @@ fn entry(kind: Kind) -> Entry {
         tags: vec!["demo".into(), "counter".into()],
         idl_cid: "zDvZRwzm".into(),
         idl_sha256: [4; 32],
+        listing_cid: "zListing".into(),
+        listing_sha256: [7; 32],
         source_url: "https://example.org/counter".into(),
         source_commit: "ab".repeat(20),
         source_cid: Some("zDvZsrc".into()),
@@ -77,11 +79,107 @@ fn wrong_tag() {
 
 #[test]
 fn unknown_layout() {
+    assert_eq!(LAYOUT, 2);
     for s in all() {
-        let mut b = encode_record(&s);
-        b[1] = 2;
-        assert_eq!(decode_record(&b), Err(DecodeError::UnsupportedLayout(2)));
+        for n in [0, 1, 3] {
+            let mut b = encode_record(&s);
+            b[1] = n;
+            assert_eq!(decode_record(&b), Err(DecodeError::UnsupportedLayout(n)));
+        }
     }
+}
+
+/// Offset of the listing pair in an encoded record: the 4-byte length and the 32-byte hash. The
+/// marker hash is unique in `entry()`, so the search is exact.
+fn listing_at(b: &[u8], cid_len: usize) -> usize {
+    let hash = b.windows(32).position(|w| w == [0xEE; 32]).unwrap();
+    hash - cid_len - 4
+}
+
+#[test]
+fn old_layout_1_bytes_are_refused_cleanly() {
+    // A layout 1 record is a layout 2 record without the listing pair, with layout bytes of 1.
+    for s in all().into_iter().take(2) {
+        let s = match s {
+            State::Account(mut a) => {
+                let e = a.canonical.as_mut().unwrap();
+                (e.listing_cid, e.listing_sha256) = (String::new(), [0xEE; 32]);
+                State::Account(a)
+            }
+            State::ThirdParty(mut e) => {
+                (e.listing_cid, e.listing_sha256) = (String::new(), [0xEE; 32]);
+                State::ThirdParty(e)
+            }
+            r => r,
+        };
+        let mut b = encode_record(&s);
+        let at = listing_at(&b, 0);
+        b.drain(at..at + 36);
+        b[1] = 1;
+        assert_eq!(decode_record(&b), Err(DecodeError::UnsupportedLayout(1)));
+        // even with the layout byte forced to 2, the short body is malformed, not a panic
+        b[1] = LAYOUT;
+        assert!(matches!(decode_record(&b), Err(DecodeError::Malformed(_))));
+    }
+}
+
+#[test]
+fn non_utf8_listing_cid_is_malformed() {
+    let mut e = entry(Kind::ThirdParty);
+    (e.listing_cid, e.listing_sha256) = ("zA".into(), [0xEE; 32]);
+    let mut b = encode_record(&State::ThirdParty(e));
+    let at = listing_at(&b, 2);
+    assert_eq!(&b[at..at + 6], &[2, 0, 0, 0, b'z', b'A']);
+    b[at + 4] = 0xFF;
+    assert!(matches!(decode_record(&b), Err(DecodeError::Malformed(_))));
+}
+
+/// Every text field at its limit (`limits.rs`), every option set.
+fn max_entry() -> Entry {
+    use registry_core::limits::*;
+    let s = |n: usize| "x".repeat(n);
+    Entry {
+        name: s(NAME),
+        version: s(VERSION),
+        author_label: s(AUTHOR_LABEL),
+        description: s(DESCRIPTION),
+        tags: vec![s(TAG); TAGS],
+        idl_cid: s(IDL_CID),
+        listing_cid: s(LISTING_CID),
+        source_url: s(SOURCE_URL),
+        source_commit: s(SOURCE_COMMIT),
+        source_cid: Some(s(SOURCE_CID)),
+        build: BuildConfig {
+            builder: s(BUILDER),
+            manifest_path: s(MANIFEST_PATH),
+            bin: s(BIN),
+            features: s(FEATURES),
+            locked: true,
+        },
+        prev_by_author: Some(id(9)),
+        prev_third_party: Some(id(9)),
+        ..entry(Kind::ThirdParty)
+    }
+}
+
+#[test]
+fn largest_entry_size() {
+    let e = max_entry();
+    let entry_len = borsh::to_vec(&e).unwrap().len();
+    // ADR-29: 2,176 bytes at layout 1, plus 4 + 128 + 32 for the listing pair.
+    assert_eq!(entry_len, 2_340);
+    let tp = encode_record(&State::ThirdParty(e.clone()));
+    assert_eq!(tp.len(), 2_341);
+    let slot = encode_record(&State::Account(AccountRecord {
+        layout: LAYOUT,
+        canonical: Some(e.clone()),
+        tp_head: Some(id(8)),
+        tp_count: u32::MAX,
+        author_head: Some(id(8)),
+        author_count: u32::MAX,
+    }));
+    assert_eq!(slot.len(), 2_417);
+    assert_eq!(decode_record(&tp), Ok(State::ThirdParty(e)));
 }
 
 #[test]

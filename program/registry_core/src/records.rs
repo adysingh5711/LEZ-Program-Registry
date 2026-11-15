@@ -8,7 +8,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 
 /// The only layout version that this crate reads and writes. Every record carries it right after
 /// the tag, so a reader can refuse a newer layout before it parses the rest.
-pub const LAYOUT: u8 = 1;
+pub const LAYOUT: u8 = 2;
 
 /// A LEZ account id. The generator types this name as `account_id`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, BorshSerialize, BorshDeserialize)]
@@ -116,6 +116,10 @@ pub struct Entry {
     /// SHA-256 of that archive.
     pub source_sha256: Option<[u8; 32]>,
     pub build: BuildConfig,
+    /// Listing manifest pointer, a Logos Storage CID. Empty means no listing. Max 128 bytes.
+    pub listing_cid: String,
+    /// SHA-256 of the canonical listing manifest. Ignored when `listing_cid` is empty.
+    pub listing_sha256: [u8; 32],
     /// Chain-enforced window time of the registration, in ms.
     pub registered_at_ms: u64,
     /// Same, for the last update.

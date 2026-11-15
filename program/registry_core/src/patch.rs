@@ -27,6 +27,9 @@ pub struct Patch {
     pub source_cid: Option<String>,
     pub source_sha256: Option<[u8; 32]>,
     pub build: Option<BuildConfig>,
+    /// Max 128 bytes. An empty string clears the listing.
+    pub listing_cid: Option<String>,
+    pub listing_sha256: Option<[u8; 32]>,
 }
 
 /// Checks every set field against the limits. Needs no entry, so the author hop can refuse early.
@@ -54,6 +57,9 @@ pub fn check_patch(p: &Patch) -> Result<(), LimitError> {
     if let Some(v) = &p.build {
         check_build(v)?;
     }
+    if let Some(v) = &p.listing_cid {
+        check_listing_cid(v)?;
+    }
     Ok(())
 }
 
@@ -73,7 +79,9 @@ pub fn apply_patch(e: &mut Entry, p: Patch) -> Result<(), LimitError> {
         image_id,
         source_url,
         source_commit,
-        build
+        build,
+        listing_cid,
+        listing_sha256
     );
     if let Some(v) = p.source_cid {
         e.source_cid = Some(v);

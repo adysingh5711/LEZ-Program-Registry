@@ -11,6 +11,8 @@ fn fields(name: &str) -> EntryFields {
         tags: vec![],
         idl_cid: "zDv".into(),
         idl_sha256: [4; 32],
+        listing_cid: String::new(),
+        listing_sha256: [0; 32],
         image_id: [2; 32],
         source_url: "https://example.org".into(),
         source_commit: "ab".repeat(20),
@@ -94,6 +96,42 @@ fn author_updates_deployer_entry() {
     c.send(id(A), upd(Kind::Deployer, id(P), bump(), 6_000))
         .unwrap();
     assert_eq!(entry_at(&c, id(P)).revision, 2);
+}
+
+#[test]
+fn update_sets_and_clears_the_listing() {
+    let mut c = Chain::new(&[id(A), id(P)]);
+    c.send(id(A), reg(Kind::Deployer, id(P))).unwrap();
+    let listing = |cid: &str, h: [u8; 32]| Patch {
+        listing_cid: Some(cid.into()),
+        listing_sha256: Some(h),
+        ..Patch::default()
+    };
+    c.send(
+        id(A),
+        upd(Kind::Deployer, id(P), listing("zList", [7; 32]), 5_000),
+    )
+    .unwrap();
+    let e = entry_at(&c, id(P));
+    assert_eq!(
+        (e.listing_cid.as_str(), e.listing_sha256),
+        ("zList", [7; 32])
+    );
+    assert_eq!((e.revision, e.updated_at_ms), (1, 5_000));
+    // a patch without the pair leaves it alone
+    c.send(id(A), upd(Kind::Deployer, id(P), bump(), 6_000))
+        .unwrap();
+    assert_eq!(entry_at(&c, id(P)).listing_cid, "zList");
+    c.send(
+        id(A),
+        upd(Kind::Deployer, id(P), listing("", [0; 32]), 7_000),
+    )
+    .unwrap();
+    let e = entry_at(&c, id(P));
+    assert_eq!(
+        (e.listing_cid.as_str(), e.listing_sha256, e.revision),
+        ("", [0; 32], 3)
+    );
 }
 
 #[test]

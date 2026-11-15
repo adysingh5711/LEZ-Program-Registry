@@ -93,6 +93,8 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
         tags: c.tags,
         idl_cid,
         idl_sha256,
+        listing_cid: String::new(),
+        listing_sha256: [0; 32],
         image_id,
         source_url: c.source_url,
         source_commit: c.commit,

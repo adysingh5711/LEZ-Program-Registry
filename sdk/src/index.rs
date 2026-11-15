@@ -8,7 +8,7 @@ use crate::chain::Chain;
 use crate::config::{Config, Id};
 use crate::error::SdkError;
 use crate::loader::read_header;
-use registry_core::{AccountId, Entry, State, decode_record, handler::root_addr};
+use registry_core::{AccountId, Entry, LAYOUT, State, decode_record, handler::root_addr};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -261,7 +261,8 @@ fn parse(bytes: &[u8]) -> Option<Index> {
     let mut entries = BTreeMap::new();
     for (seq, r) in f.entries {
         let entry = Entry::try_from_slice(&hex::decode(&r.entry).ok()?).ok()?;
-        if entry.seq != seq {
+        // a row of an older layout may still parse by chance: refuse it, the caller rebuilds
+        if entry.seq != seq || entry.layout != LAYOUT {
             return None;
         }
         let live_image_id = match &r.live_image_id {
@@ -359,6 +360,8 @@ mod tests {
             tags: vec!["t".into()],
             idl_cid: String::new(),
             idl_sha256: [0; 32],
+            listing_cid: String::new(),
+            listing_sha256: [0; 32],
             source_url: String::new(),
             source_commit: String::new(),
             source_cid: None,
@@ -525,6 +528,30 @@ mod tests {
         assert_eq!(load(&path).entries.len(), 3);
         fs::write(&path, b"garbage").unwrap();
         assert!(load(&path).entries.is_empty() && !path.exists());
+    }
+
+    #[test]
+    fn layout_1_row_makes_the_index_rebuild() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("idx.json");
+        let c = Counting::default();
+        plant(&c.inner, 0, 2);
+        sync_at(&c, &cfg(), false, &path).unwrap();
+        // a layout 1 row: the same entry without the listing pair, layout byte 1
+        let mut f: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let row = &mut f["entries"]["0"]["entry"];
+        let mut b = hex::decode(row.as_str().unwrap()).unwrap();
+        let tail = 8 + 8 + 4 + 8 + 1 + 1 + 1; // times, revision, seq, three None pointers
+        let at = b.len() - tail - 36;
+        assert_eq!(&b[at..at + 36], &[0; 36]);
+        b.drain(at..at + 36);
+        b[0] = 1;
+        *row = hex::encode(b).into();
+        fs::write(&path, serde_json::to_vec(&f).unwrap()).unwrap();
+        assert!(load(&path).entries.is_empty() && !path.exists());
+        c.reset();
+        let i = sync_at(&c, &cfg(), false, &path).unwrap();
+        assert_eq!((i.entries.len(), c.reset().1), (2, 2));
     }
 
     #[test]

@@ -14,6 +14,8 @@ fn fields() -> EntryFields {
         tags: vec![],
         idl_cid: "zDv".into(),
         idl_sha256: [4; 32],
+        listing_cid: String::new(),
+        listing_sha256: [0; 32],
         image_id: [2; 32],
         source_url: String::new(),
         source_commit: String::new(),

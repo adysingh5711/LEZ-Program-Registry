@@ -194,6 +194,8 @@ fn register(
         source_cid: f.source_cid,
         source_sha256: f.source_sha256,
         build: f.build,
+        listing_cid: f.listing_cid,
+        listing_sha256: f.listing_sha256,
         registered_at_ms: now_ms,
         updated_at_ms: now_ms,
         revision: 0,

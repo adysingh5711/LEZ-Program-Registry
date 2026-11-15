@@ -419,6 +419,8 @@ mod tests {
             tags: vec![],
             idl_cid: idl_cid.clone(),
             idl_sha256: idl_h,
+            listing_cid: String::new(),
+            listing_sha256: [0; 32],
             source_url: String::new(),
             source_commit: "c".into(),
             source_cid: Some(src_cid.clone()),

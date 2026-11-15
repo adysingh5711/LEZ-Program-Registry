@@ -30,7 +30,7 @@ echo "$LIST" | grep -q "$LABEL" || { wallet account new public --label "$LABEL" 
   || fail "cannot create wallet account $LABEL"; LIST=$(wallet account list 2>&1); }
 AUTHOR=$(echo "$LIST" | grep "$LABEL" | grep -o 'Public/[1-9A-HJ-NP-Za-km-z]*' | head -1); AUTHOR=${AUTHOR#Public/}
 
-FIELDS='{"name":"spel-e2e","version":"0.0.1","author_label":"e2e","description":"spel send e2e","tags":[],"idl_cid":"","idl_sha256":"'$(printf 0%.0s $(seq 64))'","image_id":"'$(cat "$REPO/artifacts/image_id.txt")'","source_url":"","source_commit":"","source_cid":"none","source_sha256":"none","build":{"builder":"","manifest_path":"","bin":"","features":"","locked":true}}'
+FIELDS='{"name":"spel-e2e","version":"0.0.1","author_label":"e2e","description":"spel send e2e","tags":[],"idl_cid":"","idl_sha256":"'$(printf 0%.0s $(seq 64))'","image_id":"'$(cat "$REPO/artifacts/image_id.txt")'","source_url":"","source_commit":"","source_cid":"none","source_sha256":"none","build":{"builder":"","manifest_path":"","bin":"","features":"","locked":true},"listing_cid":"","listing_sha256":"'$(printf 0%.0s $(seq 64))'"}'
 cd "$CFG"
 OUT=$("$REPO/scripts/spel.sh" send --root "$AUTHOR" --signer "$AUTHOR" -- register \
   --kind ThirdParty --program "$ID" --fields "$FIELDS" --now-ms "$(date +%s)000" 2>&1)

@@ -292,6 +292,8 @@ mod tests {
             tags: vec![],
             idl_cid: String::new(),
             idl_sha256: [0; 32],
+            listing_cid: String::new(),
+            listing_sha256: [0; 32],
             source_url: String::new(),
             source_commit: "abc".into(),
             source_cid: Some(blobs.put(&tar).unwrap()),

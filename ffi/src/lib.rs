@@ -406,6 +406,8 @@ mod tests {
             tags: vec!["demo".into()],
             idl_cid: idl_cid.into(),
             idl_sha256,
+            listing_cid: String::new(),
+            listing_sha256: [0; 32],
             source_url: String::new(),
             source_commit: "abc".into(),
             source_cid: None,

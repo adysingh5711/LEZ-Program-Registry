@@ -18,6 +18,8 @@ fn fields() -> EntryFields {
         tags: vec!["demo".into()],
         idl_cid: "zDv".into(),
         idl_sha256: [4; 32],
+        listing_cid: String::new(),
+        listing_sha256: [0; 32],
         image_id: [2; 32],
         source_url: "https://example.org".into(),
         source_commit: "ab".repeat(20),

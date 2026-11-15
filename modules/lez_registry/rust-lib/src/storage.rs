@@ -373,15 +373,16 @@ mod tests {
     /// What `getIdl` runs inside the module: `fetch_idl_at` over `ModuleBlobs`.
     #[test]
     fn getidl_through_a_mocked_storage_module_is_available_and_a_timeout_is_unresolvable() {
-        use registry_core::{AccountId, BuildConfig, Entry, Kind};
+        use registry_core::{AccountId, BuildConfig, Entry, Kind, LAYOUT};
         use registry_sdk::{idl::fetch_idl_at, idl_sha256, IdlStatus};
         let idl = br#"{"name":"counter"}"#;
         let e = Entry {
-            layout: 1, kind: Kind::Deployer, program: AccountId([1; 32]), image_id: [2; 32], author: AccountId([3; 32]),
+            layout: LAYOUT, kind: Kind::Deployer, program: AccountId([1; 32]), image_id: [2; 32], author: AccountId([3; 32]),
             name: "n".into(), version: "1".into(), author_label: "a".into(), description: "d".into(), tags: vec![],
             idl_cid: "zCID".into(), idl_sha256: idl_sha256(idl).unwrap(), source_url: String::new(),
             source_commit: "c".into(), source_cid: None, source_sha256: None,
             build: BuildConfig { builder: "b".into(), manifest_path: "m".into(), bin: "x".into(), features: String::new(), locked: true },
+            listing_cid: String::new(), listing_sha256: [0; 32],
             registered_at_ms: 0, updated_at_ms: 0, revision: 0, seq: 0, prev_global: None, prev_by_author: None, prev_third_party: None,
         };
         let ok = Short(ModuleBlobs::new(Mock::new(true, Some(idl))));

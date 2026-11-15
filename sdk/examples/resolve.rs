@@ -123,6 +123,8 @@ mod demo {
             tags: vec![],
             idl_cid,
             idl_sha256,
+            listing_cid: String::new(),
+            listing_sha256: [0; 32],
             source_url: String::new(),
             source_commit: String::new(),
             source_cid: None,

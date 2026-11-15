@@ -490,6 +490,8 @@ mod marks_tests {
             tags: vec![],
             idl_cid: String::new(),
             idl_sha256: [0; 32],
+            listing_cid: String::new(),
+            listing_sha256: [0; 32],
             source_url: String::new(),
             source_commit: "abc".into(),
             source_cid: None,
@@ -733,6 +735,21 @@ mod marks_tests {
             let counts = matches!(v, TrustState::Match | TrustState::Mismatch);
             assert_eq!(get(&bumped, &p).is_some(), counts, "{v:?}");
         }
+    }
+
+    #[test]
+    fn listing_is_not_part_of_the_claim() {
+        let (_d, p) = dir();
+        let e = entry();
+        let listed = Entry {
+            listing_cid: "zList".into(),
+            listing_sha256: [7; 32],
+            revision: e.revision + 1,
+            ..e.clone()
+        };
+        assert_eq!(claim(&listed), claim(&e));
+        put(&e, &out(TrustState::Match, None, false), 1, &p);
+        assert_eq!(get(&listed, &p).unwrap().verdict, TrustState::Match);
     }
 
     #[test]

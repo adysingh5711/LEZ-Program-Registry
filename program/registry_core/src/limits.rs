@@ -17,6 +17,7 @@ pub const BUILDER: usize = 96;
 pub const MANIFEST_PATH: usize = 128;
 pub const BIN: usize = 64;
 pub const FEATURES: usize = 128;
+pub const LISTING_CID: usize = 128;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LimitError {
@@ -85,6 +86,9 @@ pub fn check_tags(t: &[String]) -> Result<(), LimitError> {
 pub fn check_idl_cid(s: &str) -> Result<(), LimitError> {
     max(s, IDL_CID, "idl_cid")
 }
+pub fn check_listing_cid(s: &str) -> Result<(), LimitError> {
+    max(s, LISTING_CID, "listing_cid")
+}
 pub fn check_source(url: &str, commit: &str, cid: Option<&str>) -> Result<(), LimitError> {
     max(url, SOURCE_URL, "source_url")?;
     max(commit, SOURCE_COMMIT, "source_commit")?;
@@ -105,5 +109,6 @@ pub fn validate_fields(f: &EntryFields) -> Result<(), LimitError> {
     check_tags(&f.tags)?;
     check_idl_cid(&f.idl_cid)?;
     check_source(&f.source_url, &f.source_commit, f.source_cid.as_deref())?;
-    check_build(&f.build)
+    check_build(&f.build)?;
+    check_listing_cid(&f.listing_cid)
 }

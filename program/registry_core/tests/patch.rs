@@ -19,6 +19,8 @@ fn entry() -> Entry {
         tags: vec!["demo".into()],
         idl_cid: "zDv".into(),
         idl_sha256: [4; 32],
+        listing_cid: String::new(),
+        listing_sha256: [0; 32],
         source_url: "https://example.org".into(),
         source_commit: "ab".repeat(20),
         source_cid: None,
@@ -141,6 +143,66 @@ fn patch_limit_boundaries() {
         tags: Some(vec![s]),
         ..Default::default()
     });
+    expect_edge(LISTING_CID, |s| Patch {
+        listing_cid: Some(s),
+        ..Default::default()
+    });
+}
+
+#[test]
+fn patch_listing_set_leave_alone_clear() {
+    let mut e = entry();
+    let set = Patch {
+        listing_cid: Some("zList".into()),
+        listing_sha256: Some([7; 32]),
+        ..Default::default()
+    };
+    apply_patch(&mut e, set).unwrap();
+    assert_eq!(
+        (e.listing_cid.as_str(), e.listing_sha256),
+        ("zList", [7; 32])
+    );
+    // None leaves both alone
+    apply_patch(
+        &mut e,
+        Patch {
+            version: Some("0.3.0".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        (e.listing_cid.as_str(), e.listing_sha256),
+        ("zList", [7; 32])
+    );
+    // an empty CID clears the listing
+    apply_patch(
+        &mut e,
+        Patch {
+            listing_cid: Some(String::new()),
+            listing_sha256: Some([0; 32]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!((e.listing_cid.as_str(), e.listing_sha256), ("", [0; 32]));
+    let mut want = entry();
+    want.version = "0.3.0".into();
+    assert_eq!(e, want);
+    // too long: nothing is written, the error names the field
+    let before = e.clone();
+    assert_eq!(
+        apply_patch(
+            &mut e,
+            Patch {
+                listing_cid: Some("a".repeat(LISTING_CID + 1)),
+                listing_sha256: Some([1; 32]),
+                ..Default::default()
+            }
+        ),
+        Err(LimitError::TooLong("listing_cid"))
+    );
+    assert_eq!(e, before);
 }
 
 #[test]

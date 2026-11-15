@@ -10,6 +10,8 @@ fn fields() -> EntryFields {
         tags: vec!["demo".into()],
         idl_cid: "zDv".into(),
         idl_sha256: [1; 32],
+        listing_cid: String::new(),
+        listing_sha256: [0; 32],
         image_id: [2; 32],
         source_url: "https://example.org".into(),
         source_commit: "ab".repeat(20),
@@ -56,6 +58,18 @@ fn limits_string_boundaries() {
     edge(MANIFEST_PATH, |f, s| f.build.manifest_path = s);
     edge(BIN, |f, s| f.build.bin = s);
     edge(FEATURES, |f, s| f.build.features = s);
+    edge(LISTING_CID, |f, s| f.listing_cid = s);
+}
+
+#[test]
+fn limits_listing_cid_names_itself() {
+    let mut f = fields();
+    f.listing_cid = "a".repeat(LISTING_CID + 1);
+    assert_eq!(validate_fields(&f), Err(LimitError::TooLong("listing_cid")));
+    // empty means no listing; the chain does not tie the hash to the CID
+    f.listing_cid.clear();
+    f.listing_sha256 = [9; 32];
+    assert_eq!(validate_fields(&f), Ok(()));
 }
 
 #[test]
