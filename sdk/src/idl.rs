@@ -46,46 +46,79 @@ pub fn fetch_idl_at(blobs: Option<&dyn Blobs>, entry: &Entry, cache: Option<&Pat
     if entry.idl_cid.is_empty() {
         return IdlStatus::Unresolvable("the entry has no IDL".into());
     }
-    let file = cache.map(|d| d.join(hex::encode(entry.idl_sha256)));
+    let (cid, want) = (&entry.idl_cid, &entry.idl_sha256);
+    match fetch_checked(blobs, cid, want, cache, MAX_BYTES, TIMEOUT, true) {
+        Fetched::Bytes(good) => parse(&good),
+        Fetched::Unresolvable(r) => IdlStatus::Unresolvable(r),
+        Fetched::TooLarge(n) => {
+            IdlStatus::Unresolvable(format!("content is {n} bytes, cap is {MAX_BYTES}"))
+        }
+        Fetched::HashMismatch => IdlStatus::HashMismatch,
+        Fetched::NotConfigured => IdlStatus::NotConfigured,
+    }
+}
+
+/// What `fetch_checked` found. The JSON parse is the caller's.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Fetched {
+    /// Bytes whose SHA-256 matches (or, with `canonical`, whose canonical form matches).
+    Bytes(Vec<u8>),
+    /// The node could not give the content; the node's own words.
+    Unresolvable(String),
+    /// The node gave more than the cap, with this length.
+    TooLarge(usize),
+    HashMismatch,
+    NotConfigured,
+}
+
+/// The fetch rules shared by the IDL and the listing (ADR-21): the cache keyed by SHA-256 first,
+/// then the user's node under a size cap and a timeout. The hash is checked before the bytes are
+/// returned, and the cache is written only after it matches. `canonical` also accepts content
+/// that matches in canonical JSON form (the IDL rule); the listing blobs are raw bytes only.
+pub(crate) fn fetch_checked(
+    blobs: Option<&dyn Blobs>,
+    cid: &str,
+    want: &[u8; 32],
+    cache: Option<&Path>,
+    max: usize,
+    timeout: Duration,
+    canonical: bool,
+) -> Fetched {
+    let file = cache.map(|d| d.join(hex::encode(want)));
     // An unreadable, oversized or corrupt cache file is a miss, not an error.
     if let Some(Ok(b)) = file.as_ref().map(fs::read)
-        && let Some(good) = verified(&b, &entry.idl_sha256)
+        && let Some(good) = verified(&b, want, max, canonical)
     {
-        return parse(&good);
+        return Fetched::Bytes(good);
     }
     let Some(blobs) = blobs else {
-        return IdlStatus::NotConfigured;
+        return Fetched::NotConfigured;
     };
-    let bytes = match blobs.get(&entry.idl_cid, MAX_BYTES, TIMEOUT) {
-        Ok(b) if b.len() <= MAX_BYTES => b,
-        Ok(b) => {
-            return IdlStatus::Unresolvable(format!(
-                "content is {} bytes, cap is {MAX_BYTES}",
-                b.len()
-            ));
-        }
-        Err(BlobError::NotConfigured) => return IdlStatus::NotConfigured,
-        Err(BlobError::Unresolvable(r)) => return IdlStatus::Unresolvable(r),
+    let bytes = match blobs.get(cid, max, timeout) {
+        Ok(b) if b.len() <= max => b,
+        Ok(b) => return Fetched::TooLarge(b.len()),
+        Err(BlobError::NotConfigured) => return Fetched::NotConfigured,
+        Err(BlobError::Unresolvable(r)) => return Fetched::Unresolvable(r),
     };
-    let Some(good) = verified(&bytes, &entry.idl_sha256) else {
-        return IdlStatus::HashMismatch;
+    let Some(good) = verified(&bytes, want, max, canonical) else {
+        return Fetched::HashMismatch;
     };
     if let Some(f) = &file {
         store(f, &good);
     }
-    parse(&good)
+    Fetched::Bytes(good)
 }
 
-/// The bytes to use if they are the IDL the entry names: as published, or in canonical form.
-fn verified(bytes: &[u8], want: &[u8; 32]) -> Option<Vec<u8>> {
-    if bytes.len() > MAX_BYTES {
+/// The bytes to use if they are the content the hash names: as published, or in canonical form.
+fn verified(bytes: &[u8], want: &[u8; 32], max: usize, canonical: bool) -> Option<Vec<u8>> {
+    if bytes.len() > max {
         return None;
     }
     if sha(bytes) == *want {
         return Some(bytes.to_vec());
     }
     // Well-formed JSON only: canonicalising recurses, and the depth cap is checked first.
-    if depth_ok(bytes) {
+    if canonical && depth_ok(bytes, MAX_DEPTH) {
         let canon = canonical_json(bytes).ok()?;
         return (sha(&canon) == *want).then_some(canon);
     }
@@ -93,7 +126,7 @@ fn verified(bytes: &[u8], want: &[u8; 32]) -> Option<Vec<u8>> {
 }
 
 fn parse(bytes: &[u8]) -> IdlStatus {
-    if !depth_ok(bytes) {
+    if !depth_ok(bytes, MAX_DEPTH) {
         return IdlStatus::ParseError(format!("JSON nested deeper than {MAX_DEPTH}"));
     }
     match serde_json::from_slice(bytes) {
@@ -104,7 +137,7 @@ fn parse(bytes: &[u8]) -> IdlStatus {
 
 /// Bracket depth by one pass over the bytes (no recursion), skipping strings.
 /// It does not validate JSON; the parser does that once the depth is known to be safe.
-fn depth_ok(bytes: &[u8]) -> bool {
+pub(crate) fn depth_ok(bytes: &[u8], max: usize) -> bool {
     let (mut depth, mut in_str, mut esc) = (0usize, false, false);
     for &c in bytes {
         if in_str {
@@ -120,7 +153,7 @@ fn depth_ok(bytes: &[u8]) -> bool {
             b'"' => in_str = true,
             b'[' | b'{' => {
                 depth += 1;
-                if depth > MAX_DEPTH {
+                if depth > max {
                     return false;
                 }
             }

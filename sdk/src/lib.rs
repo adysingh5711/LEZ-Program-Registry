@@ -8,6 +8,11 @@ pub use chain::{Chain, ChainError, RpcChain, TxStatus};
 pub mod error;
 pub use error::{SdkError, layout_reason, tx_reason};
 pub mod idl;
+pub mod listing;
+pub use listing::{
+    Failure, Icon, Link, Listing, ListingManifest, ManifestError, Pointer, Screenshot, cached_icon,
+    fetch_icon, fetch_listing, fetch_listing_at, icon_path, listing_cache_dir,
+};
 pub mod loader;
 pub use idl::{IdlStatus, fetch_idl};
 pub mod resolve;

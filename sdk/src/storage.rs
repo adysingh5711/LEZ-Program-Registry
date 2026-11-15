@@ -311,45 +311,95 @@ pub fn upload_archive(blobs: &dyn Blobs, bytes: &[u8]) -> Result<(Cid, [u8; 32])
 /// Outcome of pinning one CID of an entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pinned {
-    /// "idl" or "source".
+    /// "idl", "source", "listing", "icon" or "screenshot".
     pub what: &'static str,
     pub cid: Cid,
     /// `Ok(bytes)` when the node holds the content and its SHA-256 matches the entry; else the reason.
     pub result: Result<usize, String>,
 }
 
-/// Pin the IDL and the source archive an entry names (Req 52): ask the node to keep them, read the
-/// bytes back and check them against the on-chain SHA-256. An entry with no CID reports nothing.
+/// Pin one blob and check the bytes read back (the IDL by its canonical hash, the rest raw).
+/// The bytes come back so the listing can read the blobs its manifest names.
+fn pin_one(
+    blobs: &dyn Blobs,
+    what: &'static str,
+    cid: &str,
+    want: [u8; 32],
+    cap: usize,
+) -> (Pinned, Option<Vec<u8>>) {
+    let got = blobs
+        .pin(cid)
+        .and_then(|()| blobs.get(cid, cap, Duration::from_secs(60)))
+        .map_err(|e| e.to_string())
+        .and_then(|b| {
+            let h = if what == "idl" {
+                idl_sha256(&b).ok()
+            } else {
+                Some(sha(&b))
+            };
+            if h == Some(want) {
+                Ok(b)
+            } else {
+                Err("content does not match the on-chain SHA-256".into())
+            }
+        });
+    let result = got.as_ref().map(Vec::len).map_err(Clone::clone);
+    let p = Pinned {
+        what,
+        cid: cid.into(),
+        result,
+    };
+    (p, got.ok())
+}
+
+/// Pin the IDL, the source archive and the listing an entry names (Req 52): ask the node to keep
+/// them, read the bytes back and check them against the on-chain SHA-256. The listing is the
+/// manifest and the icon and screenshots it names, each checked against its own hash. An entry
+/// with no CID reports nothing.
 pub fn pin_entry(blobs: &dyn Blobs, e: &registry_core::Entry) -> Vec<Pinned> {
+    use crate::listing::{ICON_MAX, ListingManifest, MANIFEST_MAX, SHOT_MAX};
     const CAP: usize = 256 << 20;
-    let idl = (!e.idl_cid.is_empty()).then(|| ("idl", e.idl_cid.clone(), e.idl_sha256));
+    let idl = (!e.idl_cid.is_empty()).then(|| ("idl", e.idl_cid.clone(), e.idl_sha256, CAP));
     let src = e
         .source_cid
         .clone()
         .zip(e.source_sha256)
-        .map(|(c, h)| ("source", c, h));
-    idl.into_iter()
+        .map(|(c, h)| ("source", c, h, CAP));
+    let mut out: Vec<Pinned> = idl
+        .into_iter()
         .chain(src)
-        .map(|(what, cid, want)| {
-            let result = blobs
-                .pin(&cid)
-                .and_then(|()| blobs.get(&cid, CAP, Duration::from_secs(60)))
-                .map_err(|e| e.to_string())
-                .and_then(|b| {
-                    let got = if what == "idl" {
-                        idl_sha256(&b).ok()
-                    } else {
-                        Some(sha(&b))
-                    };
-                    if got == Some(want) {
-                        Ok(b.len())
-                    } else {
-                        Err("content does not match the on-chain SHA-256".into())
-                    }
+        .map(|(what, cid, want, cap)| pin_one(blobs, what, &cid, want, cap).0)
+        .collect();
+    if !e.listing_cid.is_empty() {
+        let (p, bytes) = pin_one(
+            blobs,
+            "listing",
+            &e.listing_cid,
+            e.listing_sha256,
+            MANIFEST_MAX,
+        );
+        out.push(p);
+        // Only a manifest that matched its hash and parses names more blobs to pin.
+        if let Some(m) = bytes.and_then(|b| ListingManifest::parse(&b).ok()) {
+            let shots = m
+                .screenshots
+                .iter()
+                .map(|s| ("screenshot", &s.cid, &s.sha256, SHOT_MAX));
+            let icon = m.icon.iter().map(|i| ("icon", &i.cid, &i.sha256, ICON_MAX));
+            for (what, cid, hex_sha, cap) in icon.chain(shots) {
+                let want = hex::decode(hex_sha).ok().and_then(|h| h.try_into().ok());
+                out.push(match want {
+                    Some(w) => pin_one(blobs, what, cid, w, cap).0,
+                    None => Pinned {
+                        what,
+                        cid: cid.clone(),
+                        result: Err("pointer has no valid SHA-256".into()),
+                    },
                 });
-            Pinned { what, cid, result }
-        })
-        .collect()
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -455,6 +505,77 @@ mod tests {
         e.idl_cid.clear();
         e.source_cid = None;
         assert!(pin_entry(&m, &e).is_empty());
+    }
+
+    fn bare_entry() -> registry_core::Entry {
+        use registry_core::{AccountId, BuildConfig, Entry, Kind};
+        Entry {
+            layout: registry_core::LAYOUT,
+            kind: Kind::Deployer,
+            program: AccountId([1; 32]),
+            image_id: [2; 32],
+            author: AccountId([3; 32]),
+            name: "n".into(),
+            version: "1".into(),
+            author_label: "a".into(),
+            description: "d".into(),
+            tags: vec![],
+            idl_cid: String::new(),
+            idl_sha256: [0; 32],
+            listing_cid: String::new(),
+            listing_sha256: [0; 32],
+            source_url: String::new(),
+            source_commit: String::new(),
+            source_cid: None,
+            source_sha256: None,
+            build: BuildConfig {
+                builder: String::new(),
+                manifest_path: String::new(),
+                bin: String::new(),
+                features: String::new(),
+                locked: true,
+            },
+            registered_at_ms: 0,
+            updated_at_ms: 0,
+            revision: 0,
+            seq: 0,
+            prev_global: None,
+            prev_by_author: None,
+            prev_third_party: None,
+        }
+    }
+
+    #[test]
+    fn storage_pin_entry_pins_the_listing_and_the_blobs_it_names() {
+        use crate::listing::{ListingManifest, Pointer, Screenshot};
+        use sha2::Digest;
+        let m = MemBlobs::default();
+        let sha = |b: &[u8]| -> [u8; 32] { Sha256::digest(b).into() };
+        let (icon, shot) = (m.put(b"icon").unwrap(), m.put(b"shot").unwrap());
+        let man = ListingManifest {
+            icon: Some(Pointer::new(&icon, &sha(b"icon"))),
+            screenshots: vec![Screenshot {
+                cid: shot,
+                sha256: hex::encode([0u8; 32]), // wrong on purpose
+                mime: "image/png".into(),
+                caption: None,
+            }],
+            ..Default::default()
+        }
+        .to_canonical()
+        .unwrap();
+        let mut e = bare_entry();
+        e.listing_cid = m.put(&man).unwrap();
+        e.listing_sha256 = sha(&man);
+        let r = pin_entry(&m, &e);
+        let got: Vec<_> = r.iter().map(|p| (p.what, p.result.is_ok())).collect();
+        assert_eq!(
+            got,
+            [("listing", true), ("icon", true), ("screenshot", false)]
+        );
+        // a manifest that fails its hash names nothing more to pin
+        e.listing_sha256 = [1; 32];
+        assert_eq!(pin_entry(&m, &e).len(), 1);
     }
 
     #[test]
