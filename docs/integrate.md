@@ -19,8 +19,8 @@ Add `lez_registry` to `dependencies` in your module's `metadata.json`:
 ```
 
 `modules/lez_registry_ui/metadata.json` does the same. The Core Module lists `storage_module` as its own dependency
-(`modules/lez_registry/metadata.json`). It reads IDL files through it. I have not tested how a host installs that for
-a consumer module.
+(`modules/lez_registry/metadata.json`). It reads IDL files through it. Basecamp 0.3.2 ships `storage_module` in the app
+and loads it at start, so installing `lez_registry` from a local `.lgx` needs nothing more.
 
 ### 2. Call `resolveProgram`
 
@@ -188,11 +188,17 @@ Tested:
   portable bundle, which contains `Main.qml` and `Resolve.qml`. `examples/integration-module/check.qml` (run by
   `scripts/ui-shots.sh`) types an ID into `Main.qml` and checks the mocked answer on screen.
 - `qmllint` 6.9.2 on both QML files reports only style notes. `Resolve.qml` has one: it calls `mock` as a `var` property.
+- Basecamp 0.3.2 (the macOS release app), on the local stack. Both portable `.lgx` files installed through
+  Package Manager, Install Local Package: `lez_registry` first, then `lez_registry_ui`. The app opened the UI and loaded
+  `lez_registry` with it. In the UI: Settings saved the sequencer URL and the registry ID. The list showed every entry
+  from the chain. A name search found its entry. An entry opened with "Current, read live" and "IDL available", and
+  the IDL text came through the app's own `storage_module`. To make that node reach a local storage node, put a
+  `bootstrap-node` entry (the local node's SPR) in `$HOME/.logos_storage/config.json` before you start Basecamp.
 
 Not tested:
 
 - `examples/integration-module` against a running stack and the real `lez_registry` module in Basecamp or `logoscore`.
 - `Resolve.qml` against the real `lez_registry` module, in Basecamp or `logoscore`. The mock is written from the Rust
-  code, so a mismatch with the real bridge would not show up.
-- How the host installs `storage_module` for a consumer module.
+  code, so a mismatch with the real bridge would not show up. `lez_registry_ui` uses the same `logos.callModule`
+  funnel, and it works against the real module in Basecamp 0.3.2 (see above).
 - The C snippet. `ffi/tests/dlopen_check.c` is the repo's C check.
