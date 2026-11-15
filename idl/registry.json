@@ -265,6 +265,21 @@
           }
         },
         {
+          "name": "listing_cid",
+          "type": "string",
+          "docs": "Listing manifest pointer, a Logos Storage CID. Empty means no listing. Max 128 bytes."
+        },
+        {
+          "name": "listing_sha256",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          },
+          "docs": "SHA-256 of the canonical listing manifest. Ignored when `listing_cid` is empty."
+        },
+        {
           "name": "registered_at_ms",
           "type": "u64",
           "docs": "Chain-enforced window time of the registration, in ms."
@@ -397,6 +412,21 @@
           "type": {
             "defined": "BuildConfig"
           }
+        },
+        {
+          "name": "listing_cid",
+          "type": "string",
+          "docs": "Listing manifest pointer, a Logos Storage CID. Empty means no listing. Max 128 bytes."
+        },
+        {
+          "name": "listing_sha256",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          },
+          "docs": "SHA-256 of the canonical listing manifest."
         }
       ]
     },
@@ -512,6 +542,24 @@
           "type": {
             "option": {
               "defined": "BuildConfig"
+            }
+          }
+        },
+        {
+          "name": "listing_cid",
+          "type": {
+            "option": "string"
+          },
+          "docs": "Max 128 bytes. An empty string clears the listing."
+        },
+        {
+          "name": "listing_sha256",
+          "type": {
+            "option": {
+              "array": [
+                "u8",
+                32
+              ]
             }
           }
         }

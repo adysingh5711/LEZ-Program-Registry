@@ -483,6 +483,10 @@ Decision:
   workspace `cargo fmt` pass moved panic line numbers in the guest. The id depends on
   formatting only through the guest and `registry_core` sources, so a pass over the
   SDK, CLI or UI crates cannot move it. `artifacts/` and `docs/cycles.md` follow.
+- Later change (2026-11-15): the id became `2daa0870...4d02` after record layout 2
+  added the listing pair to the entry (ADR-29). Two builds, in this checkout and in a fresh
+  clone, gave the same ELF. Cycles rose 2.5% to 5.1% per hop. `artifacts/`, `idl/registry.json`
+  and `docs/cycles.md` follow.
 
 Effect on work items:
 
