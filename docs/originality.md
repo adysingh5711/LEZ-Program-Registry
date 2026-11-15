@@ -39,6 +39,10 @@ for this project.
 
 ## Checks done before submission
 
-- No tracked file shares a SHA-256 with a file in the prior-art clone (see the audit commit message).
+- Overlap check, 2026-11-15: SHA-256 of every tracked file here (206) against every tracked file of
+  `jefdiesel/lez-program-registry` at commit `547f183` (260), compared by hash only. One file is byte-identical:
+  `LICENSE-MIT`, the unmodified standard MIT text. No other file matches. No `.gitignore`, lockfile or empty file
+  matches (we track no empty file; the other repo has two). Everything else, including all source, tests and docs,
+  differs.
 - The full git history was scanned for private keys, mnemonics and API tokens. No hits.
 - `git ls-files` lists nothing under `.lez/` or `docs/ideation/`, and no `.env` file.
