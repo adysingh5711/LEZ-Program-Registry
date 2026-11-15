@@ -218,8 +218,11 @@ status wash fill, 12 px text, a 12 px mark, 8 px side padding, 24 px high.
 
 1. Search and list. Header band with the title (hero) and a single search field (raised fill,
    `edgeStrong` border, gold focus ring). Tag filter as text toggles with a gold underline when
-   active. Rows: program name (h2), author, one line of the label (kind, verified, freshness),
-   program ID in data face and always shown. Deployer-kind entries first. Selected row: a gold
+   active. Rows (`EntryRow`): program name (h2) and version, then a kind diamond (solid: deployer, outlined:
+   third party), author and program ID in data face. A fixed trust column on the right holds the mark and word of the
+   row's `verdict`: no key (older core) draws nothing, an unknown name draws as unverified, a cache answer draws the
+   mark and word in the neutral colour, and the open entry's own verdict wins for its row. Below 420 px the word
+   goes and the mark stays. Deployer-kind entries first. Selected row: a gold
    lozenge mark at the start of the row and the full `raised` fill (ADR-27). There is no bar on the
    row edge. A hovered row gets a weaker fill, so hover and selection never look the same, and the
    keyboard focus ring differs from both. Empty result: lattice, one line, no illustration.

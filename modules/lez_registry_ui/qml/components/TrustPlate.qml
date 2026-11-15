@@ -11,6 +11,7 @@ Rectangle {
     property var resolved: null
     property string program: ""
     readonly property var entry: resolved ? resolved.entry : null
+    readonly property string verdict: trust.verdict   // the plate's verdict, for the list row of the open entry
     readonly property bool compact: width < theme.compactWidth
     readonly property int pad: compact ? theme.s4 : theme.s5
     readonly property bool deployer: entry && entry.kind === "deployer"
@@ -56,6 +57,7 @@ Rectangle {
         spacing: theme.s4
 
         TrustLabel {
+            id: trust
             theme: pl.theme
             width: parent.width
             compact: pl.compact

@@ -18,6 +18,7 @@ Item {
     property string error: ""
     property int seq: 0
     readonly property var entry: resolved ? resolved.entry : null
+    readonly property string trust: entry && !loading ? plate.verdict : ""   // the open entry's verdict ("" until it is read)
 
     function stamp(ms) { return ms ? new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "" }
     function load() {
@@ -154,7 +155,7 @@ Item {
                 wrapMode: Text.Wrap
             }
 
-            TrustPlate { theme: p.theme; width: parent.width; resolved: p.resolved; program: p.program }
+            TrustPlate { id: plate; theme: p.theme; width: parent.width; resolved: p.resolved; program: p.program }
 
             Text { text: "Interface (IDL)"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
             IdlPanel { theme: p.theme; width: parent.width; idl: p.resolved ? p.resolved.idl : null }

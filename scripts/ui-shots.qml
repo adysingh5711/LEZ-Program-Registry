@@ -3,7 +3,7 @@
 // Mock ids: pA is a match; "v-<verdict>" gives one of the six verdicts; "v-oldcore" and "v-oldcore-unverified" have no
 // `verdict` and no `local_result` (older core); "v-quantum" has a verdict name this UI does not know; "v-match-cache" is a
 // cache answer; "hostile" is a match with markup in every chain text. List rows: the default list mixes rows with and without
-// the `verdict` key and one unknown name; searching "nokey" returns rows from an older core (no key at all).
+// the `verdict` key and one unknown name; searching "nokey" returns rows from an older core (no key at all); searching "cache" returns a cache answer (the other lists are live).
 import QtQuick
 
 Item {
@@ -50,7 +50,7 @@ Item {
             for (var i = 0; i < es.length; i++) if (args.name !== "nokey" && verdicts[i] !== undefined) es[i].verdict = verdicts[i]
             if (args.name === "zzz") es = []
             if (args.name === "boom") { done("error: sequencer unreachable: connection refused"); return }
-            done({ source: { cache_age_secs: 42 }, count: es.length, entries: es })
+            done({ source: args.name === "cache" ? { cache_age_secs: 42 } : "live", count: es.length, entries: es })
         } else if (method === "resolveProgram") {
             if (args.program === "nothing") { done({ registered: false, entry: null, kind: null, freshness: "no-program", third_party_count: 0, header_immutable: false, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "no-program", verified: false } }); return }
             if (args.program === "bad") { done("error: sequencer unreachable: connection refused"); return }
@@ -107,6 +107,7 @@ Item {
         return null
     }
     function search(q) { var t = find(view, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined }); if (t) t.text = q }
+    function focusList() { var l = find(view, function (c) { return c.keyNavigationEnabled !== undefined && c.model !== undefined }); if (l) l.forceActiveFocus() }
     function go(sel, v) { return function () { view.view = v || "registry"; view.selected = sel } }
     readonly property int tall: 1900
     readonly property var full: [
@@ -141,12 +142,16 @@ Item {
     readonly property int mtall: width < 600 ? 2700 : 2100
     readonly property var matrix: [
         ["list", 900, "", function () { search(""); go("")() }],
+        ["list-selected", 900, "", function () { search(""); go(pB)() }],             // open entry: split layouts only. Detail verdict wins on its row
+        ["list-cache", 900, "", function () { search("cache"); go("")() }],
+        ["list-old-core", 900, "", function () { search("nokey"); go("")() }],
         ["entry-match", mtall, "", go("v-match")],
         ["entry-mismatch", mtall, "", go("v-mismatch")],
         ["entry-stale", mtall, "", go("v-stale")],
         ["entry-build-failed", mtall, "", go("v-build-failed")],
         ["entry-source-unavailable", mtall, "", go("v-source-unavailable")],
-        ["entry-unverified", mtall, "", go("v-unverified")]
+        ["entry-unverified", mtall, "", go("v-unverified")],
+        ["list-focus", 900, "", function () { search(""); go("")(); focusList() }]   // last: keyboard focus ring on the current row
     ]
     readonly property var plan: mode === "matrix" ? matrix : full
     property int at: 0

@@ -22,6 +22,8 @@ Item {
         "unverified": { tone: theme.unknown, shape: "dotted" }
     })
     readonly property var cur: look[verdict] || look["unverified"]
+    property bool neutral: false             // a cache answer: mark and word without a state colour (ADR-28)
+    readonly property color tone: neutral ? theme.unknown : cur.tone
     readonly property bool toothed: verdict === "match" && size >= theme.sealLg
     implicitWidth: showLabel ? mark.width + theme.s2 + words.implicitWidth : size
     implicitHeight: size
@@ -39,7 +41,7 @@ Item {
             sourceSize: Qt.size(s.size * 2, s.size * 2)
             source: s.theme.sealImage
         }
-        Mark { visible: !s.toothed; theme: s.theme; variant: s.cur.shape; tone: s.cur.tone; size: s.size }
+        Mark { visible: !s.toothed; theme: s.theme; variant: s.cur.shape; tone: s.tone; size: s.size }
     }
     Component.onCompleted: if (verdict === "match") settle.restart()
     onVerdictChanged: if (verdict === "match") settle.restart()
@@ -48,7 +50,7 @@ Item {
         visible: s.showLabel
         anchors { left: mark.right; leftMargin: s.theme.s2; verticalCenter: mark.verticalCenter }
         text: s.label
-        color: s.cur.tone
+        color: s.tone
         font.pixelSize: s.size >= s.theme.sealMd ? s.theme.sizeBody : s.theme.sizeSmall
         textFormat: Text.PlainText
     }

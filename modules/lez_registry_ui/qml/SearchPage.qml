@@ -7,6 +7,7 @@ Item {
     required property Theme theme
     required property var core            // Main.qml's call(method, args, done)
     property string selected: ""          // program ID shown in the detail pane
+    property string detailVerdict: ""     // the open entry's verdict from the detail pane: it wins for the selected row
     signal opened(string program)
 
     property string field: "name"         // which entry field the query matches
@@ -17,6 +18,10 @@ Item {
     readonly property string query: input.text.trim()
     readonly property bool looksLikeId: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(query)
     property int seq: 0                   // drops replies from an older request
+    // The open entry's row: the first with that program ID (deployer entries sort first, and the detail shows that one).
+    readonly property int selectedRow: { for (var i = 0; i < entries.length; i++) if (entries[i].program === selected) return i; return -1 }
+    // Older cores send no `verdict` on rows: then the trust column is not drawn at all.
+    readonly property bool hasVerdict: entries.some(function (e) { return e.verdict !== undefined && e.verdict !== null })
 
     function load() {
         var mine = ++seq
@@ -29,9 +34,9 @@ Item {
             loading = false
             if (typeof r === "string") { error = r; entries = []; return }
             // The core already puts deployer entries first; a stable sort keeps that true for any reply.
-            var es = (r.entries || []).slice()
-            es.sort(function (a, b) { return (a.kind === "deployer" ? 0 : 1) - (b.kind === "deployer" ? 0 : 1) })
-            entries = es
+            var es = (r.entries || []).map(function (e, i) { return [e, i] })
+            es.sort(function (a, b) { return ((a[0].kind === "deployer" ? 0 : 1) - (b[0].kind === "deployer" ? 0 : 1)) || a[1] - b[1] })
+            entries = es.map(function (x) { return x[0] })
             source = r.source
         })
     }
@@ -125,59 +130,19 @@ Item {
         Accessible.role: Accessible.List
         Accessible.name: "Registry entries"
 
-        delegate: Rectangle {
-            id: row
+        delegate: EntryRow {
             required property var modelData
             required property int index
+            theme: p.theme
+            row: modelData
             width: ListView.view.width
-            height: theme.rowHeight
-            color: p.selected === modelData.program || hover.hovered ? theme.raised : "transparent"
-            Accessible.role: Accessible.ListItem
-            Accessible.name: modelData.name + " " + modelData.version + " by " + modelData.author_label
-            Rectangle { visible: p.selected === row.modelData.program; width: 2; height: parent.height; color: theme.gold }
-            Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: theme.s5 } height: 1; color: theme.edge }
-            Rectangle {   // keyboard focus ring, inset so it stays inside the row
-                visible: list.activeFocus && list.currentIndex === row.index
-                anchors.fill: parent; anchors.margins: 2
-                color: "transparent"; border.width: 2; border.color: theme.goldBright; radius: theme.radius
-            }
-
-            Item {
-                anchors { left: parent.left; leftMargin: theme.s5; top: parent.top; topMargin: 6; right: kind.left; rightMargin: theme.s3 }
-                height: nm.height
-                Text {
-                    id: nm
-                    text: row.modelData.name
-                    width: Math.min(implicitWidth, parent.width - ver.implicitWidth - theme.s2)
-                    elide: Text.ElideRight
-                    textFormat: Text.PlainText   // names come from the chain: never rich text
-                    color: theme.text
-                    font.family: theme.display
-                    font.pixelSize: theme.sizeH2
-                    font.weight: Font.DemiBold
-                }
-                Text {
-                    id: ver
-                    x: nm.width + theme.s2
-                    y: nm.baselineOffset - baselineOffset
-                    text: row.modelData.version
-                    textFormat: Text.PlainText
-                    color: theme.textMuted
-                    font.family: theme.mono
-                    font.pixelSize: theme.sizeSmall
-                }
-            }
-            Row {
-                anchors { left: parent.left; leftMargin: theme.s5; bottom: parent.bottom; bottomMargin: 7; right: kind.left; rightMargin: theme.s3 }
-                spacing: theme.s3
-                Text { text: row.modelData.author_label; textFormat: Text.PlainText; color: theme.textMuted; font.pixelSize: theme.sizeSmall; elide: Text.ElideRight; width: Math.min(implicitWidth, 140) }
-                Text { text: p.shortId(row.modelData.program); color: theme.textFaint; font.family: theme.mono; font.pixelSize: theme.sizeSmall }
-                Text { visible: row.modelData.no_program === true; text: "no program on chain"; color: theme.info; font.pixelSize: theme.sizeSmall }
-            }
-            KindBadge { id: kind; theme: p.theme; kind: row.modelData.kind; anchors { right: parent.right; rightMargin: theme.s5; verticalCenter: parent.verticalCenter } }
-
-            HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: { list.currentIndex = row.index; p.opened(row.modelData.program) } }
+            selected: p.selectedRow === index
+            focusRing: list.activeFocus && list.currentIndex === index
+            trustColumn: p.hasVerdict
+            fromCache: typeof p.source === "object"
+            detailVerdict: p.detailVerdict
+            idText: p.shortId(modelData.program)
+            onActivated: { list.currentIndex = index; p.opened(modelData.program) }
         }
 
         Rectangle {   // thin scroll indicator in the palette

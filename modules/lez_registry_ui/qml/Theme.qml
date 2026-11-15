@@ -31,6 +31,9 @@ QtObject {
     readonly property color info: "#93B1EE"        // an attempt failed, nothing concluded: build failed, source unavailable, IDL unavailable
     readonly property color unknown: textMuted     // neutral: not verified here, freshness unknown. Not a failure, not a grade
 
+    // The six verdict names of ADR-26. Any other name is drawn as unverified, never as a match.
+    readonly property var verdictNames: ["match", "mismatch", "stale", "build-failed", "source-unavailable", "unverified"]
+
     // Row and plate surfaces. Hover is weaker than selection so that the two never look alike (ADR-27).
     readonly property color rowHover: Qt.alpha(raised, 0.55)
     readonly property color rowSelected: raised

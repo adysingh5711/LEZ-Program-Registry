@@ -89,6 +89,7 @@ Item {
         theme: root.tokens
         core: root.call
         selected: root.selected
+        detailVerdict: detail.trust
         visible: root.registry && (root.split || root.selected === "")
         anchors { left: parent.left; top: header.bottom; bottom: parent.bottom }
         width: root.split ? Math.round(parent.width * 0.4) : parent.width
@@ -96,6 +97,7 @@ Item {
     }
     Rectangle { visible: root.registry && root.split; x: search.width; y: header.height; width: 1; height: parent.height - header.height; color: theme.edge }
     EntryPage {
+        id: detail
         theme: root.tokens
         core: root.call
         program: root.selected

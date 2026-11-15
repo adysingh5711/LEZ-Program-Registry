@@ -12,12 +12,11 @@ Item {
     property var label: null
     property var result: null
     property bool compact: false            // narrow plate: the sentence moves under the seal
-    readonly property var known: ["match", "mismatch", "stale", "build-failed", "source-unavailable", "unverified"]
     readonly property string verdict: {
         if (!label) return "unverified"
         var v = label.verdict
         if (v === undefined || v === null) return label.verified === true ? "match" : "unverified"
-        return known.indexOf(v) >= 0 ? v : "unverified"
+        return theme.verdictNames.indexOf(v) >= 0 ? v : "unverified"
     }
     readonly property var titles: ({
         "match": "Verified match", "mismatch": "Does not match", "stale": "Stale", "build-failed": "Build failed",
