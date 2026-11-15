@@ -489,7 +489,6 @@ mod tests {
                 "{}/Dev/Hackathons/logos-works/cairn-catalog-test/logoscore/bin/logosctl",
                 std::env::var("HOME").unwrap_or_default()
             )
-            .into()
         });
         let b = CtlBlobs::new(&cfg);
         let nonce = tmp_name("t");
