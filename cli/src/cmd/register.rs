@@ -7,7 +7,7 @@ use crate::Network;
 use clap::Args;
 use registry_core::{BuildConfig, EntryFields, Kind};
 use registry_sdk::loader::read_header;
-use registry_sdk::{RegisterArgs, RpcChain, quote, register};
+use registry_sdk::{Quote, RegisterArgs, RpcChain, SdkError, quote, register};
 use std::process::ExitCode;
 
 #[derive(Args)]
@@ -46,6 +46,10 @@ pub struct Cmd {
     /// Print the fee and send nothing
     #[arg(long)]
     dry_run: bool,
+    /// TEST ONLY: skip the key check and send even when the wallet simulation refuses, so the chain
+    /// runs the refusal itself (e2e). It costs the sender a fee and the entry is not written.
+    #[arg(long, hide = true)]
+    force_send: bool,
 }
 
 pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> {
@@ -56,13 +60,20 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
     } else {
         Kind::Deployer
     };
-    let mut wallet = match open_wallet(&cfg, author, (kind == Kind::Deployer).then_some(program))? {
+    let mut wallet = match open_wallet(
+        &cfg,
+        author,
+        (kind == Kind::Deployer && !c.force_send).then_some(program),
+    )? {
         Ok(w) => w,
         Err(msg) => {
             eprintln!("{msg}");
             return Ok(ExitCode::from(EXIT_KEY));
         }
     };
+    if c.force_send {
+        wallet.force_send();
+    }
     let chain = RpcChain::new(&cfg.sequencer_url).map_err(|e| e.to_string())?;
     let header = read_header(&chain, program).map_err(|e| e.to_string())?;
     let image_id = header
@@ -100,7 +111,20 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
         program,
         fields,
     };
-    let q = quote(&cfg, &mut wallet, &args).map_err(|e| e.to_string())?;
+    let q = match quote(&cfg, &mut wallet, &args) {
+        // Forced: the refusal is shown, then sent anyway (nothing is quoted).
+        Err(SdkError::Tx(why)) if c.force_send && !c.dry_run => {
+            eprintln!("simulation refuses: {why}; sending anyway (--force-send)");
+            Quote {
+                cycles: 0,
+                gas_limit: 0,
+                fee: 0,
+                reserve: 0,
+                wire_bytes: 0,
+            }
+        }
+        q => q.map_err(|e| e.to_string())?,
+    };
     run_send(program, kind, as_json, c.dry_run, q, || {
         register(&chain, &cfg, &mut wallet, &args)
     })

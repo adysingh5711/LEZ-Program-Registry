@@ -167,6 +167,47 @@ assert_eq "search --name finds F" 1 \
 assert_eq "search --author finds the third-party entry" 1 \
   "$("$CLI" --json search --author "$SECOND" | j "sum(1 for e in d['entries'] if e['program']=='$P' and e['kind']=='third-party')")"
 
+step "unauthorised deployer entry is rejected" 7,5
+# Mallory, a third account, claims to be F's deployer without F's key. A reverted transaction is charged its whole fee
+# reserve (~16M) and the SDK sends twice on NotApplied, so she is funded for two forced sends plus her third-party entry.
+MALLORY=$(wallet account new public --label "e2e-mallory-$(date +%s)" 2>&1 | grep -o 'Public/[1-9A-HJ-NP-Za-km-z]*' | head -1); MALLORY=${MALLORY#Public/}
+[ -n "$MALLORY" ] || bad "could not create the third account"
+wallet auth-transfer send --from "Public/$AUTHOR" --to "Public/$MALLORY" --amount 100000000 >/dev/null
+for _ in $(seq 30); do wallet account get --account-id "Public/$MALLORY" 2>&1 | grep -q 'Balance [1-9]' && break; sleep 1; done
+wallet account get --account-id "Public/$MALLORY" 2>&1 | grep -q 'Balance [1-9]' || bad "mallory was not funded"
+echo "mallory $MALLORY"
+MAL=(register --program "$P" --author "$MALLORY" --name "$FNAME-mallory" --version 6.6.6 --description "unauthorised claim on F"
+     --author-label mallory --tag mallory --idl e2e/fixtures/hello/idl.json --source-url https://example.invalid/mallory --commit 0badc0d)
+f_entry() { "$CLI" --json show "$P" | j "d['name']+' '+d['version']+' '+d['author']+' '+str(d['revision'])"; }
+F_BEFORE=$(f_entry)
+assert_eq "F entry before" "$FNAME 0.2.0 $AUTHOR 1" "$F_BEFORE"
+# 1. Normal path: refused before anything is sent. The local wallet also holds F's key (it deployed F), so the SDK key
+# check passes and the wallet simulation refuses on the taken slot; a wallet without F's key stops at the key check.
+assert_fails "mallory registers F as deployer" "$CLI" "${MAL[@]}"
+assert_match "refused before sending" 'already has a registered entry|program account key' "$E2E_OUT"
+assert_no_match "no panic text" 'panicked' "$E2E_OUT"
+# 2. Same transaction past the key check, as a dry run: the wallet simulation refuses with Unauthorized, nothing is sent.
+assert_fails "wallet simulation of mallory's deployer entry" "$CLI" "${MAL[@]}" --force-send --dry-run
+assert_match "simulation reason is Unauthorized" 'you do not control this program' "$E2E_OUT"
+assert_no_match "no panic text" 'panicked' "$E2E_OUT"
+assert_eq "F entry after the refused simulation" "$F_BEFORE" "$(f_entry)"
+# 3. Hidden --force-send: past the key check and the simulation, so the transaction reaches the chain. The chain gives the
+# client no error (spike T5), so the proof is the read-back: effect not applied (exit 3) and F unchanged.
+RC=0; FORCED=$("$CLI" --json "${MAL[@]}" --force-send 2>"$E2E/force-send.err") || RC=$?
+echo "$FORCED"; cat "$E2E/force-send.err"
+assert_eq "forced send exit code (not applied)" 3 "$RC"
+assert_eq "forced send effect" "not applied" "$(echo "$FORCED" | j "d['effect']")"
+assert_no_match "no panic text" 'panicked' "$(cat "$E2E/force-send.err")"
+assert_eq "F entry unchanged after the forced send" "$F_BEFORE" "$(f_entry)"
+# 4. Mallory's own third-party entry about F is allowed.
+OUT=$("$CLI" --json register --third-party "${MAL[@]:1}")
+echo "$OUT"
+assert_eq "third-party register effect" applied "$(echo "$OUT" | j "d['effect']")"
+"$CLI" sync --full >/dev/null
+assert_eq "mallory's entry is third-party" "$FNAME-mallory third-party" \
+  "$("$CLI" --json search --author "$MALLORY" | j "' '.join(e['name']+' '+e['kind'] for e in d['entries'] if e['program']=='$P')")"
+assert_eq "F entry still unchanged" "$F_BEFORE" "$(f_entry)"
+
 step "verify: the registry rebuilds to Match" 6,13,17
 # The registry's own entry carries the source archive and builder from the self-registration step.
 V=$("$CLI" --json verify "$REGP" --no-git); echo "$V"

@@ -363,6 +363,7 @@ pub struct Wallet {
     core: WalletCore<SequencerClient>,
     rt: tokio::runtime::Runtime,
     author: Id,
+    force: bool,
 }
 
 impl Wallet {
@@ -383,7 +384,19 @@ impl Wallet {
             .enable_all()
             .build()
             .map_err(|e| SdkError::Config(e.to_string()))?;
-        Ok(Self { core, rt, author })
+        Ok(Self {
+            core,
+            rt,
+            author,
+            force: false,
+        })
+    }
+
+    /// TEST ONLY (hidden `--force-send`): declare accounts whose key the wallet lacks without signing
+    /// them, and send even when the simulation reverts (the wallet's `allow_revert`, it still prices
+    /// and sends the transaction). The chain then runs the refusal itself, which costs the sender a fee.
+    pub fn force_send(&mut self) {
+        self.force = true;
     }
 
     /// A fresh public account whose key the wallet now holds (for tests and first-time setup).
@@ -401,10 +414,21 @@ impl Wallet {
         dry: bool,
     ) -> Result<sequencer_service_protocol::HashType, ExecutionFailureKind> {
         let reg = lee_core::account::AccountId::new(plan.registry);
-        let accounts: Vec<AccountMention> = plan.mentions.iter().map(|m| mention(m, reg)).collect();
+        let force = self.force;
+        let accounts: Vec<AccountMention> = plan
+            .mentions
+            .iter()
+            .map(|m| match m {
+                Mention::Signed(i) if force && *i != plan.payer => {
+                    mention(&Mention::Unsigned(*i), reg)
+                }
+                _ => mention(m, reg),
+            })
+            .collect();
         let payer = lee_core::account::AccountId::new(plan.payer);
         let _quiet = QuietStderr::new();
         self.core.set_dry_run(dry);
+        self.core.set_allow_revert(force);
         let r = self.rt.block_on(self.core.send_pub_tx_paid_by(
             accounts,
             0,
