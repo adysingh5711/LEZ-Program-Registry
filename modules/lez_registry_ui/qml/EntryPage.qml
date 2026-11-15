@@ -294,7 +294,7 @@ Item {
                         id: tp
                         required property var modelData
                         objectName: "thirdPartyRow"
-                        readonly property bool open: p.viewing === modelData
+                        readonly property bool open: p.viewing !== null && p.viewing.author === modelData.author   // by author: a model object is not identical to the one in `viewing`
                         width: body.width
                         height: theme.rowHeight
                         activeFocusOnTab: true
@@ -304,7 +304,13 @@ Item {
                         Keys.onReturnPressed: tp.openIt()
                         Keys.onSpacePressed: tp.openIt()
                         function openIt() { p.viewing = modelData; scroll.contentY = 0 }
-                        Rectangle { anchors.fill: parent; color: tp.open ? theme.rowSelected : rowHover.hovered ? theme.rowHover : "transparent" }
+                        Rectangle { anchors.fill: parent; color: tp.open ? theme.rowSelected : "transparent" }   // the one fill: hover draws an outline lozenge only
+                        Rectangle {   // lozenge in the page margin: gold when this entry is open, an outline in textMuted on hover
+                            visible: tp.open || rowHover.hovered
+                            x: -theme.s3; width: 8; height: 8; anchors.verticalCenter: parent.verticalCenter; rotation: 45
+                            color: tp.open ? theme.gold : "transparent"
+                            border.width: tp.open ? 0 : theme.hairline; border.color: theme.textMuted
+                        }
                         HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
                         TapHandler { onTapped: { tp.forceActiveFocus(); tp.openIt() } }
                         Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: theme.edge }

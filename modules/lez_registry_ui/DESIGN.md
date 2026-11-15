@@ -59,7 +59,7 @@ All tokens live in `qml/Theme.qml` as read-only properties. This table mirrors t
 | danger | `#EE8393` | mismatch: the rebuilt image differs from the live one |
 | info | `#93B1EE` | an attempt failed and nothing is concluded: IDL unavailable, build failed, source unavailable |
 | unknown | `textMuted` (`#B8B3C4`) | neutral: not verified here, freshness unknown. Not a failure and not a grade |
-| rowHover | `raised` at 55% alpha | hovered list row. Weaker than the selected fill |
+| rowHover | `raised` at 55% alpha | hovered chip or scope segment. List rows do not use it: a hovered row has no fill |
 | rowSelected | `raised` | selected list row |
 | plate | `panel` | trust-plate surface, drawn with a 1 px `edgeStrong` border |
 
@@ -292,7 +292,9 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
    colour. The open entry's own verdict wins for its row. Below 420 px the word goes and the mark stays (the
    accessible name keeps the word). Deployer entries come first.
    The selected row has a gold lozenge at its start and the full `raised` fill. There is no bar on the row edge. A
-   hovered row has the weaker `rowHover` fill, and the keyboard focus ring (2 px `goldBright`, inset) differs from both.
+   hovered row has no fill: it draws an outline lozenge in `textMuted` where the gold one goes, so a parked mouse never
+   makes a second filled row. The keyboard focus ring (2 px `goldBright`, inset) differs from both. Third-party rows
+   on the entry page follow the same rule, with the lozenge in the page margin.
    A pasted program ID shows the one primary action "Look up program {short}".
 2. Entry detail (`EntryPage`). Top to bottom:
    - Back to list (when the list and detail do not sit side by side).
@@ -372,8 +374,8 @@ panel (a hidden grid of modules, or a 360 px check) from breaking.
 ## Interaction and accessibility
 
 - Every control is reachable by keyboard. Focus ring: 2 px `goldBright`, 2 px offset (inset on rows). Never removed.
-- Controls are 36 px high. Smaller by design: filter chips (28 px) and copy icons (32 px). Hover is a fill, never a
-  colour shift of text alone. On a list row the hover fill is weaker than the selected fill.
+- Controls are 36 px high. Smaller by design: filter chips (28 px) and copy icons (32 px). Hover is a fill or a mark, never a
+  colour shift of text alone. On a list row hover is an outline lozenge, not a fill, so only the open row is filled.
 - Motion. One authored moment: a match mark settles from scale 1.06 to 1 over `motionSeal` (260 ms, OutExpo) when it
   appears. Mismatch, failure and unverified marks do not animate, so a failure does not look like an event. The toggle
   knob moves in `motionFast` (120 ms). Hover, chips, row selection, the plate and the copy confirmation (a text swap

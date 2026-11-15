@@ -85,6 +85,7 @@ Item {
             verify(row); row.forceActiveFocus()
             keyClick(Qt.Key_Return)
             compare(ep.viewing.author_label, "Carol")
+            verify(row.open)   // the open entry's row carries the selected fill
             var banner = find(ep, function (c) { return c.objectName === "thirdPartyBanner" })
             verify(banner.visible)
             compare(banner.said, "by Carol, who did not deploy this program")
@@ -140,6 +141,31 @@ Item {
             verify(!es.visible)
             keyClick(Qt.Key_Escape)   // no deployer entry to go back to: the third-party entry stays open
             compare(ep.viewing.author_label, "Carol")
+        }
+        // One filled row at a time: with p0 open and the mouse parked on p2, only p0 has a fill; p2 gets an outline lozenge, no fill.
+        function test_zzzz_one_fill() {
+            // At this width the list and the detail do not sit side by side: show the list, and mark p0 as open on the page itself.
+            m.selected = ""
+            var sp = find(m, function (c) { return c.deployerOnly !== undefined })
+            sp.selected = "p0"; sp.clearAll(); wait(700)
+            verify(sp.visible)
+            var open = find(sp, function (c) { return c.row !== undefined && c.row.program === "p0" })
+            var other = find(sp, function (c) { return c.row !== undefined && c.row.program === "p2" })
+            verify(open.selected); verify(!other.selected)
+            var pt = other.mapToItem(win, other.width / 2, other.height / 2)
+            mouseMove(win, pt.x - 20, pt.y - 20); wait(50); mouseMove(win, pt.x, pt.y); wait(150)
+            var fill = function (r) { return find(r, function (c) { return c.objectName === "rowFill" }) }
+            var loz = function (r) { return find(r, function (c) { return c.objectName === "rowLozenge" }) }
+            verify(loz(other).visible); compare(loz(other).color.a, 0); compare(loz(other).border.width, 1)   // outline, not filled
+            compare(fill(other).color.a, 0)                                                                   // hover has no fill
+            verify(fill(open).color.a > 0); verify(loz(open).color.a > 0)                                     // the open row keeps fill + gold lozenge
+            var filled = 0
+            for (var i = 0; i < sp.shown.length; i++) {
+                var r = find(sp, function (c) { return c.row !== undefined && c.row.program === "p" + i })
+                if (fill(r).color.a > 0) filled++
+            }
+            compare(filled, 1)
+            mouseMove(win, 5, 5)
         }
     }
 }

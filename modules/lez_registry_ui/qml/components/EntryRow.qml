@@ -5,8 +5,8 @@
 //   - a cache answer (`fromCache`): the mark and word in the neutral colour, no state colour;
 //   - the open entry's own verdict (`detailVerdict`, from the detail pane) wins for the selected row, but only on a deployer
 //     row: the detail pane shows the deployer's entry, so a third-party row never takes its verdict (ADR-26).
-// States stay apart: selected = rowSelected fill + lozenge; hover = the weaker rowHover fill; keyboard focus = a 2 px ring.
-// A selected row that is also hovered shows the selected fill only.
+// States stay apart: selected = rowSelected fill + gold lozenge; hover = no fill, an outline lozenge in textMuted where the gold one
+// goes; keyboard focus = a 2 px ring. So a parked mouse never makes a second filled row: at most one row has a fill.
 // Chain text (name, version, author) is PlainText.
 import QtQuick
 
@@ -44,16 +44,20 @@ Item {
         + (row.no_program === true ? ", no program on chain" : "")
     Accessible.onPressAction: activated()
 
-    Rectangle {   // the one fill: selected beats hover
+    Rectangle {   // the one fill: the open row only
+        objectName: "rowFill"
         anchors.fill: parent
-        color: r.selected ? theme.rowSelected : hover.hovered ? theme.rowHover : "transparent"
+        color: r.selected ? theme.rowSelected : "transparent"
     }
-    Rectangle {   // lozenge marker: the row is open in the detail pane
-        visible: r.selected
+    Rectangle {   // lozenge marker: gold when the row is open in the detail pane, an outline on hover
+        objectName: "rowLozenge"
+        visible: r.selected || hover.hovered
         x: theme.s2; width: 8; height: 8
         anchors.verticalCenter: parent.verticalCenter
         rotation: 45
-        color: theme.gold
+        color: r.selected ? theme.gold : "transparent"
+        border.width: r.selected ? 0 : theme.hairline
+        border.color: theme.textMuted
     }
     Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: theme.s5 } height: 1; color: theme.edge }
 
