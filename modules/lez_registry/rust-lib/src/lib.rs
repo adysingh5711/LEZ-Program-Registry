@@ -33,6 +33,7 @@ impl LezRegistryModule for Registry {
     fn set_local_mark(&mut self, args: String) -> String { call("setLocalMark", &args) }
     fn get_config(&mut self, args: String) -> String { call("getConfig", &args) }
     fn set_config(&mut self, args: String) -> String { call("setConfig", &args) }
+    fn get_listing(&mut self, args: String) -> String { call("getListing", &args) }
 }
 
 #[cfg(not(test))]

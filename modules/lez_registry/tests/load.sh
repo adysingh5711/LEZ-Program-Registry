@@ -65,4 +65,8 @@ check no-url 'no sequencer URL is set' "$LOGOSCORE" call lez_registry resolvePro
 check setConfig 'http://127.0.0.1:1' "$LOGOSCORE" call lez_registry setConfig '{"sequencer_url":"http://127.0.0.1:1"}'
 check resolveProgram 'error: ' "$LOGOSCORE" call lez_registry resolveProgram "{\"program\":\"$ID\"}"
 check bad-arg 'missing `program`' "$LOGOSCORE" call lez_registry resolveProgram '{}'
+# getListing needs no chain: an empty pointer is a status, a bad size or hash is an error string (no storage call).
+check getListing-none '"status":"none"' "$LOGOSCORE" call lez_registry getListing '{"cid":""}'
+check getListing-size 'error: `size` must be 32, 64 or 128' "$LOGOSCORE" call lez_registry getListing '{"cid":"","size":48}'
+check getListing-sha 'error: `sha256` must be 64 hex' "$LOGOSCORE" call lez_registry getListing '{"cid":"x","sha256":"zz"}'
 echo "PASS: lez_registry loads in logoscore and answers"

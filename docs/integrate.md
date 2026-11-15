@@ -210,6 +210,32 @@ Limits:
   nothing. A `full: true` call reads every row anyway, so it adds no second read.
 - If one of those reads fails, the call is an `error: ...` reply, and the next call falls back to the cache.
 
+### Listing and icon
+
+An entry can name a listing: a description, links and an icon that the author published on Logos Storage. Every entry
+in a reply has `listing_cid` and `listing_sha256` (both `""` when it has none) and `icon_cached` (the icon is already
+on this machine). A list call never fetches a listing. To show one, call `getListing` with the pointer from the row:
+
+```
+getListing  {"cid": "<listing_cid>", "sha256": "<listing_sha256>", "size": 64}
+```
+
+The reply holds `status`, `reason`, `description`, `links`, `screenshots`, `cached`, and `icon` with `icon_status` and
+`icon_reason`. `status` is `available` or a fixed failure word (`not-found`, `hash-mismatch`, `too-large`, `invalid`,
+`storage-unavailable`), or `none` for an empty `cid`. The icon fails on its own: the text stays and `icon` is `null`.
+
+Rules for your app:
+
+- `icon` is `{"w", "h", "rgba"}`: base64 of 8-bit RGBA pixels, straight alpha. It is not a URL. The Basecamp host blocks
+  file, data and image sources for a UI module, so draw the pixels on a `Canvas`. Decode the base64 in JS yourself
+  (`Qt.atob` corrupts binary there) and use `drawImage` of image data (`putImageData` draws nothing).
+- `size` is 32, 64 or 128 (default 128). The core scales down and never up. One icon is up to about 88 KB of base64.
+- Ask for one listing at a time, only for what is on screen, and keep each answer for the session. After two failures
+  for one pointer the core answers from memory with no storage call.
+- Draw the program mark for `none`, any failure and any word you do not know. Show `reason` as plain text.
+- An author icon never changes a trust state. Text and links are untrusted: plain text, and a link opens only on a click.
+- An older core has no `getListing` and no `listing_cid` key. Draw program marks and ask nothing.
+
 ### Freshness
 
 | Value | What it means | What `Resolve.qml` shows |

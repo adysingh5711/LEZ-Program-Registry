@@ -44,7 +44,7 @@ Each step ends PASS, FAIL or SKIP. See [docs/demo.md](docs/demo.md) for the expe
 | --- | --- | --- |
 | CLI | `lez-registry`: register, update, show, list, search, verify, build, and more | `cli/` |
 | SDK | Rust library `registry_sdk`. The CLI and the Core Module both call it | `sdk/`, guide: [docs/sdk.md](docs/sdk.md) |
-| Core Module and UI | `lez_registry` (read-only, ten methods) and `lez_registry_ui` for Basecamp | `modules/`, guide: [docs/integrate.md](docs/integrate.md) |
+| Core Module and UI | `lez_registry` (read-only, eleven methods) and `lez_registry_ui` for Basecamp | `modules/`, guide: [docs/integrate.md](docs/integrate.md) |
 
 Build the CLI with `cargo build --release -p lez-registry`. The binary is `target/release/lez-registry`.
 Build both modules with `scripts/build-lgx.sh` (needs nix). The `.lgx` files go to `dist/`.

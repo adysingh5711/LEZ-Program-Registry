@@ -176,7 +176,7 @@ Three kinds of client sit on one SDK: the Basecamp UI through the Core Module, t
 - `registry_sdk` is the one place with client behaviour: resolve, list, search, register, update, IDL, verify.
   The CLI and the Core Module hold no rules (ADR-11). Five independent apps should show one behaviour, not two.
 - The Core Module is a thin Rust crate behind the Logos module builder's contract (ADR-14). A committed
-  `.lidl` file names ten methods, and each method forwards to the same call function that the C ABI uses, so both
+  `.lidl` file names eleven methods, and each method forwards to the same call function that the C ABI uses, so both
   paths return equal replies. We rejected deriving the contract from a Rust trait because the generator turns
   `resolveProgram` into `resolve_program` and the module would then expose two spellings.
 - The UI never talks to the chain or to storage. It calls the Core Module through one function. The reply carries a

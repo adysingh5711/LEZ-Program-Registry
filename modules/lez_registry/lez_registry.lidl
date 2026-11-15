@@ -11,4 +11,5 @@ module lez_registry {
   method setLocalMark(args: tstr) -> tstr
   method getConfig(args: tstr) -> tstr
   method setConfig(args: tstr) -> tstr
+  method getListing(args: tstr) -> tstr
 }
