@@ -9,7 +9,7 @@
 
 use crate::config::{Config, Id, config_path};
 use crate::error::SdkError;
-use crate::resolve::Freshness;
+use crate::resolve::{Freshness, Resolved};
 use registry_core::{Entry, Kind};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -372,6 +372,15 @@ pub fn local_mark(
     live_image_id: [u8; 32],
 ) -> Result<Option<Mark>, SdkError> {
     local_mark_at(cfg, entry, live_image_id, &default_path()?)
+}
+
+/// The record for the entry of `r`, whatever its verdict, looked up only for a fresh entry (a
+/// record is about the image the loader holds). The lookup `show` and the FFI repeat.
+pub fn result_for(cfg: &Config, r: &Resolved) -> Result<Option<Mark>, SdkError> {
+    match &r.entry {
+        Some(e) if r.freshness == Some(Freshness::Fresh) => local_result(cfg, e, e.image_id),
+        _ => Ok(None),
+    }
 }
 
 /// The one state function (1.8): `stale` wins, then the verdict of a record that counts, else

@@ -8,7 +8,7 @@
 use registry_core::Entry;
 use registry_sdk::config::{Id, config_path, parse_id};
 use registry_sdk::{
-    Blobs, Chain, Config, CtlBlobs, Freshness, IdlStatus, Query, Resolved, RpcChain, Source,
+    Blobs, Chain, Config, CtlBlobs, Freshness, IdlStatus, Mark, Query, Resolved, RpcChain, Source,
     by_author, freshness_name, kind_name, list, local_mark, resolve_or_cache, search, set_mark,
     third_party,
 };
@@ -123,13 +123,13 @@ pub fn dispatch(
     match method {
         "resolveProgram" => {
             let (r, src) = resolve(chain, blobs, cfg, args)?;
-            let verified = match &r.entry {
-                Some(e) if r.freshness == Some(Freshness::Fresh) => local_mark(cfg, e, e.image_id)
-                    .map_err(|e| e.to_string())?
-                    .is_some(),
-                _ => false,
+            let mark = match &r.entry {
+                Some(e) if r.freshness == Some(Freshness::Fresh) => {
+                    local_mark(cfg, e, e.image_id).map_err(|e| e.to_string())?
+                }
+                _ => None,
             };
-            Ok(resolved_json(&r, src, verified))
+            Ok(resolved_json(&r, src, mark.as_ref()))
         }
         "getIdl" => {
             let (r, src) = resolve(chain, blobs, cfg, args)?;
@@ -301,7 +301,7 @@ fn hits_json(hits: &[registry_sdk::Hit], src: Source) -> Value {
     json!({"source": source_json(src), "count": rows.len(), "entries": rows})
 }
 
-fn resolved_json(r: &Resolved, src: Source, verified: bool) -> Value {
+fn resolved_json(r: &Resolved, src: Source, mark: Option<&Mark>) -> Value {
     let mut o = Map::new();
     o.insert("registered".into(), r.entry.is_some().into());
     o.insert(
@@ -321,7 +321,7 @@ fn resolved_json(r: &Resolved, src: Source, verified: bool) -> Value {
     );
     o.insert("idl".into(), idl_json(&r.idl));
     o.insert("source".into(), source_json(src));
-    o.insert("label".into(), json!(r.label(verified)));
+    o.insert("label".into(), json!(r.label(mark)));
     Value::Object(o)
 }
 

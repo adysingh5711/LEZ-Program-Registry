@@ -8,6 +8,7 @@ use crate::config::{Config, Id};
 use crate::error::SdkError;
 use crate::idl::{IdlStatus, fetch_idl};
 use crate::loader::read_header;
+use crate::marks::{Mark, TrustState, trust_state};
 use crate::storage::Blobs;
 use registry_core::{AccountId, DecodeError, Entry, Kind, State, decode_record};
 use serde::Serialize;
@@ -63,16 +64,19 @@ pub struct Label {
     /// `deployer`, `third-party` or `unregistered`.
     pub kind: &'static str,
     pub freshness: &'static str,
-    /// A local verify match is on file for this entry (ADR-19). Not a claim about anyone else's machine.
+    /// The trust state (ADR-26), one of `match`, `mismatch`, `stale`, `build-failed`,
+    /// `source-unavailable`, `unverified`. A fact about this machine, never about anyone else's.
+    pub verdict: &'static str,
+    /// A local verify match is on file for this entry (ADR-19): `verdict == "match"` only.
     pub verified: bool,
 }
 
 impl Resolved {
-    /// `verified` is the caller's local-mark lookup (`marks::local_mark`); it is only meaningful for a fresh entry.
-    pub fn label(&self, verified: bool) -> Label {
+    /// `result` is the record [`crate::marks::result_for`] returned; the one [`trust_state`] decides what it means.
+    pub fn label(&self, result: Option<&Mark>) -> Label {
         let kind = self.kind.map_or("unregistered", kind_name);
         let freshness = freshness_name(self.freshness);
-        let verified = verified && self.freshness == Some(Freshness::Fresh);
+        let state = trust_state(self.freshness, result);
         let who = self.entry.as_ref().map_or_else(
             || "unregistered program".to_string(),
             |e| format!("{} {} by {}", e.name, e.version, e.author_label),
@@ -82,10 +86,12 @@ impl Resolved {
             parts.push("immutable".into());
         }
         parts.push(
-            if verified {
-                "verified on this machine"
-            } else {
-                "not verified on this machine"
+            match state {
+                TrustState::Match => "verified on this machine",
+                TrustState::Mismatch => "rebuild did not match on this machine",
+                TrustState::BuildFailed => "rebuild failed on this machine",
+                TrustState::SourceUnavailable => "source not available on this machine",
+                TrustState::Stale | TrustState::Unverified => "not verified on this machine",
             }
             .into(),
         );
@@ -93,7 +99,8 @@ impl Resolved {
             text: parts.join(" | "),
             kind,
             freshness,
-            verified,
+            verdict: state.name(),
+            verified: state == TrustState::Match,
         }
     }
 }
@@ -168,18 +175,26 @@ mod label_tests {
         }
     }
 
+    fn mark(verdict: TrustState) -> Mark {
+        serde_json::from_value(serde_json::json!({
+            "image_id": "", "commit": "", "builder": "", "at_ms": 0, "claim": "", "verdict": verdict.name(),
+        }))
+        .unwrap()
+    }
+
     #[test]
     fn label_states_facts_and_verified_needs_fresh() {
-        let l = r(Some(Freshness::NotAProgram), None, false).label(true);
+        let m = mark(TrustState::Match);
+        let l = r(Some(Freshness::NotAProgram), None, false).label(Some(&m));
         assert_eq!(
-            (l.kind, l.freshness, l.verified),
-            ("unregistered", "no-program", false)
+            (l.kind, l.freshness, l.verdict, l.verified),
+            ("unregistered", "no-program", "unverified", false)
         );
         assert!(
             l.text
                 .starts_with("unregistered program | unregistered | no-program")
         );
-        let l = r(Some(Freshness::Stale), Some(Kind::Deployer), true).label(true);
+        let l = r(Some(Freshness::Stale), Some(Kind::Deployer), true).label(Some(&m));
         assert!(
             !l.verified
                 && l.text.contains("immutable")
@@ -187,9 +202,44 @@ mod label_tests {
         );
         assert!(
             r(Some(Freshness::Fresh), Some(Kind::ThirdParty), false)
-                .label(true)
+                .label(Some(&m))
                 .verified
         );
+    }
+
+    #[test]
+    fn label_has_six_states_and_only_a_match_is_verified() {
+        let fresh = r(Some(Freshness::Fresh), Some(Kind::Deployer), false);
+        let cases = [
+            (Some(TrustState::Match), "match", "verified on this machine"),
+            (
+                Some(TrustState::Mismatch),
+                "mismatch",
+                "rebuild did not match on this machine",
+            ),
+            (
+                Some(TrustState::BuildFailed),
+                "build-failed",
+                "rebuild failed on this machine",
+            ),
+            (
+                Some(TrustState::SourceUnavailable),
+                "source-unavailable",
+                "source not available on this machine",
+            ),
+            (None, "unverified", "not verified on this machine"),
+        ];
+        for (v, name, tail) in cases {
+            let m = v.map(mark);
+            let l = fresh.label(m.as_ref());
+            assert_eq!((l.verdict, l.verified), (name, name == "match"));
+            assert!(l.text.ends_with(tail), "{}", l.text);
+        }
+        // stale wins over a match on file
+        let stale = r(Some(Freshness::Stale), Some(Kind::Deployer), false);
+        let l = stale.label(Some(&mark(TrustState::Match)));
+        assert_eq!((l.verdict, l.verified), ("stale", false));
+        assert!(l.text.ends_with("not verified on this machine"));
     }
 }
 
