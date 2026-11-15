@@ -51,6 +51,12 @@ pub struct RpcChain {
 impl RpcChain {
     pub fn new(sequencer_url: &str) -> Result<Self> {
         let err = |e: &dyn std::fmt::Display| ChainError(format!("{sequencer_url}: {e}"));
+        // The testnet profile ships with no URL; say so instead of the URL parser's "relative URL without a base".
+        if sequencer_url.trim().is_empty() {
+            return Err(ChainError(
+                "no sequencer URL is set: set sequencer_url (Settings in the app, `lez-registry config` in the CLI)".into(),
+            ));
+        }
         let client = SequencerClientBuilder::default()
             .build(sequencer_url)
             .map_err(|e| err(&e))?;
@@ -201,6 +207,8 @@ mod tests {
     #[test]
     fn rpc_chain_rejects_bad_url_and_reports_dead_node() {
         assert!(RpcChain::new("not a url").is_err());
+        let empty = RpcChain::new(" ").err().unwrap().to_string();
+        assert!(empty.contains("no sequencer URL is set"), "{empty}");
         // port 1: nothing listens
         let c = RpcChain::new("http://127.0.0.1:1").unwrap();
         assert!(c.get_actor_state([1; 32], [2; 32]).is_err());
