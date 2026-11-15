@@ -1,9 +1,8 @@
 # Design rationale
 
 This page explains why the registry is built the way it is. It is short on purpose. Choices carry an ADR number.
-[decisions.md](decisions.md) holds ADR-01, ADR-14 to ADR-25 and the spike evidence behind ADR-02 and ADR-05, with
-the rejected options. ADR-03, 04, 06 to 13 are design records that live only on this page. Their options and
-reasons are given here.
+All ADRs, ADR-01 to ADR-25, are in [decisions.md](decisions.md), with the rejected options and the spike
+evidence. This page gives the reasoning in prose.
 
 Related guides: [sdk.md](sdk.md) (Rust library), [verify.md](verify.md) (rebuild and compare),
 [integrate.md](integrate.md) (use the registry from a Logos app), [demo.md](demo.md) (run it end to end).

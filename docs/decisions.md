@@ -1,12 +1,13 @@
 # Decision log
 
-Final decisions only. Rough notes live in docs/ideation/.
+Final decisions only.
 
 ## G0: gate before the on-chain program (2026-11-14)
 
 Evidence comes from our own spikes on a local standalone sequencer at LEZ
-`v0.4.0-rc3`. ADR-01 to ADR-14 are the design records of the architecture.
-This gate resolves ADR-01, keeps ADR-02 and ADR-05, and adds ADR-15 to ADR-24.
+`v0.4.0-rc3`. All ADR-01 to ADR-25 are in this file. This gate resolves ADR-01,
+keeps ADR-02 and ADR-05, and adds ADR-15 to ADR-24. ADR-14 and ADR-25 come
+from later build work and sit at the end.
 
 ### ADR-01 Framework and IDL (resolved): actor guest on `lee_core`, IDL from stock SPEL
 
@@ -74,7 +75,7 @@ which is possible only before the freeze (ADR-13).
 
 Recheck: stock SPEL (80a677c) cannot encode `Vec<String>` nested in a struct (`EntryFields.tags`), so `spel send` skips before it reaches the rc3 `-32602` error. When SPEL pins rc3 or later, re-test this encoding as well as the proof request.
 
-### ADR-02, ADR-05, cost and loader check: proven by spikes
+### Spike evidence for ADR-02 and ADR-05, cost and loader check
 
 | Question | Result | Decision |
 |---|---|---|
@@ -87,6 +88,162 @@ Recheck: stock SPEL (80a677c) cannot encode `Vec<String>` nested in a struct (`E
 Two findings shape later records. Authorisation is per account for the whole
 transaction, not per route (ADR-16). A refused transaction still returns a
 hash and fails silently (ADR-17).
+
+## Core design records (ADR-02 to ADR-13)
+
+These records were made before the spikes. Each one lists the options we
+rejected. Where a spike tested a claim, the result is in the evidence table
+above.
+
+### ADR-02 Deployer proof is the authorisation of the program account
+
+- Context: a deployer entry must be signed by the account that deployed the
+  program, and a client must tell it from a third-party entry without trusting
+  a service.
+- Options: record the fee payer of the deploy (the chain does not keep it),
+  an off-chain attestation service (the prize rules out a central service),
+  or trust an `author` field (anyone can write it).
+- Decision: a deployer entry needs `is_authorized` on the program account `P`.
+  The loader needed the same signature when it created `P`'s header.
+- Consequence: this is the one deploy-time fact the chain keeps, and the
+  registry reads it with no extra data. The spike confirmed that a signature
+  on `P` reaches a later hop and that without it the write fails. The chain
+  cannot tell whether `P` holds a program (see ADR-20).
+
+### ADR-03 What lives on chain
+
+- Context: the prize asks for pointers on chain and the content off chain, and
+  asks us to weigh gas cost.
+- Options: put the IDL in state (cost grows with every program), or store
+  third-party verdicts on chain (it invites a trust list, ADR-08, and costs
+  each verifier a transaction).
+- Decision: the chain holds metadata, pointers, SHA-256 hashes, the build
+  configuration and the list pointers. IDL bytes, source, verdicts and
+  attestations stay off chain.
+- Consequence: anyone can recompute a verdict, so none is stored. A 32-byte
+  hash makes off-chain content tamper-evident. Field limits are in
+  `registry_core::limits`. Measured cycles per operation are in
+  [cycles.md](cycles.md).
+
+### ADR-04 Enumeration by on-chain linked lists
+
+- Context: clients must list and search entries with no indexer service.
+- Options: node indexer events (nodes keep none by default), numbered index
+  slots (every account a transaction touches is declared before it runs, so
+  two people who register at once collide), a hosted indexer (the prize rules
+  out a central service), or block scans (no cost bound).
+- Decision: three singly linked lists. A global list with head and count in
+  `Root`, a list per author, and a list per program for third-party entries.
+  Each entry points to the previous one.
+- Consequence: the lists need only accounts that are known in advance, so
+  concurrent registrations do not break each other. A client walks the list
+  one read per entry and keeps the result in a local index. The walk is
+  sequential. Batching reads is the first upgrade.
+
+### ADR-05 Timestamp by validity window
+
+- Context: every entry records a time, and the registration timestamp must be
+  trustworthy.
+- Options: read the clock program (exact, but it adds a reply hop and a
+  re-entrant handler), or send the time from the client and bound it.
+- Decision: the client sends `now_ms`. The first hop sets the window
+  `[now_ms, now_ms + 600000)`. The chain refuses the transaction outside it.
+  The program never reads a clock (`WINDOW_MS` in `registry_core`).
+- Consequence: one hop fewer and no state machine. The stored time is within
+  ten minutes of block time, which is enough for monthly counts. A wrong local
+  clock makes a write fail silently, so `doctor` checks the clock (ADR-22) and
+  the SDK reads state after a send (ADR-17). The spike evidence is above.
+
+### ADR-06 Source hosting
+
+- Context: a rebuild needs the source, and a forge copy can disappear.
+- Options: a repository URL only (the weakness the prize names), or a Logos
+  Storage archive only (loses the readable link and the history).
+- Decision: store both. The entry holds `source_url` and `source_commit` for
+  people. It also holds `source_cid` and `source_sha256` for the archive.
+- Consequence: the archive can include vendored dependencies, so a rebuild
+  needs no network and still works after the forge copy is gone. The archive
+  fields are optional. A patch can set the archive but not clear it.
+
+### ADR-07 Verification strategy
+
+- Context: an entry is a claim. It becomes a fact when someone rebuilds the
+  source and gets the same bytes.
+- Options: a verification service (central), an on-chain proof of the build
+  (not feasible), or trust a published hash (says nothing about the source).
+- Decision: `verify` rebuilds the source in a pinned RISC Zero container and
+  compares the image id with the one in the program's loader header. The
+  `--elf` option also compares the rebuilt bytes with the ELF read back from
+  the loader.
+- Consequence: any user can repeat it. A match means the bytecode came from
+  this source and this builder. It does not mean the source is safe. See
+  [verify.md](verify.md).
+
+### ADR-08 Trusted-signer overlay
+
+- Context: Solana's explorer ranks a hard-coded list of verifiers. That is a
+  central trust root. The prize allows a user-configurable set.
+- Options: a built-in list, or no mechanism at all (a user who trusts an
+  auditor gets no help).
+- Decision: no built-in list. A user adds account ids to `trusted_publishers`
+  in their own config. The list is empty by default, `config` prints it, and
+  no release ships it filled.
+- Consequence: the UI and SDK can label entries by accounts the user chose.
+  The trust decision stays with the user.
+
+### ADR-09 Authorship transfer is left for a later version
+
+- Context: the prize makes transfer optional.
+- Options: build it now, or leave it out.
+- Decision: leave it out. A transfer moves an entry between two per-author
+  lists, and a singly linked list cannot do that cleanly (ADR-04).
+- Consequence: `Msg` has no transfer message. The kept design for later is one
+  transaction that both accounts authorise. `author` is not patchable.
+
+### ADR-10 Name is fixed and not unique
+
+- Context: a uniqueness rule needs someone to settle squatting disputes. That
+  is curation, and the prize leaves curation out.
+- Options: unique names with a first-come rule, or free names.
+- Decision: two programs can share a name. A name cannot change after
+  registration. It is printable ASCII, checked on chain.
+- Consequence: `Patch` has no `name` field. Lists and search always show the
+  program id and the entry kind next to the name.
+
+### ADR-11 One SDK, thin clients
+
+- Context: the CLI, the Core Module and five outside apps all read the same
+  registry.
+- Options: rules in each client, or one library.
+- Decision: the rules live in `registry_core` and the SDK. The CLI and the
+  Core Module call the SDK and hold no rules. Reads need no wallet.
+- Consequence: all clients show one behaviour. Layouts and rules cannot drift
+  between chain and client, because both use `registry_core`.
+
+### ADR-12 The Core Module is read-only in v1
+
+- Context: a write is a multi-signer transaction with declared actors. We did
+  not test sending one from inside the module host.
+- Options: add register and update to the module now, or ship reads first.
+- Decision: the module has ten methods: lookup, search, IDL, local marks and
+  config. Register and update go through the SDK and the CLI. The UI shows the
+  exact CLI command.
+- Consequence: the prize asks for a module or SDK to register entries, and the
+  SDK meets that. Someone who expects register inside the module will not find
+  it in v1. This is listed as a known limit in [design.md](design.md).
+
+### ADR-13 The registry header stays mutable until submission, then is frozen
+
+- Context: the registry program is deployed once and users rely on its rules.
+- Options: immutable from day one (a bug in the adoption window strands every
+  entry at a dead program id), or mutable forever (the operator keeps the power
+  to change rules under registered users).
+- Decision: keep the loader header mutable until submission. Then send
+  `UpdateHeader` with `immutable: true`.
+- Consequence: layouts carry a version byte and messages are append-only, so a
+  fix in place is possible until the freeze. `doctor` shows whether the header
+  is frozen and warns when its image id differs from the one built into the
+  SDK (ADR-22). The freeze has not happened yet.
 
 ### ADR-15 Logos Storage access: one trait, `logosctl` outside Basecamp, module call inside
 
