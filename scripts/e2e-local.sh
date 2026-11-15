@@ -16,6 +16,7 @@ cd "$REPO"
 LEZ=${LEZ:-/Users/aditya/Dev/Hackathons/logos-works/logos-execution-zone-v0.4}
 E2E=$REPO/.lez/e2e
 export LEE_WALLET_HOME_DIR=$REPO/.lez/local/wallet LEE_WALLET_PASSWORD=
+REAL_XDG_CACHE_HOME=${XDG_CACHE_HOME:-$HOME/.cache}
 export XDG_CONFIG_HOME=$E2E/config XDG_CACHE_HOME=$E2E/cache
 export LOGOSCTL=${LOGOSCTL:-/Users/aditya/Dev/Hackathons/logos-works/cairn-catalog-test/logoscore/bin/logosctl}
 export LOGOSCTL_CONFIG_DIR=$REPO/.lez/storage/ctl
@@ -113,7 +114,8 @@ step "Core Module: getIdl through storage_module inside logoscore" 16,10,18,24
 # loaded into the daemon that is the storage node, with a cache of its own, so the IDL bytes can only come from storage.
 LGX=${E2E_MODULE_LGX:-}
 if [ -z "$LGX" ] && command -v nix >/dev/null; then
-  (cd modules/lez_registry && nix build --accept-flake-config .#lgx --out-link "$REPO/.lez/build/result-core-dev") >/dev/null
+  # nix keeps its fetch cache in XDG_CACHE_HOME: use the real one, the throwaway e2e cache is wiped every run.
+  (cd modules/lez_registry && XDG_CACHE_HOME=${REAL_XDG_CACHE_HOME:-$HOME/.cache} nix build --accept-flake-config .#lgx --out-link "$REPO/.lez/build/result-core-dev") >/dev/null
   LGX=$(ls "$REPO"/.lez/build/result-core-dev/*.lgx)
 fi
 if [ -z "$LGX" ]; then
@@ -142,5 +144,38 @@ else
   "$LOGOSCTL" package remove lez_registry -y >/dev/null 2>&1 || true
 fi
 
-# ---- part b (P5-01b) continues here: update rules, discovery, verify ----
-echo; echo "part a complete"
+step "update by the fixture's author gives revision 1" 8,17
+OUT=$("$CLI" --json update --program "$P" --author "$AUTHOR" --version 0.2.0 --description "e2e fixture, updated")
+echo "$OUT"
+assert_eq "update effect" applied "$(echo "$OUT" | j "d['effect']")"
+S=$("$CLI" --json show "$P")
+assert_eq "F after update" "$FNAME 0.2.0 deployer 1" "$(echo "$S" | j "d['name']+' '+d['version']+' '+d['kind']+' '+str(d['revision'])")"
+
+step "the second account cannot update F's deployer entry (NotAuthor)" 8,5
+# The SDK stops this at the wallet simulation (ADR-17): nothing is sent, the CLI prints the reason and exits non-zero.
+assert_fails "second account updates F's deployer entry" "$CLI" update --program "$P" --author "$SECOND" --version 9.9.9
+assert_match "refusal reason" 'NotAuthor|Unauthorized' "$E2E_OUT"
+assert_eq "F entry unchanged" "0.2.0 1" "$("$CLI" --json show "$P" | j "d['version']+' '+str(d['revision'])")"
+
+step "discovery: list and search" 11,17
+"$CLI" sync --full >/dev/null
+assert_eq "list --json entries" 3 "$("$CLI" --json list | j "len(d['entries'])")"
+assert_eq "search --name finds F" 1 \
+  "$("$CLI" --json search --name "$FNAME" | j "sum(1 for e in d['entries'] if e['program']=='$P' and e['kind']=='deployer')")"
+assert_eq "search --author finds the third-party entry" 1 \
+  "$("$CLI" --json search --author "$SECOND" | j "sum(1 for e in d['entries'] if e['program']=='$P' and e['kind']=='third-party')")"
+
+step "verify: the registry rebuilds to Match" 6,13,17
+# The registry's own entry carries the source archive and builder from the self-registration step.
+V=$("$CLI" --json verify "$REGP" --no-git); echo "$V"
+assert_eq "verify verdict" Match "$(echo "$V" | j "d['verdict']")"
+
+step "state decodes with stock SPEL" 1,25
+# ADR-01: stock SPEL reads F's entry from its program account through the committed registry IDL.
+if SPEL_OUT=$(scripts/spel.sh --idl idl/registry.json --program "$REGP" inspect "$P" 2>&1); then
+  echo "$SPEL_OUT"
+  assert_match "spel prints the entry name" "$FNAME" "$SPEL_OUT"
+else
+  echo "$SPEL_OUT" | tail -5
+  if [ -x .lez/tools/bin/spel ]; then bad "stock SPEL inspect failed"; else skip "stock SPEL could not be built"; fi
+fi

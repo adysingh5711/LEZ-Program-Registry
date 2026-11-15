@@ -22,8 +22,11 @@ assert_eq() { [ "$2" = "$3" ] || bad "$1: want '$2', got '$3'"; echo "ok   $1: $
 assert_match() { printf '%s' "$3" | grep -Eq -- "$2" || bad "$1: '$2' not in: $3"; echo "ok   $1"; }
 assert_fails() {
   local what=$1; shift
-  if E2E_OUT=$("$@" 2>&1); then echo "$E2E_OUT"; bad "$what: expected a non-zero exit"; fi
-  echo "$E2E_OUT"; echo "ok   $what: refused (exit $?)"
+  local rc=0
+  E2E_OUT=$("$@" 2>&1) || rc=$?
+  echo "$E2E_OUT"
+  [ "$rc" != 0 ] || bad "$what: expected a non-zero exit"
+  echo "ok   $what: refused (exit $rc)"
 }
 
 e2e_exit() {
