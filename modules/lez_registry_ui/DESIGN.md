@@ -50,13 +50,18 @@ All tokens live in `qml/Theme.qml` as read-only properties. This table mirrors t
 | text | `#F2ECDD` | primary text (ivory) |
 | textMuted | `#B8B3C4` | secondary text |
 | textFaint | `#9390A6` | smallest metadata (program ID, timestamps) |
+| textHint | `#9390A6` | same value as textFaint, set italic: placeholders and "default" hints only |
 | gold | `#CBA860` | the one accent: link, primary action, selected row marker, seal |
 | goldBright | `#E0C283` | hover and keyboard focus ring |
 | goldInk | `#12131F` | text on a gold fill |
 | ok | `#7FCBA4` | verification matches the live image ID |
 | caution | `#E8955E` | stale: the entry or read is older than the live state |
 | danger | `#EE8393` | mismatch: the rebuilt image differs from the live one |
-| info | `#93B1EE` | could not conclude: IDL unavailable, build failed, source unavailable, freshness unknown |
+| info | `#93B1EE` | an attempt failed and nothing is concluded: IDL unavailable, build failed, source unavailable |
+| unknown | `textMuted` (`#B8B3C4`) | neutral: not verified here, freshness unknown. Not a failure and not a grade |
+| rowHover | `raised` at 55% alpha | hovered list row. Weaker than the selected fill |
+| rowSelected | `raised` | selected list row |
+| plate | `panel` | trust-plate surface, drawn with a 1 px `edgeStrong` border |
 
 Washes (`goldWash`, `okWash`, `cautionWash`, `dangerWash`, `infoWash`) are the status colour at 14% alpha,
 used as the badge fill. `scrim` dims the window behind a copy confirmation.
@@ -64,42 +69,70 @@ used as the badge fill. `scrim` dims the window behind a copy confirmation.
 Gold is rare on purpose: one primary action per screen, the selected-row marker, links, the seal.
 When gold is everywhere it stops reading as royal.
 
-### Contrast (WCAG 2.2, computed from the hex values)
+### Contrast (WCAG 2.2, computed from Theme.qml)
 
-Text and status colours on each surface. AA needs 4.5:1 for text under 24 px and 3:1 for large text
-and for non-text boundaries. Every cell passes.
+`python3 scripts/ui-contrast.py` reads the hex values of `qml/Theme.qml` and prints the tables below. It exits 1
+when a text pair is under 4.5:1 or a mark or boundary pair is under 3:1. Run it whenever a colour changes.
+AA needs 4.5:1 for text under 24 px and 3:1 for large text and for non-text boundaries and marks. Every
+cell passes. `rowHover` is `raised` at 55% over the surface under the row (page or panel). The plate band is
+the panel with the lattice at 12% over it, the worst case behind a mark.
 
-| Foreground | on page | on panel | on raised |
+**Text on each surface** (4.5)
+
+| Foreground | page | panel | raised | rowHover on page | rowHover on panel |
+|---|---|---|---|---|---|
+| text `#F2ECDD` | 15.6 | 14.3 | 12.4 | 13.9 | 13.3 |
+| textMuted `#B8B3C4` | 9.0 | 8.3 | 7.1 | 8.0 | 7.6 |
+| textFaint `#9390A6` | 6.0 | 5.4 | 4.7 | 5.3 | 5.0 |
+| textHint `#9390A6` | 6.0 | 5.4 | 4.7 | 5.3 | 5.0 |
+| unknown `#B8B3C4` | 9.0 | 8.3 | 7.1 | 8.0 | 7.6 |
+| gold `#CBA860` | 8.2 | 7.5 | 6.5 | 7.3 | 6.9 |
+| goldBright `#E0C283` | 10.7 | 9.8 | 8.5 | 9.5 | 9.1 |
+| ok `#7FCBA4` | 9.6 | 8.8 | 7.6 | 8.6 | 8.2 |
+| caution `#E8955E` | 7.8 | 7.1 | 6.2 | 6.9 | 6.6 |
+| danger `#EE8393` | 7.3 | 6.7 | 5.8 | 6.5 | 6.2 |
+| info `#93B1EE` | 8.6 | 7.8 | 6.8 | 7.6 | 7.3 |
+
+**Status text on its own 14% wash** (badge and plate, 4.5)
+
+| Badge | on panel | on raised | on rowHover on page |
 |---|---|---|---|
-| text `#F2ECDD` | 15.6 | 14.3 | 12.4 |
-| textMuted `#B8B3C4` | 9.0 | 8.3 | 7.1 |
-| textFaint `#9390A6` | 6.0 | 5.4 | 4.7 |
-| gold `#CBA860` | 8.2 | 7.5 | 6.5 |
-| goldBright `#E0C283` | 10.7 | 9.8 | 8.5 |
-| ok `#7FCBA4` | 9.6 | 8.8 | 7.6 |
-| caution `#E8955E` | 7.8 | 7.1 | 6.2 |
-| danger `#EE8393` | 7.3 | 6.7 | 5.8 |
-| info `#93B1EE` | 8.6 | 7.8 | 6.8 |
-| edgeStrong `#6C7196` (non-text, needs 3.0) | 3.9 | 3.6 | 3.1 |
+| gold | 5.8 | 5.0 | 5.6 |
+| ok | 6.6 | 5.7 | 6.4 |
+| caution | 5.6 | 4.8 | 5.5 |
+| danger | 5.3 | 4.6 | 5.2 |
+| info | 6.0 | 5.1 | 5.8 |
+| unknown | 6.3 | 5.4 | 6.1 |
 
-Status text on its own 14% wash (badge), lowest of panel and raised:
+**Trust marks** (non-text, 3.0)
 
-| Badge | on panel | on raised |
-|---|---|---|
-| gold | 5.8 | 5.0 |
-| ok | 6.7 | 5.7 |
-| caution | 5.6 | 4.9 |
-| danger | 5.3 | 4.6 |
-| info | 6.0 | 5.2 |
+| Mark colour | page | panel | raised | rowHover | band |
+|---|---|---|---|---|---|
+| gold | 8.2 | 7.5 | 6.5 | 7.3 | 6.0 |
+| ok | 9.6 | 8.8 | 7.6 | 8.6 | 7.1 |
+| caution | 7.8 | 7.1 | 6.2 | 6.9 | 5.8 |
+| danger | 7.3 | 6.7 | 5.8 | 6.5 | 5.4 |
+| info | 8.6 | 7.8 | 6.8 | 7.6 | 6.3 |
+| unknown | 9.0 | 8.3 | 7.1 | 8.0 | 6.7 |
 
-Gold fill with `goldInk` text: 8.2 (gold) and 10.7 (goldBright). `edge` (1.4 to 1.8) is decoration
-only: no control may rely on it as its sole boundary.
+**Boundaries and gold fill** (edgeStrong 3.0, goldInk text 4.5)
+
+| Pair | ratio |
+|---|---|
+| edgeStrong on page | 3.9 |
+| edgeStrong on panel | 3.6 |
+| edgeStrong on raised | 3.1 |
+| goldInk on gold | 8.2 |
+| goldInk on goldBright | 10.7 |
+
+`edge` (1.4 to 1.8) is decoration only: no control may rely on it as its sole boundary.
 
 ### Type
 
 | Role | Family | Size | Weight | Use |
 |---|---|---|---|---|
-| hero | Cormorant Garamond | 44 | DemiBold | header title, empty-state title (once per screen) |
+| hero | Cormorant Garamond | 44 | DemiBold | About and empty-state title (once per screen) |
+| brand | Cormorant Garamond | 26 | DemiBold | wordmark in the compact header |
 | h1 | Cormorant Garamond | 32 | DemiBold | entry name on the detail pane |
 | h2 | Cormorant Garamond | 22 | DemiBold | program name in a list row, section titles |
 | body | platform sans (Qt default) | 14 | Normal | all running text, labels, buttons |
@@ -118,12 +151,13 @@ only: no control may rely on it as its sole boundary.
 ### Space and shape
 
 - 4 px grid: `s1` 4, `s2` 8, `s3` 12, `s4` 16, `s5` 24, `s6` 32, `s7` 48, `s8` 72.
-- Rows are 56 px. Controls are 36 px. Window gutter is `s6` (32). Space above a section title is
+- Rows are 56 px (`rowHeight`). The compact header will be 56 px (`headerHeight`, in use once the header is extracted). Controls are 36 px. Window gutter is `s6` (32). Space above a section title is
   `s6`, below it `s3`.
+- Trust marks come in three sizes: `sealSm` 14 (rows, badges), `sealMd` 24, `sealLg` 56 (the plate).
 - Corners are almost square (`radius` 2). Rounding is not the language: hairlines are.
 - One depth cue: a 1 px `edge` line. No drop shadows, no glows, no cards inside cards.
 - Lists are rows divided by hairlines, not stacks of boxes.
-- Layout: from `splitWidth` (1000 px) the list sits left (about 40%) and the detail pane right. Below
+- Layout: below `compactWidth` (560 px) fields stack (label over value) and rows take two lines. From `splitWidth` (1000 px) the list sits left (about 40%) and the detail pane right. Below
   it the screens stack and the detail replaces the list with a back control. At the 800 px minimum
   window the panel is about 704 px, so it stacks.
 
@@ -172,7 +206,7 @@ One component renders the label and every screen reuses it (`TrustLabel`, built 
 | `verified`: stale | half-filled lozenge + "Stale" | `caution` |
 | `verified`: build failed | open lozenge with a dash + "Build failed" | `info` |
 | `verified`: source unavailable | open lozenge with a dash + "Source unavailable" | `info` |
-| `verified`: none | nothing drawn. The detail pane says "Not verified on this machine" in `textMuted` | none |
+| `verified`: none | dotted lozenge + "Not verified on this machine" | `unknown` |
 | IDL available | "IDL available" | textMuted |
 | IDL not available (any reason) | open lozenge with a dash + "IDL unavailable" + reason line | `info` (not `danger`: it is not a trust failure) |
 

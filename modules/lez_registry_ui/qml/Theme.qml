@@ -17,6 +17,7 @@ QtObject {
     readonly property color text: "#F2ECDD"
     readonly property color textMuted: "#B8B3C4"
     readonly property color textFaint: "#9390A6"   // smallest text (metadata). >= 4.7:1 on every surface
+    readonly property color textHint: "#9390A6"    // same hue as textFaint, set italic: placeholders and "default" hints only
 
     // Gold: the one accent. Links, focus, primary action, the seal.
     readonly property color gold: "#CBA860"
@@ -27,7 +28,13 @@ QtObject {
     readonly property color ok: "#7FCBA4"          // verified match
     readonly property color caution: "#E8955E"     // stale, ageing
     readonly property color danger: "#EE8393"      // mismatch
-    readonly property color info: "#93B1EE"        // could not conclude: unavailable, build failed, unknown
+    readonly property color info: "#93B1EE"        // an attempt failed, nothing concluded: build failed, source unavailable, IDL unavailable
+    readonly property color unknown: textMuted     // neutral: not verified here, freshness unknown. Not a failure, not a grade
+
+    // Row and plate surfaces. Hover is weaker than selection so that the two never look alike (ADR-27).
+    readonly property color rowHover: Qt.alpha(raised, 0.55)
+    readonly property color rowSelected: raised
+    readonly property color plate: panel            // trust plate surface, drawn with a 1 px edgeStrong border
 
     // Translucent fills for badges (status colour at 14%).
     readonly property color goldWash: Qt.rgba(0.796, 0.659, 0.376, 0.14)
@@ -48,6 +55,7 @@ QtObject {
     readonly property int sizeBody: 14
     readonly property int sizeSmall: 12
     readonly property int sizeData: 13
+    readonly property int sizeBrand: 26            // wordmark in the compact header (>= 22: the serif rule holds)
 
     // Space (4 px grid) and shape. Corners are nearly square; royalty comes from hairlines, not roundness.
     readonly property int s1: 4
@@ -64,6 +72,11 @@ QtObject {
     readonly property int rowHeight: 56
     readonly property int contentMax: 880         // body measure of the detail pane
     readonly property int splitWidth: 1000        // list and detail side by side from this window width
+    readonly property int compactWidth: 560        // panel width below which fields stack and rows take two lines
+    readonly property int headerHeight: 56         // thin chrome: the host already titles the tab
+    readonly property int sealSm: 14               // trust mark in rows and badges
+    readonly property int sealMd: 24
+    readonly property int sealLg: 56               // the seal in the trust plate
 
     // Motion: one authored moment (the seal settling), the rest instant.
     readonly property int motionSeal: 260
