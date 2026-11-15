@@ -32,8 +32,8 @@ Item {
         anchors.centerIn: parent
         spacing: theme.s2
         Text { text: c.text; color: c.on ? c.theme.text : c.theme.textMuted; font.pixelSize: c.theme.sizeSmall; anchors.verticalCenter: parent.verticalCenter }
-        Item {   // remove cross, drawn
-            visible: c.on
+        Item {   // remove cross, drawn; its space is kept when off, so a toggle never moves the chips after it
+            opacity: c.on ? 1 : 0
             width: 8; height: 8
             anchors.verticalCenter: parent.verticalCenter
             Rectangle { anchors.centerIn: parent; width: 10; height: 1.5; rotation: 45; color: c.theme.textMuted }

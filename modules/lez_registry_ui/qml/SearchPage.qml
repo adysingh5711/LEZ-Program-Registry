@@ -121,7 +121,8 @@ Item {
                 onPicked: function (v) { p.field = v; if (p.query !== "") p.load() }
             }
             FilterChip { theme: p.theme; text: "Deployer only"; on: p.deployerOnly; onToggled: p.deployerOnly = !p.deployerOnly }
-            FilterChip { theme: p.theme; text: "IDL available"; on: p.idlOnly; onToggled: p.idlOnly = !p.idlOnly }
+            // Rows carry the IDL CID, not whether the file can be fetched: the chip says "Has IDL", the plate says "IDL available".
+            FilterChip { theme: p.theme; text: "Has IDL"; on: p.idlOnly; onToggled: p.idlOnly = !p.idlOnly }
             FilterChip { visible: p.hasVerdict; theme: p.theme; text: "Verified here"; on: p.verifiedActive; onToggled: p.verifiedOnly = !p.verifiedOnly }
             Action { visible: p.query !== "" || p.filtered; theme: p.theme; text: "Clear"; link: true; bordered: false; flat: true; implicitHeight: 28; onTriggered: p.clearAll() }
         }

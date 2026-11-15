@@ -24,10 +24,12 @@ Item {
     property var held: null
     property var fullCalls: []
     property var marks: []
+    property int listCalls: 0
     function mock(method, args, done) {
+        if (method === "listEntries" || method === "searchEntries") listCalls++
         // Carol's entry has its own record: a mismatch. Never the deployer's match.
         if (method === "localMark") { if (tpFail || args.author === undefined) done(tpFail ? "error: unknown method `localMark`" : { mark: null, verdict: "match", result: null }); else done({ mark: null, verdict: "mismatch", result: null }); win.marks.push(args); return }
-        if (method === "getConfig") { done({ config: { sequencer_url: "http://x", storage_ctl: null, storage_ctl_dir: null, registry_id: "r", allow_git: false, allow_crates_io: true, allow_image_pull: false, trusted_publishers: [] }, config_path: "/x" }); return }
+        if (method === "getConfig" || method === "setConfig") { done({ config: { sequencer_url: "http://x", storage_ctl: null, storage_ctl_dir: null, registry_id: "r", allow_git: false, allow_crates_io: true, allow_image_pull: false, trusted_publishers: [] }, config_path: "/x" }); return }
         if (method === "resolveProgram" && args.program === "tponly") { done({ registered: false, entry: null, kind: null, freshness: "unknown", third_party_count: 2, header_immutable: true, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "unknown", verified: false } }); return }
         if (method === "resolveProgram") { done(reply()); return }
         if (method === "thirdPartyEntries") { done({ count: 2, entries: [entry("third-party", "Carol"), entry("third-party", "Dave")] }); return }
@@ -216,6 +218,20 @@ Item {
             inp.text = "tp"; wait(700); btn.forceActiveFocus(); keyClick(Qt.Key_Space); wait(50)
             compare(win.fullCalls[2], "searchEntries")                                                          // a search is refreshed with the same query
             sp.clearAll(); wait(700)
+        }
+        // Found in Basecamp 0.3.2: a chip that grew its cross moved the next chip from under the pointer; a new entry kept the old scroll
+        // offset; a saved config left the list showing the old error or the old registry's rows.
+        function test_zzzzzzz_basecamp_fixes() {
+            var sp = find(m, function (c) { return c.deployerOnly !== undefined })
+            sp.clearAll(); wait(700)
+            var chip = find(sp, function (c) { return c.text === "Deployer only" && c.toggled !== undefined })
+            var w = chip.width; sp.deployerOnly = true; wait(20); compare(chip.width, w); sp.deployerOnly = false
+            var ep = find(m, function (c) { return c.viewing !== undefined && c.showBack !== undefined })
+            var fl = find(ep, function (c) { return c.contentY !== undefined && c.contentHeight !== undefined })
+            m.selected = "p1"; wait(100); fl.contentY = 200; m.selected = "p2"; wait(100); compare(fl.contentY, 0)
+            var st = find(m, function (c) { return c.savedDraft !== undefined })
+            var before = win.listCalls; st.save(); wait(100)
+            compare(st.saved, "Saved"); verify(win.listCalls > before)
         }
     }
 }

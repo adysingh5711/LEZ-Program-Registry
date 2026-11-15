@@ -291,7 +291,7 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
 1. Registry list (`SearchPage`, with `EntryRow`). One search field (raised fill, `edgeStrong` border, gold focus
    ring). Under it one wrapping row: "Search in" with a segmented scope control (`SegmentedScope`: Name, Author,
    Tag; a hairline box, the chosen segment filled `raised`, so it is not mistaken for the top navigation), then
-   filter chips (`FilterChip`: Deployer only, IDL available, and Verified here only when rows carry a `verdict`),
+   filter chips (`FilterChip`: Deployer only, Has IDL (the row names an IDL CID; whether it can be fetched shows only on the entry), and Verified here only when rows carry a `verdict`),
    then Clear when a query or filter is on. A chip is 28 px and outlined (hover strengthens the outline, never fills it); on, it takes `text` colour, the `raised` fill
    and a small cross. A hovered scope segment gets a 1 px underline, no fill. Filters work on the loaded rows with no core call. The count line reads "5 entries" or
    "3 of 5 entries", plus ". Not live: entries and verdicts are from the local index, 2 h old." for a cache answer (the age format
