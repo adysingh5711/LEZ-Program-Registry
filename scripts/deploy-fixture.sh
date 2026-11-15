@@ -10,7 +10,7 @@ export LEE_WALLET_HOME_DIR=$REPO/.lez/local/wallet LEE_WALLET_PASSWORD=
 W=$LEZ/target/release/wallet
 wallet() { "$W" "$@" </dev/null; }
 OUT=$REPO/.lez/build/hello-target
-BIN=$OUT/riscv32im-risc0-zkvm-elf/docker/hello.bin
+BIN=${HELLO_BIN:-$OUT/riscv32im-risc0-zkvm-elf/docker/hello.bin}  # HELLO_BIN: deploy this exact .bin (docs/verify.md)
 # Public dev key from the LEZ Justfile (funded in the local genesis), used as fee payer.
 FUNDER_KEY=7f273098f25b71e6c005a9519f2678da8d1c7f01f6a27778e2d9948abdf901fb
 
