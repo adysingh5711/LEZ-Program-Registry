@@ -2,6 +2,7 @@
 # Offscreen render of modules/lez_registry_ui/qml/Main.qml against a mocked core: every screen and state at 1280 px
 # (wide) and 800 px (narrow). Prints QML warnings and exits non-zero on any. All PNGs go to the out dir; the six
 # README shots (wide) are also written to docs/screenshots/.
+#   Also runs examples/qml-resolve/check.qml (the docs/integrate.md sample).
 #   scripts/ui-shots.sh [out dir]      default: $TMPDIR/lez-ui-shots
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -15,5 +16,12 @@ for w in 1280:wide 800:narrow; do
     "$qd/bin/qml" "$here/ui-shots.qml" -- "file://$here/../modules/lez_registry_ui/qml/Main.qml" "${w%%:*}" "$out" "${w##*:}" "$docs" 2>&1 | tee "$out/log-${w##*:}" || true
   if grep -v "does not support createPlatformOpenGLContext" "$out/log-${w##*:}" | grep -q .; then fail=1; fi
 done
+# The QML sample of docs/integrate.md (examples/qml-resolve/Resolve.qml) against a mocked core. Its check.qml exits non-zero on a text mismatch.
+rm -f "$out/log-resolve"
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=false;qt.text.*=false" \
+QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" QML_IMPORT_PATH="$qd/lib/qt-6/qml" \
+  "$qd/bin/qml" "$here/../examples/qml-resolve/check.qml" -- "$out" 2>&1 | tee "$out/log-resolve" || true
+grep -q "all states ok" "$out/log-resolve" || fail=1
+if grep -v "does not support createPlatformOpenGLContext\|all states ok" "$out/log-resolve" | grep -q .; then fail=1; fi
 echo "$(ls "$out"/*.png | wc -l | tr -d ' ') shots in $out; $(ls "$docs"/*.png | wc -l | tr -d ' ') in $docs"
 exit $fail
