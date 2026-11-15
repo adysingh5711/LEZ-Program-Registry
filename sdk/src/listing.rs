@@ -10,6 +10,7 @@ use crate::idl::{Fetched, blob_cache_dir, depth_ok, fetch_checked};
 use crate::storage::{Blobs, canonical_json};
 use serde::{Deserialize, Serialize};
 use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -344,9 +345,8 @@ impl ListingManifest {
 pub enum Icon {
     /// The manifest names no icon.
     None,
-    /// Raw bytes whose SHA-256 matches the manifest. NOT yet safe to show. Hook for the icon check: decode and
-    /// re-encode these (`icon_png`), write the result to `icon_path`, and only that file
-    /// goes to the UI.
+    /// Raw bytes whose SHA-256 matches the manifest. NOT yet safe to show: pass them to
+    /// [`store_icon`], which decodes and re-encodes them, and only that file goes to the UI.
     Verified(Vec<u8>),
     Failed(Failure),
 }
@@ -430,6 +430,87 @@ pub fn fetch_icon(
     checked(fetch_checked(
         blobs, &p.cid, &want, cache, ICON_MAX, TIMEOUT, false,
     ))
+}
+
+/// Side limits of an icon in pixels (ADR-29).
+pub const ICON_MIN_SIDE: u32 = 64;
+pub const ICON_MAX_SIDE: u32 = 256;
+/// Decoder allocation cap. A 256 x 256 row buffer is about 1 KiB; the margin is for the inflater.
+const ICON_DECODE_BYTES: usize = 1 << 20;
+/// A re-encoded icon can be a little larger than its input (another compressor). The raw RGBA
+/// image of the largest side is 256 KiB, so this only trips on a bug.
+const ICON_OUT_MAX: usize = 320 << 10;
+const PNG_MAGIC: [u8; 8] = *b"\x89PNG\r\n\x1a\n";
+
+/// The icon check (ADR-29, trust boundary). `bytes` is hash-checked but untrusted. Returns a new PNG
+/// that this function's own encoder wrote: the first frame, 8 bits a channel, grayscale, gray
+/// with alpha, RGB or RGBA (a palette becomes RGB or RGBA, 16 bits are cut to 8), not interlaced,
+/// and no chunk but IHDR, IDAT and IEND, so no text, profile, EXIF or animation survives.
+///
+/// The declared size is read from the header and checked before the decoder runs, so a tiny
+/// file that declares a huge image allocates nothing. The caller's MIME is not an input: the
+/// signature decides. Every failure is the one `Invalid` kind (too large for the input cap),
+/// with no error text.
+pub fn icon_png(bytes: &[u8], min: u32, max: u32) -> Result<Vec<u8>, Failure> {
+    if bytes.len() > ICON_MAX {
+        return Err(Failure::TooLarge);
+    }
+    // 8 signature + 4 length + "IHDR" + width + height.
+    let side = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+    if bytes.len() < 24 || bytes[..8] != PNG_MAGIC || bytes[8..16] != *b"\0\0\0\x0dIHDR" {
+        return Err(Failure::Invalid);
+    }
+    let (w, h) = (side(16), side(20));
+    if w != h || w < min || w > max {
+        return Err(Failure::Invalid);
+    }
+    decode_encode(bytes, w).ok_or(Failure::Invalid)
+}
+
+fn decode_encode(bytes: &[u8], side: u32) -> Option<Vec<u8>> {
+    let mut dec = png::Decoder::new_with_limits(
+        std::io::Cursor::new(bytes),
+        png::Limits {
+            bytes: ICON_DECODE_BYTES,
+        },
+    );
+    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = dec.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    // The first frame only: the default image of an animated PNG.
+    let info = reader.next_frame(&mut buf).ok()?;
+    // Reads the rest of the file: a bad CRC or a missing IEND after the image fails here.
+    reader.finish().ok()?;
+    if (info.width, info.height) != (side, side) || info.bit_depth != png::BitDepth::Eight {
+        return None;
+    }
+    buf.truncate(info.buffer_size());
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, side, side);
+    enc.set_color(info.color_type);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.set_compression(png::Compression::High);
+    let mut w = enc.write_header().ok()?;
+    w.write_image_data(&buf).ok()?;
+    w.finish().ok()?;
+    (out.len() <= ICON_OUT_MAX).then_some(out)
+}
+
+/// Check and re-encode a verified icon ([`Icon::Verified`]) and write it, atomically, to
+/// [`icon_path`] for this listing hash. Only the returned file goes to a UI.
+pub fn store_icon(dir: &Path, listing_sha: &[u8; 32], raw: &[u8]) -> Result<PathBuf, Failure> {
+    let png = icon_png(raw, ICON_MIN_SIDE, ICON_MAX_SIDE)?;
+    let file = icon_path(dir, listing_sha);
+    // Write then rename, like the blob cache: a reader never sees half a file.
+    let tmp = file.with_extension(format!("tmp{}", std::process::id()));
+    let done = fs::create_dir_all(dir).is_ok()
+        && fs::write(&tmp, &png).is_ok()
+        && fs::rename(&tmp, &file).is_ok();
+    if !done {
+        let _ = fs::remove_file(&tmp);
+        return Err(Failure::StorageUnavailable);
+    }
+    Ok(file)
 }
 
 #[cfg(test)]
@@ -1021,6 +1102,461 @@ mod tests {
         assert_eq!(
             cached_icon_at(d.path(), &[3; 32]),
             Some(d.path().join(format!("{}.png", "03".repeat(32))))
+        );
+    }
+
+    // ---- the icon check -------------------------------------------------------------------
+
+    use png::{BitDepth, ColorType};
+
+    /// A PNG from the png encoder. `f` can set more on the encoder (palette, text, animation).
+    fn enc(
+        w: u32,
+        h: u32,
+        color: ColorType,
+        depth: BitDepth,
+        data: &[u8],
+        f: impl FnOnce(&mut png::Encoder<&mut Vec<u8>>),
+    ) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut e = png::Encoder::new(&mut out, w, h);
+        e.set_color(color);
+        e.set_depth(depth);
+        f(&mut e);
+        let mut wr = e.write_header().unwrap();
+        wr.write_image_data(data).unwrap();
+        wr.finish().unwrap();
+        out
+    }
+
+    /// A pixel pattern that does not compress to nothing but stays small.
+    fn px(n: usize) -> Vec<u8> {
+        (0..n).map(|i| (i * 7 + i / 5) as u8).collect()
+    }
+
+    fn rgba(side: u32) -> Vec<u8> {
+        enc(
+            side,
+            side,
+            ColorType::Rgba,
+            BitDepth::Eight,
+            &px(side as usize * side as usize * 4),
+            |_| {},
+        )
+    }
+
+    fn chunk(ty: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut v = (data.len() as u32).to_be_bytes().to_vec();
+        v.extend_from_slice(ty);
+        v.extend_from_slice(data);
+        let mut h = crc32fast::Hasher::new();
+        h.update(ty);
+        h.update(data);
+        v.extend_from_slice(&h.finalize().to_be_bytes());
+        v
+    }
+
+    fn zlib(raw: &[u8]) -> Vec<u8> {
+        use std::io::Write;
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+        z.write_all(raw).unwrap();
+        z.finish().unwrap()
+    }
+
+    /// A PNG from raw parts. `ihdr_depth_color_interlace` follows the width and height.
+    fn raw_png(w: u32, h: u32, tail: [u8; 5], idat_raw: &[u8]) -> Vec<u8> {
+        let mut ihdr = w.to_be_bytes().to_vec();
+        ihdr.extend_from_slice(&h.to_be_bytes());
+        ihdr.extend_from_slice(&tail);
+        let mut v = PNG_MAGIC.to_vec();
+        v.extend(chunk(b"IHDR", &ihdr));
+        v.extend(chunk(b"IDAT", &zlib(idat_raw)));
+        v.extend(chunk(b"IEND", b""));
+        v
+    }
+
+    /// Chunk types in file order.
+    fn names(png: &[u8]) -> Vec<[u8; 4]> {
+        let mut at = 8;
+        let mut v = vec![];
+        while at < png.len() {
+            let len = u32::from_be_bytes(png[at..at + 4].try_into().unwrap()) as usize;
+            v.push(png[at + 4..at + 8].try_into().unwrap());
+            at += 12 + len;
+        }
+        v
+    }
+
+    /// Decode with the plain decoder: (color, depth, w, h, pixels).
+    fn decode(png: &[u8]) -> (ColorType, BitDepth, u32, u32, Vec<u8>) {
+        let mut r = png::Decoder::new(std::io::Cursor::new(png))
+            .read_info()
+            .unwrap();
+        let mut b = vec![0; r.output_buffer_size().unwrap()];
+        let i = r.next_frame(&mut b).unwrap();
+        (i.color_type, i.bit_depth, i.width, i.height, b)
+    }
+
+    fn check(b: &[u8]) -> Result<Vec<u8>, Failure> {
+        icon_png(b, ICON_MIN_SIDE, ICON_MAX_SIDE)
+    }
+
+    #[test]
+    fn listing_icon_accepts_64_128_256_and_keeps_the_pixels() {
+        for side in [64, 128, 256] {
+            let src = rgba(side);
+            assert!(src.len() <= ICON_MAX, "{side}: test image over the cap");
+            let out = check(&src).unwrap();
+            let (c, d, w, h, got) = decode(&out);
+            assert_eq!((c, d, w, h), (ColorType::Rgba, BitDepth::Eight, side, side));
+            assert_eq!(got, px(side as usize * side as usize * 4));
+        }
+    }
+
+    #[test]
+    fn listing_icon_refuses_wrong_sizes() {
+        assert_eq!(check(&rgba(63)), Err(Failure::Invalid));
+        // a flat 257 x 257 image is small enough to pass the byte cap
+        let flat = |w, h| {
+            enc(
+                w,
+                h,
+                ColorType::Rgb,
+                BitDepth::Eight,
+                &vec![9; w as usize * h as usize * 3],
+                |_| {},
+            )
+        };
+        assert!(flat(257, 257).len() < ICON_MAX);
+        assert_eq!(check(&flat(257, 257)), Err(Failure::Invalid));
+        assert!(check(&flat(256, 256)).is_ok());
+        // not square
+        assert_eq!(check(&flat(64, 128)), Err(Failure::Invalid));
+        assert_eq!(check(&flat(128, 64)), Err(Failure::Invalid));
+    }
+
+    #[test]
+    fn listing_icon_size_cap_comes_before_any_parse() {
+        let mut big = rgba(64);
+        big.resize(ICON_MAX + 1, 0);
+        assert_eq!(check(&big), Err(Failure::TooLarge));
+        // the cap itself is fine for the size rule (trailing zeros then fail as data after IEND or pass)
+        assert_ne!(check(&big[..ICON_MAX]), Err(Failure::TooLarge));
+    }
+
+    #[test]
+    fn listing_icon_refuses_truncated_and_bad_crc_and_trailing_junk() {
+        let ok = rgba(64);
+        for cut in [0, 7, 8, 23, 33, ok.len() / 2, ok.len() - 13, ok.len() - 1] {
+            assert_eq!(check(&ok[..cut]), Err(Failure::Invalid), "cut at {cut}");
+        }
+        // flip a bit in the CRC of the IDAT chunk
+        let at = 8 + 25; // after the signature and IHDR (4 + 4 + 13 + 4)
+        let len = u32::from_be_bytes(ok[at..at + 4].try_into().unwrap()) as usize;
+        assert_eq!(&ok[at + 4..at + 8], b"IDAT");
+        let mut bad = ok.clone();
+        bad[at + 8 + len] ^= 1;
+        assert_eq!(check(&bad), Err(Failure::Invalid));
+        // and in the image data itself
+        let mut bad = ok.clone();
+        bad[at + 12] ^= 0x40;
+        assert_eq!(check(&bad), Err(Failure::Invalid));
+        // a bad CRC on the IHDR
+        let mut bad = ok.clone();
+        bad[29] ^= 1;
+        assert_eq!(check(&bad), Err(Failure::Invalid));
+    }
+
+    #[test]
+    fn listing_icon_sniffs_the_bytes_not_the_declared_type() {
+        let ok = rgba(64);
+        let mut magic = ok.clone();
+        magic[1] = b'X';
+        let jpeg = [&b"\xff\xd8\xff\xe0\0\x10JFIF\0"[..], &[0; 400]].concat();
+        let svg =
+            br#"<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect/></svg>"#;
+        let gif = [&b"GIF89a\x40\0\x40\0"[..], &[0; 400]].concat();
+        let webp = [&b"RIFF\x20\0\0\0WEBPVP8 "[..], &[0; 400]].concat();
+        for bad in [&magic[..], &jpeg, svg, &gif, &webp, b""] {
+            assert_eq!(check(bad), Err(Failure::Invalid));
+            // and the path the UI uses writes nothing
+            let d = tempfile::tempdir().unwrap();
+            assert_eq!(store_icon(d.path(), &[1; 32], bad), Err(Failure::Invalid));
+            assert_eq!(fs::read_dir(d.path()).unwrap().count(), 0);
+        }
+    }
+
+    #[test]
+    fn listing_icon_declared_huge_size_allocates_nothing() {
+        // 2^31 x 2^31 declared, a few dozen bytes of file: refused from the header alone.
+        let tiny = raw_png(1 << 31, 1 << 31, [8, 6, 0, 0, 0], &[0; 8]);
+        assert!(tiny.len() < 100);
+        assert_eq!(check(&tiny), Err(Failure::Invalid));
+        let tiny = raw_png(u32::MAX, u32::MAX, [8, 6, 0, 0, 0], &[0; 8]);
+        assert_eq!(check(&tiny), Err(Failure::Invalid));
+        // a width that is fine and a height that is not
+        assert_eq!(
+            check(&raw_png(64, 1 << 30, [8, 6, 0, 0, 0], &[0; 8])),
+            Err(Failure::Invalid)
+        );
+        // the decoder's own limit also holds when the header would pass: a 256-wide RGBA row is 1 KiB
+        assert!(check(&rgba(256)).is_ok());
+    }
+
+    #[test]
+    fn listing_icon_inflate_bomb_is_bounded_by_the_image_size() {
+        // The decoder stops inflating when the pixel data the header needs is complete (the libpng
+        // rule), so a stream of 40 MB of zeros under a legal header costs the work and memory of
+        // a 64 x 64 image, and the output is the canonical small image. It is never inflated whole.
+        let bomb = raw_png(64, 64, [8, 0, 0, 0, 0], &vec![0; 40 << 20]);
+        assert!(bomb.len() <= ICON_MAX, "bomb is {} bytes", bomb.len());
+        let out = check(&bomb).unwrap();
+        assert!(out.len() < 1024, "output is {} bytes", out.len());
+        assert_eq!(decode(&out).4, vec![0; 64 * 64]);
+        // a stream that is too short for its header is refused
+        assert_eq!(
+            check(&raw_png(64, 64, [8, 0, 0, 0, 0], &vec![0; 64 * 63])),
+            Err(Failure::Invalid)
+        );
+        assert_eq!(
+            check(&raw_png(256, 256, [8, 6, 0, 0, 0], &[0; 100])),
+            Err(Failure::Invalid)
+        );
+    }
+
+    #[test]
+    fn listing_icon_accepts_and_normalizes_every_color_type() {
+        let n = 64 * 64;
+        let g = px(n);
+        let cases: Vec<(&str, Vec<u8>, ColorType, Vec<u8>)> = vec![
+            (
+                "gray8",
+                enc(64, 64, ColorType::Grayscale, BitDepth::Eight, &g, |_| {}),
+                ColorType::Grayscale,
+                g.clone(),
+            ),
+            (
+                "graya",
+                enc(
+                    64,
+                    64,
+                    ColorType::GrayscaleAlpha,
+                    BitDepth::Eight,
+                    &px(n * 2),
+                    |_| {},
+                ),
+                ColorType::GrayscaleAlpha,
+                px(n * 2),
+            ),
+            (
+                "rgb",
+                enc(64, 64, ColorType::Rgb, BitDepth::Eight, &px(n * 3), |_| {}),
+                ColorType::Rgb,
+                px(n * 3),
+            ),
+            (
+                "rgba",
+                enc(64, 64, ColorType::Rgba, BitDepth::Eight, &px(n * 4), |_| {}),
+                ColorType::Rgba,
+                px(n * 4),
+            ),
+        ];
+        for (name, src, color, want) in cases {
+            let (c, d, _, _, got) = decode(&check(&src).unwrap());
+            assert_eq!((c, d), (color, BitDepth::Eight), "{name}");
+            assert_eq!(got, want, "{name}");
+        }
+        // palette, no alpha: becomes RGB; the index picks the entry
+        let idx: Vec<u8> = (0..n).map(|i| (i % 3) as u8).collect();
+        let pal = enc(64, 64, ColorType::Indexed, BitDepth::Eight, &idx, |e| {
+            e.set_palette(vec![10, 20, 30, 40, 50, 60, 70, 80, 90]);
+        });
+        let (c, _, _, _, got) = decode(&check(&pal).unwrap());
+        assert_eq!(c, ColorType::Rgb);
+        assert_eq!(&got[..9], &[10, 20, 30, 40, 50, 60, 70, 80, 90]);
+        // palette with tRNS: becomes RGBA
+        let pal = enc(64, 64, ColorType::Indexed, BitDepth::Eight, &idx, |e| {
+            e.set_palette(vec![10, 20, 30, 40, 50, 60, 70, 80, 90]);
+            e.set_trns(vec![255, 128, 0]);
+        });
+        let (c, _, _, _, got) = decode(&check(&pal).unwrap());
+        assert_eq!(c, ColorType::Rgba);
+        assert_eq!(&got[..8], &[10, 20, 30, 255, 40, 50, 60, 128]);
+        // 1-bit palette (packed): becomes 8-bit RGB
+        let packed = vec![0b1010_1010; 64 * 8];
+        let pal = enc(64, 64, ColorType::Indexed, BitDepth::One, &packed, |e| {
+            e.set_palette(vec![0, 0, 0, 255, 255, 255]);
+        });
+        let (c, d, _, _, got) = decode(&check(&pal).unwrap());
+        assert_eq!((c, d), (ColorType::Rgb, BitDepth::Eight));
+        assert_eq!(&got[..6], &[255, 255, 255, 0, 0, 0]);
+        // 16-bit RGBA: cut to 8 bits (the high byte)
+        let wide: Vec<u8> = (0..n * 4).flat_map(|i| [(i % 251) as u8, 0x7f]).collect();
+        let (c, d, _, _, got) = decode(
+            &check(&enc(
+                64,
+                64,
+                ColorType::Rgba,
+                BitDepth::Sixteen,
+                &wide,
+                |_| {},
+            ))
+            .unwrap(),
+        );
+        assert_eq!((c, d), (ColorType::Rgba, BitDepth::Eight));
+        assert_eq!(&got[..4], &[0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn listing_icon_accepts_an_interlaced_png() {
+        // Adam7, 8-bit gray, 64 x 64: the pixel at (x, y) is x ^ (3 * y).
+        let v = |x: u32, y: u32| (x ^ (3 * y)) as u8;
+        let passes = [
+            (0, 0, 8, 8),
+            (4, 0, 8, 8),
+            (0, 4, 4, 8),
+            (2, 0, 4, 4),
+            (0, 2, 2, 4),
+            (1, 0, 2, 2),
+            (0, 1, 1, 2),
+        ];
+        let mut raw = vec![];
+        for (x0, y0, dx, dy) in passes {
+            for y in (y0..64).step_by(dy) {
+                raw.push(0);
+                raw.extend((x0..64).step_by(dx).map(|x| v(x as u32, y as u32)));
+            }
+        }
+        let src = raw_png(64, 64, [8, 0, 0, 0, 1], &raw);
+        let (c, _, w, h, got) = decode(&check(&src).unwrap());
+        assert_eq!((c, w, h), (ColorType::Grayscale, 64, 64));
+        let want: Vec<u8> = (0..64)
+            .flat_map(|y| (0..64).map(move |x| v(x, y)))
+            .collect();
+        assert_eq!(got, want);
+        // and the output is not interlaced
+        assert_eq!(check(&src).unwrap()[28], 0);
+    }
+
+    #[test]
+    fn listing_icon_animated_png_gives_the_first_frame() {
+        let (f1, f2) = (vec![200u8; 64 * 64 * 4], vec![50u8; 64 * 64 * 4]);
+        let mut out = Vec::new();
+        let mut e = png::Encoder::new(&mut out, 64, 64);
+        e.set_color(ColorType::Rgba);
+        e.set_depth(BitDepth::Eight);
+        e.set_animated(2, 0).unwrap();
+        let mut w = e.write_header().unwrap();
+        w.write_image_data(&f1).unwrap();
+        w.write_image_data(&f2).unwrap();
+        w.finish().unwrap();
+        let n = names(&out);
+        assert!(
+            n.contains(b"acTL") && n.contains(b"fdAT"),
+            "the fixture is animated"
+        );
+        let res = check(&out).unwrap();
+        let n = names(&res);
+        assert!(!n.contains(b"acTL") && !n.contains(b"fcTL") && !n.contains(b"fdAT"));
+        let (_, _, _, _, got) = decode(&res);
+        assert_eq!(got, f1);
+    }
+
+    #[test]
+    fn listing_icon_output_has_no_ancillary_chunk() {
+        let data = px(64 * 64 * 3);
+        let mut src = enc(64, 64, ColorType::Rgb, BitDepth::Eight, &data, |e| {
+            e.set_source_gamma(png::ScaledFloat::new(0.45455));
+            e.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+            e.set_pixel_dims(Some(png::PixelDimensions {
+                xppu: 2835,
+                yppu: 2835,
+                unit: png::Unit::Meter,
+            }));
+            e.add_text_chunk("Comment".into(), "a secret".into())
+                .unwrap();
+            e.add_ztxt_chunk("Author".into(), "somebody".into())
+                .unwrap();
+        });
+        // splice an EXIF chunk and a private chunk in after the IHDR
+        let tail = src.split_off(33);
+        src.extend(chunk(b"eXIf", b"MM\0*GPS-DATA"));
+        src.extend(chunk(b"prVt", b"private"));
+        src.extend(tail);
+        let n = names(&src);
+        for want in [b"gAMA", b"sRGB", b"pHYs", b"tEXt", b"eXIf", b"prVt"] {
+            assert!(
+                n.contains(want),
+                "fixture lacks {}",
+                String::from_utf8_lossy(want)
+            );
+        }
+        let out = check(&src).unwrap();
+        for n in names(&out) {
+            assert!(
+                [*b"IHDR", *b"IDAT", *b"IEND"].contains(&n),
+                "kept {}",
+                String::from_utf8_lossy(&n)
+            );
+        }
+        assert_eq!(names(&out).first(), Some(b"IHDR"));
+        assert_eq!(names(&out).last(), Some(b"IEND"));
+        for needle in [&b"secret"[..], b"GPS-DATA", b"private", b"somebody"] {
+            assert!(!out.windows(needle.len()).any(|w| w == needle));
+        }
+    }
+
+    #[test]
+    fn listing_icon_output_is_deterministic_and_stable() {
+        fn rgb(f: impl FnOnce(&mut png::Encoder<&mut Vec<u8>>)) -> Vec<u8> {
+            enc(
+                128,
+                128,
+                ColorType::Rgb,
+                BitDepth::Eight,
+                &px(128 * 128 * 3),
+                f,
+            )
+        }
+        let src = rgb(|_| {});
+        let a = check(&src).unwrap();
+        assert_eq!(a, check(&src).unwrap());
+        // the same pixels in another encoding give the same file; and our own output is a fixed point
+        let other = rgb(|e| {
+            e.set_compression(png::Compression::Balanced);
+            e.add_text_chunk("k".into(), "v".into()).unwrap();
+        });
+        assert_ne!(other, src);
+        assert_eq!(check(&other).unwrap(), a);
+        assert_eq!(check(&a).unwrap(), a);
+    }
+
+    #[test]
+    fn listing_store_icon_writes_one_file_at_the_listing_key() {
+        let d = tempfile::tempdir().unwrap();
+        let sha = [7u8; 32];
+        let dir = d.path().join("nested").join("listing");
+        let src = rgba(64);
+        let p = store_icon(&dir, &sha, &src).unwrap();
+        assert_eq!(p, icon_path(&dir, &sha));
+        assert_eq!(cached_icon_at(&dir, &sha), Some(p.clone()));
+        assert_eq!(fs::read(&p).unwrap(), check(&src).unwrap());
+        // no temporary file is left, and a second write gives the same bytes
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        assert_eq!(store_icon(&dir, &sha, &src).unwrap(), p);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        // a bad icon writes nothing, and keeps the old file for another key out of the way
+        assert_eq!(
+            store_icon(&dir, &[8; 32], b"not a png"),
+            Err(Failure::Invalid)
+        );
+        assert!(cached_icon_at(&dir, &[8; 32]).is_none());
+        // a cache directory that cannot be made is one fixed failure, no path in it
+        let file = d.path().join("plain");
+        fs::write(&file, b"x").unwrap();
+        assert_eq!(
+            store_icon(&file.join("sub"), &sha, &src),
+            Err(Failure::StorageUnavailable)
         );
     }
 }

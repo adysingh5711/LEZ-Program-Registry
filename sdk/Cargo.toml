@@ -13,6 +13,8 @@ borsh = "1"
 hex = "0.4"
 sha2 = "0.10.8"
 serde_json = "1"
+# Icon check (ADR-29): decode under limits, re-encode. Pure Rust, MIT OR Apache-2.0. Pinned exactly.
+png = "=0.18.1"
 # Source archives. Already in the tree through the LEZ wallet crate.
 tar = "0.4"
 # Scratch tree for `cargo vendor` in archive().
@@ -35,4 +37,7 @@ lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", t
 test-util = []
 
 [dev-dependencies]
+# Hand-built PNGs for the icon check tests (already in the tree through png and tar).
+crc32fast = "1"
+flate2 = "1"
 lee = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3" }

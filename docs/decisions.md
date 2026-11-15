@@ -872,6 +872,37 @@ Decision, untrusted content:
   a list. The entry shows the generated program mark (ADR-30), and the
   detail page says why in one fixed sentence chosen by a reason code.
 
+Icon check as built (`icon_png` and `store_icon` in `sdk/src/listing.rs`):
+
+- Crate: `png` 0.18.1, pinned with `=`. Pure Rust, MIT OR Apache-2.0. It
+  pulls `fdeflate` 0.3.7 and `miniz_oxide` 0.8.9 (second copy, beside 0.9.1).
+  `deny.toml` is unchanged: all three licences are already allowed. The
+  Core Module lockfile gained the same three entries. The hand check with
+  `crc32fast` and `flate2` was not needed.
+- Order: size cap (64 KiB), then the PNG signature and the IHDR bytes read by
+  hand. A side that is not square or is outside 64 to 256 px is refused
+  before the decoder exists, so a small file that declares a huge image
+  allocates nothing. The declared MIME is never an input: the signature
+  decides, so JPEG, GIF, WebP and SVG fail here.
+- Decode: `Limits` of 1 MiB, transformations `EXPAND | STRIP_16`, first
+  frame only, then `finish()` reads to IEND, so a bad CRC anywhere, a
+  truncated file or a missing IEND is refused. Interlaced files are accepted
+  (the decoder is memory safe and the output is not interlaced). An animated
+  PNG gives its first frame and loses `acTL`, `fcTL` and `fdAT`.
+- Encode: a new PNG, 8 bits, the colour type the decoder gave (grayscale,
+  gray with alpha, RGB, RGBA; a palette becomes RGB or RGBA). Only IHDR,
+  IDAT and IEND are written, so text, EXIF, profiles, gamma and private
+  chunks are dropped. The same input gives the same bytes, and the output
+  is a fixed point of the check. The output is capped at 320 KiB (the raw
+  size of the largest accepted image, plus a margin).
+- Inflate bombs: the decoder stops inflating when the pixels the header needs
+  are complete and ignores the rest of the stream, so the work is bounded by
+  the 256 x 256 limit, not by what the stream could expand to. Such a file
+  is not refused. It gives a normal small image.
+- Output: written next to the listing cache with write-then-rename. Every
+  failure is one `Failure` kind with its fixed sentence (`Invalid`, and
+  `TooLarge` for an input over the cap), and no decoder text is kept.
+
 Decision, clients:
 
 - The Core Module gains an eleventh read-only method, `getListing`. Its
