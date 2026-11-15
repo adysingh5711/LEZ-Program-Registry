@@ -18,6 +18,9 @@ hex = "0.4"
 [dev-dependencies]
 registry_sdk = { path = "../sdk", features = ["test-util"] }
 tempfile = "3"
+# Builds the icons the listing tests serve (the SDK already depends on it).
+png = "=0.18.1"
+sha2 = "0.10.8"
 
 [build-dependencies]
 cbindgen = "0.29"

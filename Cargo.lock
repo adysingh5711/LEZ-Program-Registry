@@ -6527,9 +6527,11 @@ dependencies = [
  "bs58",
  "cbindgen",
  "hex",
+ "png",
  "registry_core",
  "registry_sdk",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
 ]
 

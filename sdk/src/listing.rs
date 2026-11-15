@@ -496,6 +496,89 @@ fn decode_encode(bytes: &[u8], side: u32) -> Option<Vec<u8>> {
     (out.len() <= ICON_OUT_MAX).then_some(out)
 }
 
+/// Decoded icon pixels for a UI that cannot load an image URL (A0 spike): 8-bit RGBA, straight
+/// alpha, row by row, `side * side * 4` bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rgba {
+    pub side: u32,
+    pub pixels: Vec<u8>,
+}
+
+/// The sizes a reader may ask for.
+pub const ICON_SIZES: [u32; 3] = [32, 64, 128];
+
+/// The pixels of a verified icon, at most `max_side` wide, never larger than the source. The
+/// input goes through [`icon_png`] first, so only the decoder under limits touches the original
+/// bytes; the pixels come from the PNG our own encoder wrote. The scaling is a box filter in
+/// integer arithmetic (alpha-weighted, so a clear pixel does not tint its neighbours): the same
+/// input gives the same bytes on every machine. Every failure is `Invalid`.
+pub fn icon_rgba(raw: &[u8], max_side: u32) -> Result<Rgba, Failure> {
+    let png = icon_png(raw, ICON_MIN_SIDE, ICON_MAX_SIDE)?;
+    let mut reader = png::Decoder::new_with_limits(
+        std::io::Cursor::new(&png),
+        png::Limits {
+            bytes: ICON_DECODE_BYTES,
+        },
+    )
+    .read_info()
+    .map_err(|_| Failure::Invalid)?;
+    let mut buf = vec![0; reader.output_buffer_size().ok_or(Failure::Invalid)?];
+    let info = reader.next_frame(&mut buf).map_err(|_| Failure::Invalid)?;
+    let (side, src) = (info.width as usize, &buf[..info.buffer_size()]);
+    let px = |i: usize| -> [u8; 4] {
+        match info.color_type {
+            png::ColorType::Grayscale => [src[i], src[i], src[i], 255],
+            png::ColorType::GrayscaleAlpha => [src[2 * i], src[2 * i], src[2 * i], src[2 * i + 1]],
+            png::ColorType::Rgb => [src[3 * i], src[3 * i + 1], src[3 * i + 2], 255],
+            _ => [src[4 * i], src[4 * i + 1], src[4 * i + 2], src[4 * i + 3]],
+        }
+    };
+    if side * side * bytes_per_pixel(info.color_type) != src.len() {
+        return Err(Failure::Invalid);
+    }
+    let out = (max_side as usize).min(side);
+    let mut pixels = Vec::with_capacity(out * out * 4);
+    for y in 0..out {
+        let (y0, y1) = span(y, side, out);
+        for x in 0..out {
+            let (x0, x1) = span(x, side, out);
+            let (mut a, mut r, mut g, mut b) = (0u64, 0u64, 0u64, 0u64);
+            for sy in y0..y1 {
+                for sx in x0..x1 {
+                    let [pr, pg, pb, pa] = px(sy * side + sx);
+                    let pa = u64::from(pa);
+                    a += pa;
+                    r += u64::from(pr) * pa;
+                    g += u64::from(pg) * pa;
+                    b += u64::from(pb) * pa;
+                }
+            }
+            let n = ((y1 - y0) * (x1 - x0)) as u64;
+            let un = |c: u64| ((c + a / 2).checked_div(a).unwrap_or(0)) as u8;
+            pixels.extend_from_slice(&[un(r), un(g), un(b), ((a + n / 2) / n) as u8]);
+        }
+    }
+    Ok(Rgba {
+        side: out as u32,
+        pixels,
+    })
+}
+
+fn bytes_per_pixel(c: png::ColorType) -> usize {
+    match c {
+        png::ColorType::Grayscale => 1,
+        png::ColorType::GrayscaleAlpha => 2,
+        png::ColorType::Rgb => 3,
+        _ => 4,
+    }
+}
+
+/// The source rows (or columns) that destination index `i` covers when `src` shrinks to `dst`.
+fn span(i: usize, src: usize, dst: usize) -> (usize, usize) {
+    let lo = i * src / dst;
+    (lo, ((i + 1) * src).div_ceil(dst).clamp(lo + 1, src))
+}
+
 /// Check and re-encode a verified icon ([`Icon::Verified`]) and write it, atomically, to
 /// [`icon_path`] for this listing hash. Only the returned file goes to a UI.
 pub fn store_icon(dir: &Path, listing_sha: &[u8; 32], raw: &[u8]) -> Result<PathBuf, Failure> {
@@ -1558,5 +1641,101 @@ mod tests {
             store_icon(&file.join("sub"), &sha, &src),
             Err(Failure::StorageUnavailable)
         );
+    }
+
+    #[test]
+    fn listing_icon_rgba_scales_down_exactly_and_never_up() {
+        // 128 -> 64 -> 32 of a flat colour keeps it, and the side follows the request
+        let flat = |side: u32, px4: [u8; 4]| {
+            enc(
+                side,
+                side,
+                ColorType::Rgba,
+                BitDepth::Eight,
+                &px4.repeat(side as usize * side as usize),
+                |_| {},
+            )
+        };
+        let big = flat(128, [10, 20, 30, 255]);
+        for want in [32, 64, 128] {
+            let r = icon_rgba(&big, want).unwrap();
+            assert_eq!((r.side, r.pixels.len()), (want, (want * want * 4) as usize));
+            assert!(r.pixels.chunks(4).all(|c| c == [10, 20, 30, 255]));
+        }
+        // a 64 px source asked for 128: not upscaled
+        assert_eq!(icon_rgba(&flat(64, [1, 2, 3, 4]), 128).unwrap().side, 64);
+        // 2x2 blocks average: two opaque columns, black and white, gives grey 128 (rounded half up)
+        let mut checker = Vec::new();
+        for _ in 0..128 {
+            for x in 0..128 {
+                checker.extend_from_slice(if x % 2 == 0 {
+                    &[0, 0, 0, 255]
+                } else {
+                    &[255, 255, 255, 255]
+                });
+            }
+        }
+        let c = enc(128, 128, ColorType::Rgba, BitDepth::Eight, &checker, |_| {});
+        let r = icon_rgba(&c, 64).unwrap();
+        assert!(r.pixels.chunks(4).all(|p| p == [128, 128, 128, 255]));
+        // alpha-weighted: a clear pixel does not tint the opaque one next to it
+        let mut half = Vec::new();
+        for _ in 0..64 {
+            for x in 0..64 {
+                half.extend_from_slice(if x % 2 == 0 {
+                    &[200, 100, 50, 255]
+                } else {
+                    &[0, 0, 0, 0]
+                });
+            }
+        }
+        let h = enc(64, 64, ColorType::Rgba, BitDepth::Eight, &half, |_| {});
+        assert!(
+            icon_rgba(&h, 32)
+                .unwrap()
+                .pixels
+                .chunks(4)
+                .all(|p| p == [200, 100, 50, 128])
+        );
+        // same input, same bytes; a uneven ratio (100 -> 64 is refused below 64? 100 is fine) is stable
+        let odd = enc(
+            100,
+            100,
+            ColorType::Rgb,
+            BitDepth::Eight,
+            &px(100 * 100 * 3),
+            |_| {},
+        );
+        let (a, b) = (icon_rgba(&odd, 64).unwrap(), icon_rgba(&odd, 64).unwrap());
+        assert_eq!((a.side, a.pixels.len()), (64, 64 * 64 * 4));
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn listing_icon_rgba_converts_every_colour_type() {
+        for (color, n) in [
+            (ColorType::Grayscale, 1),
+            (ColorType::GrayscaleAlpha, 2),
+            (ColorType::Rgb, 3),
+            (ColorType::Rgba, 4),
+        ] {
+            let p = enc(64, 64, color, BitDepth::Eight, &px(64 * 64 * n), |_| {});
+            let r = icon_rgba(&p, 64).unwrap();
+            assert_eq!(r.pixels.len(), 64 * 64 * 4, "{color:?}");
+        }
+        // gray: r = g = b, alpha 255
+        let g = enc(
+            64,
+            64,
+            ColorType::Grayscale,
+            BitDepth::Eight,
+            &px(64 * 64),
+            |_| {},
+        );
+        let first = &icon_rgba(&g, 64).unwrap().pixels[..4];
+        assert_eq!(first, [0, 0, 0, 255]);
+        // not a picture, or a wrong size: the one Invalid kind
+        assert_eq!(icon_rgba(b"nope", 64), Err(Failure::Invalid));
+        assert_eq!(icon_rgba(&rgba(63), 64), Err(Failure::Invalid));
     }
 }

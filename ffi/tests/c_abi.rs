@@ -76,3 +76,26 @@ fn bad_method_null_and_bad_input() {
     // SAFETY: documented as accepted.
     unsafe { lpr_free(ptr::null_mut()) };
 }
+
+#[test]
+fn get_listing_through_the_abi_needs_no_chain() {
+    // No pointer: a status, with no storage and no sequencer involved.
+    let r = ffi(Some("getListing"), Some(r#"{"cid":""}"#));
+    assert!(r.contains(r#""status":"none""#), "{r}");
+    // A bad size is an error string, not a status.
+    assert_eq!(
+        ffi(Some("getListing"), Some(r#"{"cid":"","size":48}"#)),
+        "error: `size` must be 32, 64 or 128"
+    );
+    // A pointer storage does not have answers with a status word, not an error.
+    let sha = "ab".repeat(32);
+    let r = ffi(
+        Some("getListing"),
+        Some(&format!(r#"{{"cid":"zzz-bad","sha256":"{sha}"}}"#)),
+    );
+    assert!(
+        r.starts_with('{') && r.contains(r#""listing""#) && r.contains(r#""reason":"#),
+        "{r}"
+    );
+    assert!(!r.starts_with("error: "), "{r}");
+}

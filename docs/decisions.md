@@ -861,8 +861,8 @@ Decision, untrusted content:
 
 - PNG only. No SVG, no animation, no second image decoder.
 - The core decodes the icon in Rust under size limits and writes a new PNG
-  into its cache. QML loads only that file. Bytes from the network never
-  reach QML.
+  into its cache. The UI never loads an image file or URL (see the spike
+  line below). Bytes from the network never reach QML.
 - Text is drawn as plain text. A link is shown with its full URL. It opens
   only on a click, and the client never fetches it.
 - Fetch rules are the ones of the IDL (ADR-21): the cache keyed by SHA-256
@@ -909,10 +909,11 @@ Decision, clients:
   arguments are the pointer, `{cid, sha256}`. It needs no chain read. This
   amends the count in ADR-12 and ADR-14. The other ten methods keep their
   names and arguments.
-- The rows of a list and the reply of `resolveProgram` gain `listing_cid`,
-  `listing_sha256` and `icon`. `icon` is the local file, and it is set
-  only for an icon that is already in the cache. A list call never fetches
-  a listing.
+- Every entry in a reply (rows, `resolveProgram`, `entriesByAuthor`,
+  `thirdPartyEntries`) gains `listing_cid` and `listing_sha256` (empty
+  strings with no listing) and `icon_cached`, a stat of the cache. A list
+  call never fetches a listing and never carries pixels: one icon is up to
+  88 KB of base64, so `getListing` returns it, one call for one icon.
 - The UI asks for one listing at a time, for visible cards only.
 - CLI: `--listing <file>` on `register` and `update`, a `[listing]` table
   for `apply`, and `listing check`, `listing push` and `listing get`. The
@@ -936,12 +937,15 @@ Consequences and limits:
   new program.
 - The hash proves which bytes the author named. It does not prove whose
   logo it is. The rules above are the answer, not a check.
-- Qt still decodes one PNG per icon. It is a file that our encoder wrote.
+- Qt never decodes an author PNG: the UI draws pixels that our own decoder
+  produced.
 - Content is served only while a node holds it (ADR-15).
 - One new dependency: a Rust PNG crate, in the SDK and the Core Module.
 - Screenshots are in the format. The first build does not draw them.
-- Not tested yet: whether a QML module in Basecamp can load an image from
-  the cache folder. The fallback is a data URI in the `getListing` reply.
+- Spike on Basecamp 0.3.2: the host sandbox blocks `file:`, `data:` and
+  `image:` sources for a UI module, so `getListing` returns the core's decoded
+  pixels (`icon: {w, h, rgba}`, base64, at most 128 px, box-filter scaling) and
+  the UI draws them on a Canvas. The PNG re-encode only feeds the cache file.
 
 ### ADR-30 Store model: cards by program, shelves by rule, a program mark
 

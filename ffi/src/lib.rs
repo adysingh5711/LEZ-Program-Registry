@@ -9,18 +9,21 @@ use registry_core::{Entry, Kind};
 use registry_sdk::config::{Id, config_path, parse_id};
 use registry_sdk::loader::read_header;
 use registry_sdk::{
-    Blobs, Chain, Config, CtlBlobs, Freshness, IdlStatus, Mark, Query, Resolved, Row, RpcChain,
-    Source, TrustState, by_author, find_entry, freshness_name, kind_name, local_result,
-    resolve_or_cache, result_for, result_json, rows, set_mark, third_party, trust_state,
+    Blobs, Chain, Config, CtlBlobs, Freshness, ICON_SIZES, Icon, IdlStatus, Mark, Query, Resolved,
+    Row, RpcChain, Source, TrustState, by_author, cached_icon, fetch_listing, find_entry,
+    freshness_name, icon_rgba, kind_name, listing_cache_dir, local_result, resolve_or_cache,
+    result_for, result_json, rows, set_mark, store_icon, third_party, trust_state,
 };
 use serde_json::{Map, Value, json};
+use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
+use std::sync::{LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Every method name `lpr_call` accepts.
-pub const METHODS: [&str; 10] = [
+pub const METHODS: [&str; 11] = [
     "resolveProgram",
     "getIdl",
     "listEntries",
@@ -31,6 +34,7 @@ pub const METHODS: [&str; 10] = [
     "setLocalMark",
     "getConfig",
     "setConfig",
+    "getListing",
 ];
 
 /// Run one method. Returns the JSON reply or an `error: ...` string.
@@ -102,6 +106,10 @@ pub fn call_with(method: &str, input: &str, blobs: &dyn Fn(&Config) -> Box<dyn B
     let r = match method {
         "getConfig" => get_config(),
         "setConfig" => set_config(&args),
+        // No chain read: the pointer comes from a row the caller already holds.
+        "getListing" => {
+            load_config().and_then(|cfg| get_listing(&GATE, Some(blobs(&cfg).as_ref()), &args))
+        }
         _ => load_config().and_then(|cfg| {
             let chain = RpcChain::new(&cfg.sequencer_url).map_err(|e| e.to_string())?;
             dispatch(&chain, Some(blobs(&cfg).as_ref()), &cfg, method, &args)
@@ -156,6 +164,7 @@ pub fn dispatch(
             let es = third_party(chain, cfg, id(args, "program")?).map_err(|e| e.to_string())?;
             Ok(entries_json(&es))
         }
+        "getListing" => get_listing(&GATE, blobs, args),
         "localMark" => {
             let (freshness, result) = match text(args, "author")? {
                 // A third-party entry is read live: it has no cache fallback.
@@ -250,6 +259,8 @@ fn set_config(args: &Value) -> Result<Value, String> {
     let new: Config = serde_json::from_value(j).map_err(|e| e.to_string())?;
     new.save(&path)
         .map_err(|e| format!("{}: {e}", path.display()))?;
+    // A new storage setup is a new chance for a listing that failed twice.
+    GATE.clear();
     Ok(json!({"config": new, "config_path": path}))
 }
 
@@ -295,11 +306,167 @@ fn entry_json(e: &Entry) -> Value {
     json!({
         "kind": kind_name(e.kind), "program": b58(&e.program.0), "author": b58(&e.author.0), "name": e.name, "version": e.version,
         "author_label": e.author_label, "description": e.description, "tags": e.tags, "image_id": hex::encode(e.image_id),
-        "idl_cid": e.idl_cid, "idl_sha256": hex::encode(e.idl_sha256), "source_url": e.source_url, "source_commit": e.source_commit,
+        "idl_cid": e.idl_cid, "idl_sha256": hex::encode(e.idl_sha256),
+        "listing_cid": e.listing_cid, "listing_sha256": listing_sha_hex(e), "icon_cached": icon_cached(e), "source_url": e.source_url, "source_commit": e.source_commit,
         "source_cid": e.source_cid, "source_sha256": e.source_sha256.map(hex::encode),
         "build": {"builder": e.build.builder, "manifest_path": e.build.manifest_path, "bin": e.build.bin, "features": e.build.features, "locked": e.build.locked},
         "registered_at_ms": e.registered_at_ms, "updated_at_ms": e.updated_at_ms, "revision": e.revision, "seq": e.seq,
     })
+}
+
+/// Empty string when the entry names no listing (its hash is then 32 zero bytes).
+fn listing_sha_hex(e: &Entry) -> String {
+    if e.listing_cid.is_empty() {
+        String::new()
+    } else {
+        hex::encode(e.listing_sha256)
+    }
+}
+
+/// One stat: the icon is in the cache, so `getListing` will answer it with no storage call.
+/// A list call and `resolveProgram` never fetch a listing, and never carry pixels.
+fn icon_cached(e: &Entry) -> bool {
+    !e.listing_cid.is_empty() && cached_icon(&e.listing_sha256).is_some()
+}
+
+/// What a reader remembers about one listing pointer for the session.
+type Memo = (u8, Value);
+
+/// The listing fetch gate: one fetch at a time (the lock is held for the whole fetch), and a
+/// pointer that failed twice is answered from memory with no I/O until the config changes.
+pub struct Gate(Mutex<HashMap<String, Memo>>);
+
+/// Failures of one pointer before the core stops asking storage.
+const TRIES: u8 = 2;
+/// Largest side of the icon in a reply: 128 x 128 x 4 bytes is 87 384 base64 characters.
+const ICON_SIDE: u32 = 128;
+
+static GATE: LazyLock<Gate> = LazyLock::new(Gate::default);
+
+impl Gate {
+    fn map(&self) -> std::sync::MutexGuard<'_, HashMap<String, Memo>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    pub fn clear(&self) {
+        self.map().clear();
+    }
+}
+
+impl Default for Gate {
+    fn default() -> Self {
+        Self(Mutex::new(HashMap::new()))
+    }
+}
+
+/// `getListing {cid, sha256, size?}`: the listing a row points at, no chain read. Every failure is
+/// a status word with a fixed sentence (never an error string), and an icon failure keeps the text.
+/// `icon` is `{w, h, rgba}`: 8-bit RGBA, straight alpha, base64, at most `size` pixels wide (32, 64
+/// or 128, default 128) and never larger than the source. The host sandbox of Basecamp blocks every
+/// image URL (spike A0), so the UI draws these pixels on a Canvas.
+pub fn get_listing(gate: &Gate, blobs: Option<&dyn Blobs>, args: &Value) -> Result<Value, String> {
+    let size = match args.get("size") {
+        None | Some(Value::Null) => ICON_SIDE,
+        Some(v) => v
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| ICON_SIZES.contains(n))
+            .ok_or("`size` must be 32, 64 or 128")?,
+    };
+    let cid = text(args, "cid")?.unwrap_or_default();
+    if cid.is_empty() {
+        return Ok(listing_reply("none", None, None));
+    }
+    let sha = text(args, "sha256")?
+        .and_then(|h| hex::decode(h).ok())
+        .and_then(|b| <[u8; 32]>::try_from(b).ok())
+        .ok_or("`sha256` must be 64 hex characters")?;
+    let mut seen = gate.map();
+    let key = cid.clone();
+    if let Some((n, reply)) = seen.get(&key)
+        && *n >= TRIES
+    {
+        return Ok(reply.clone());
+    }
+    let dir = listing_cache_dir(
+        std::env::var("XDG_CACHE_HOME").ok(),
+        std::env::var("HOME").ok(),
+    );
+    let cached = cached_icon(&sha).is_some();
+    let (reply, failed) = match fetch_listing(blobs, &cid, &sha) {
+        Err(f) => (listing_reply(f.code(), Some(f.sentence()), None), true),
+        Ok(None) => (listing_reply("none", None, None), false),
+        Ok(Some(l)) => {
+            let m = &l.manifest;
+            let (icon, status, reason) = match &l.icon {
+                Icon::None => (Value::Null, "none", None),
+                Icon::Failed(f) => (Value::Null, f.code(), Some(f.icon_sentence())),
+                Icon::Verified(raw) => match icon_rgba(raw, size) {
+                    Ok(px) => {
+                        if !cached && let Some(d) = &dir {
+                            // The cache file is for the next session. A write that fails costs nothing.
+                            let _ = store_icon(d, &sha, raw);
+                        }
+                        (
+                            json!({"w": px.side, "h": px.side, "rgba": b64(&px.pixels)}),
+                            "ok",
+                            None,
+                        )
+                    }
+                    Err(f) => (Value::Null, f.code(), Some(f.icon_sentence())),
+                },
+            };
+            let failed = reason.is_some();
+            let mut v = listing_reply("available", None, Some(m));
+            let o = v["listing"].as_object_mut().expect("object");
+            o.insert("icon".into(), icon);
+            o.insert("icon_status".into(), status.into());
+            o.insert("icon_reason".into(), reason.into());
+            o.insert("cached".into(), cached.into());
+            (v, failed)
+        }
+    };
+    let n = seen.get(&key).map_or(0, |m| m.0) + u8::from(failed);
+    if failed {
+        seen.insert(key, (n, reply.clone()));
+    } else {
+        seen.remove(&key);
+    }
+    Ok(reply)
+}
+
+fn listing_reply(
+    status: &str,
+    reason: Option<&str>,
+    m: Option<&registry_sdk::ListingManifest>,
+) -> Value {
+    json!({"listing": {
+        "status": status, "reason": reason,
+        "icon": null, "icon_status": "none", "icon_reason": null,
+        "description": m.and_then(|m| m.description.clone()),
+        "links": m.map_or(vec![], |m| m.links.iter().map(|l| json!({"label": l.label, "url": l.url, "host": l.host()})).collect()),
+        "screenshots": m.map_or(vec![], |m| m.screenshots.iter().map(|s| json!({"cid": s.cid, "sha256": s.sha256, "caption": s.caption})).collect()),
+        "cached": false,
+    }})
+}
+
+/// Standard base64 with padding (the UI decodes it in JS).
+fn b64(bytes: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = c
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
+        for i in 0..4 {
+            out.push(if i <= c.len() {
+                T[(n >> (18 - 6 * i) & 63) as usize] as char
+            } else {
+                '='
+            });
+        }
+    }
+    out
 }
 
 fn entries_json(es: &[Entry]) -> Value {
@@ -1013,5 +1180,469 @@ mod tests {
         assert_eq!(call("nope", "{}"), "error: unknown method `nope`");
         assert!(call("getConfig", "[1]").starts_with("error: arguments must be a JSON object"));
         assert!(call("getConfig", "{").starts_with("error: bad JSON"));
+    }
+
+    // ---- getListing ----
+
+    use registry_sdk::storage::BlobError;
+    use sha2::{Digest, Sha256};
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use std::time::Duration;
+
+    fn sha_of(b: &[u8]) -> [u8; 32] {
+        Sha256::digest(b).into()
+    }
+
+    /// A PNG the way an author might make it: `side` square, RGBA, a gradient.
+    fn icon_png(side: u32) -> Vec<u8> {
+        let mut px = Vec::new();
+        for y in 0..side {
+            for x in 0..side {
+                px.extend_from_slice(&[x as u8, y as u8, ((x + y) / 2) as u8, 255]);
+            }
+        }
+        let mut out = Vec::new();
+        let mut e = png::Encoder::new(&mut out, side, side);
+        e.set_color(png::ColorType::Rgba);
+        e.set_depth(png::BitDepth::Eight);
+        let mut w = e.write_header().unwrap();
+        w.write_image_data(&px).unwrap();
+        w.finish().unwrap();
+        out
+    }
+
+    /// Publish a listing with the given icon bytes; return its pointer. `tag` keeps listings apart.
+    fn listing(m: &MemBlobs, tag: &str, icon: Option<&[u8]>) -> (String, [u8; 32]) {
+        let icon = icon.map(|b| {
+            json!({"cid": m.put(b).unwrap(), "sha256": hex::encode(sha_of(b)), "type": "image/png"})
+        });
+        let mut v = json!({"v": 1, "description": format!("About {tag}"),
+            "links": [{"label": "Docs", "url": "https://example.org:8443/docs"}],
+            "screenshots": [{"cid": "cidshot", "sha256": hex::encode([1u8; 32]), "type": "image/png", "caption": "Main"}]});
+        if let Some(i) = icon {
+            v["icon"] = i;
+        }
+        let bytes = serde_json::to_vec(&v).unwrap();
+        (m.put(&bytes).unwrap(), sha_of(&bytes))
+    }
+
+    fn ask(g: &Gate, b: Option<&dyn Blobs>, cid: &str, sha: [u8; 32], size: Option<u32>) -> Value {
+        let mut a = json!({"cid": cid, "sha256": hex::encode(sha)});
+        if let Some(s) = size {
+            a["size"] = s.into();
+        }
+        get_listing(g, b, &a).unwrap_or_else(|e| json!({"error": e}))["listing"].clone()
+    }
+
+    #[test]
+    fn base64_matches_the_standard_vectors() {
+        for (i, o) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(b64(i.as_bytes()), o);
+        }
+        assert_eq!(b64(&[0xfb, 0xff, 0xbe]), "+/++");
+    }
+
+    #[test]
+    fn get_listing_returns_scaled_pixels_and_text() {
+        env();
+        let m = MemBlobs::default();
+        let png = icon_png(256);
+        let (cid, sha) = listing(&m, "happy", Some(&png));
+        let g = Gate::default();
+        let mut sizes = vec![];
+        for (ask_size, side) in [
+            (None, 128u32),
+            (Some(128), 128),
+            (Some(64), 64),
+            (Some(32), 32),
+        ] {
+            let r = ask(&g, Some(&m), &cid, sha, ask_size);
+            assert_eq!(
+                (r["status"].clone(), r["icon_status"].clone()),
+                (json!("available"), json!("ok")),
+                "{r}"
+            );
+            assert_eq!(
+                (r["reason"].clone(), r["icon_reason"].clone()),
+                (Value::Null, Value::Null)
+            );
+            assert_eq!(
+                (r["icon"]["w"].clone(), r["icon"]["h"].clone()),
+                (json!(side), json!(side))
+            );
+            let want = icon_rgba(&png, side).unwrap();
+            assert_eq!(r["icon"]["rgba"], json!(b64(&want.pixels)));
+            assert_eq!(
+                r["icon"]["rgba"].as_str().unwrap().len(),
+                (side * side * 4).div_ceil(3) as usize * 4
+            );
+            assert_eq!(r["description"], "About happy");
+            assert_eq!(
+                r["links"],
+                json!([{"label": "Docs", "url": "https://example.org:8443/docs", "host": "example.org"}])
+            );
+            assert_eq!(r["screenshots"][0]["caption"], "Main");
+            assert!(r.get("rgba").is_none());
+            sizes.push(json!({"listing": r}).to_string().len());
+        }
+        eprintln!("reply bytes at 128/128/64/32: {sizes:?}");
+        // 256 -> 128 is an exact 2x2 box: pixel 0 averages (0,0) (1,0) (0,1) (1,1)
+        assert_eq!(&icon_rgba(&png, 128).unwrap().pixels[..4], [1, 1, 0, 255]);
+        // the first call wrote the cache file, so the later ones say cached
+        assert_eq!(ask(&g, Some(&m), &cid, sha, Some(64))["cached"], true);
+        assert!(cached_icon(&sha).is_some());
+        // never upscaled: a 64 px source asked for 128 stays 64
+        let (c2, s2) = listing(&m, "small", Some(&icon_png(64)));
+        assert_eq!(ask(&g, Some(&m), &c2, s2, None)["icon"]["w"], 64);
+        // `cached` is false the first time
+        let (c3, s3) = listing(&m, "first", Some(&icon_png(64)));
+        assert_eq!(ask(&g, Some(&m), &c3, s3, Some(32))["cached"], false);
+    }
+
+    #[test]
+    fn get_listing_refuses_other_sizes_and_bad_pointers() {
+        env();
+        let g = Gate::default();
+        for bad in [
+            json!(0),
+            json!(16),
+            json!(48),
+            json!(256),
+            json!("64"),
+            json!(64.5),
+            json!(-32),
+            json!(true),
+        ] {
+            let e = get_listing(&g, None, &json!({"cid": "", "size": bad})).unwrap_err();
+            assert_eq!(e, "`size` must be 32, 64 or 128", "{bad}");
+        }
+        assert!(
+            get_listing(&g, None, &json!({"cid": "x", "sha256": "zz"}))
+                .unwrap_err()
+                .contains("sha256")
+        );
+        assert!(
+            get_listing(&g, None, &json!({"cid": "x"}))
+                .unwrap_err()
+                .contains("sha256")
+        );
+        assert!(
+            get_listing(&g, None, &json!({"cid": 5}))
+                .unwrap_err()
+                .contains("string")
+        );
+    }
+
+    #[test]
+    fn get_listing_failures_are_fixed_status_words() {
+        env();
+        let g = Gate::default();
+        let m = MemBlobs::default();
+        let (cid, sha) = listing(&m, "mismatch", None);
+        // wrong hash: the file is not shown
+        let r = ask(&g, Some(&m), &cid, [9; 32], None);
+        assert_eq!(r["status"], "hash-mismatch");
+        assert_eq!(
+            r["reason"],
+            "The listing file does not match the hash on chain. It is not shown."
+        );
+        assert_eq!(
+            (r["icon"].clone(), r["description"].clone()),
+            (Value::Null, Value::Null)
+        );
+        // missing
+        let r = ask(&g, Some(&m), "nope-cid", [8; 32], None);
+        assert_eq!(
+            (r["status"].clone(), r["reason"].clone()),
+            (
+                json!("not-found"),
+                json!("The listing file was not found on storage.")
+            )
+        );
+        // storage down (no client)
+        let r = ask(&g, None, "gone-cid", [7; 32], None);
+        assert_eq!(r["status"], "storage-unavailable");
+        assert_eq!(
+            r["reason"],
+            "The listing file is not available from storage now."
+        );
+        // the same listing works when the right hash is given
+        assert_eq!(ask(&g, Some(&m), &cid, sha, None)["status"], "available");
+        // not a manifest: invalid
+        let junk = b"{\"v\": 2}";
+        let (jc, js) = (m.put(junk).unwrap(), sha_of(junk));
+        assert_eq!(ask(&g, Some(&m), &jc, js, None)["status"], "invalid");
+    }
+
+    #[test]
+    fn get_listing_icon_failure_keeps_the_text() {
+        env();
+        let g = Gate::default();
+        let m = MemBlobs::default();
+        // right hash, but not a PNG
+        let (cid, sha) = listing(&m, "badicon", Some(b"not a png at all"));
+        let r = ask(&g, Some(&m), &cid, sha, None);
+        assert_eq!(
+            (r["status"].clone(), r["icon_status"].clone()),
+            (json!("available"), json!("invalid"))
+        );
+        assert_eq!(
+            r["icon_reason"],
+            "The icon is not shown: it is not a picture this version reads."
+        );
+        assert_eq!(
+            (r["icon"].clone(), r["description"].clone()),
+            (Value::Null, json!("About badicon"))
+        );
+        assert_eq!(r["links"].as_array().unwrap().len(), 1);
+        assert!(cached_icon(&sha).is_none());
+        // icon named but not on storage
+        let gone = json!({"v": 1, "description": "gone", "icon": {"cid": "no-such", "sha256": hex::encode([3u8; 32]), "type": "image/png"}});
+        let b = serde_json::to_vec(&gone).unwrap();
+        let (c2, s2) = (m.put(&b).unwrap(), sha_of(&b));
+        let r = ask(&g, Some(&m), &c2, s2, None);
+        assert_eq!(
+            (r["status"].clone(), r["icon_status"].clone()),
+            (json!("available"), json!("not-found"))
+        );
+        assert_eq!(r["description"], "gone");
+        // an icon of the wrong size is invalid too
+        let (c3, s3) = listing(&m, "wrongsize", Some(&icon_png(63)));
+        assert_eq!(ask(&g, Some(&m), &c3, s3, None)["icon_status"], "invalid");
+        // no icon in the manifest: status none for the icon, text still there
+        let (c4, s4) = listing(&m, "noicon", None);
+        let r = ask(&g, Some(&m), &c4, s4, None);
+        assert_eq!(
+            (
+                r["icon_status"].clone(),
+                r["icon_reason"].clone(),
+                r["description"].clone()
+            ),
+            (json!("none"), Value::Null, json!("About noicon"))
+        );
+    }
+
+    #[test]
+    fn get_listing_with_no_pointer_is_none_and_does_no_io() {
+        env();
+        let g = Gate::default();
+        for a in [
+            json!({}),
+            json!({"cid": ""}),
+            json!({"cid": "", "sha256": ""}),
+            json!({"cid": null, "size": 64}),
+        ] {
+            let r = get_listing(&g, None, &a).unwrap()["listing"].clone();
+            assert_eq!(
+                (
+                    r["status"].clone(),
+                    r["icon"].clone(),
+                    r["icon_status"].clone()
+                ),
+                (json!("none"), Value::Null, json!("none")),
+                "{a}"
+            );
+            assert_eq!(
+                (
+                    r["links"].clone(),
+                    r["screenshots"].clone(),
+                    r["cached"].clone()
+                ),
+                (json!([]), json!([]), json!(false))
+            );
+        }
+        // through the public entry point too, with no chain and no config
+        let out = call("getListing", r#"{"cid":""}"#);
+        assert_eq!(
+            serde_json::from_str::<Value>(&out).unwrap()["listing"]["status"],
+            "none"
+        );
+    }
+
+    /// Counts calls to `get`; fails them all, or answers after a pause.
+    #[derive(Default)]
+    struct Probe {
+        gets: AtomicUsize,
+        active: AtomicUsize,
+        most: AtomicUsize,
+        pause: Duration,
+    }
+    impl Blobs for Probe {
+        fn put(&self, _: &[u8]) -> Result<registry_sdk::storage::Cid, BlobError> {
+            Err(BlobError::NotConfigured)
+        }
+        fn get(&self, _: &str, _: usize, _: Duration) -> Result<Vec<u8>, BlobError> {
+            self.gets.fetch_add(1, SeqCst);
+            let now = self.active.fetch_add(1, SeqCst) + 1;
+            self.most.fetch_max(now, SeqCst);
+            std::thread::sleep(self.pause);
+            self.active.fetch_sub(1, SeqCst);
+            Err(BlobError::Unresolvable("storage down".into()))
+        }
+        fn pin(&self, _: &str) -> Result<(), BlobError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn get_listing_stops_after_two_failures_for_a_pointer() {
+        env();
+        let g = Gate::default();
+        let p = Probe::default();
+        let first = ask(&g, Some(&p), "dead-1", [5; 32], None);
+        assert_eq!(first["status"], "storage-unavailable");
+        for _ in 0..4 {
+            assert_eq!(ask(&g, Some(&p), "dead-1", [5; 32], None), first);
+        }
+        // two storage calls, then the memory answers (also for another size)
+        assert_eq!(p.gets.load(SeqCst), 2);
+        assert_eq!(ask(&g, Some(&p), "dead-1", [5; 32], Some(32)), first);
+        assert_eq!(p.gets.load(SeqCst), 2);
+        // another pointer has its own two tries
+        ask(&g, Some(&p), "dead-2", [6; 32], None);
+        assert_eq!(p.gets.load(SeqCst), 3);
+        // a new config clears the memory
+        g.clear();
+        ask(&g, Some(&p), "dead-1", [5; 32], None);
+        assert_eq!(p.gets.load(SeqCst), 4);
+        // a success forgets earlier failures: the pointer works once storage is back
+        let m = MemBlobs::default();
+        let (cid, sha) = listing(&m, "later", None);
+        ask(&g, Some(&p), &cid, sha, None);
+        assert_eq!(ask(&g, Some(&m), &cid, sha, None)["status"], "available");
+        assert_eq!(ask(&g, Some(&p), &cid, sha, None)["status"], "available");
+    }
+
+    #[test]
+    fn get_listing_runs_one_fetch_at_a_time() {
+        env();
+        let g = Gate::default();
+        let p = Probe {
+            pause: Duration::from_millis(40),
+            ..Probe::default()
+        };
+        std::thread::scope(|s| {
+            for i in 0..4u8 {
+                let (g, p) = (&g, &p);
+                s.spawn(move || ask(g, Some(p), &format!("slow-{i}"), [i; 32], None));
+            }
+        });
+        assert_eq!((p.gets.load(SeqCst), p.most.load(SeqCst)), (4, 1));
+    }
+
+    #[test]
+    fn rows_and_resolve_carry_the_pointer_and_never_fetch() {
+        env();
+        let reg: Id = [0x7b; 32];
+        let cfg = Config {
+            registry_id: reg,
+            ..Config::default()
+        };
+        let m = MemBlobs::default();
+        let (lcid, lsha) = listing(&m, "rows", Some(&icon_png(64)));
+        let mut e = entry("", [0; 32]);
+        e.listing_cid = lcid.clone();
+        e.listing_sha256 = lsha;
+        let c = MemChain::default();
+        plant_in(&c, reg, e);
+        let p = bs58::encode(P).into_string();
+        let a = bs58::encode(A).into_string();
+        let probe = Probe::default();
+        let get =
+            |method: &str, args: Value| dispatch(&c, Some(&probe), &cfg, method, &args).unwrap();
+        let rows = |v: &Value| v["entries"][0].clone();
+        let all = [
+            rows(&get("listEntries", json!({}))),
+            rows(&get("searchEntries", json!({"name": "counter"}))),
+            get("resolveProgram", json!({"program": p}))["entry"].clone(),
+            rows(&get("entriesByAuthor", json!({"author": a}))),
+        ];
+        for r in &all {
+            assert_eq!(r["listing_cid"], json!(lcid), "{r}");
+            assert_eq!(r["listing_sha256"], json!(hex::encode(lsha)));
+            assert_eq!(r["icon_cached"], false, "no fetch, so not cached yet");
+            assert!(r.get("icon").is_none());
+        }
+        assert_eq!(probe.gets.load(SeqCst), 0, "list calls never touch storage");
+        // fetch once through getListing, and every row now knows the icon is on disk
+        let g = Gate::default();
+        assert_eq!(ask(&g, Some(&m), &lcid, lsha, None)["icon_status"], "ok");
+        assert_eq!(rows(&get("listEntries", json!({})))["icon_cached"], true);
+        assert_eq!(
+            get("resolveProgram", json!({"program": p}))["entry"]["icon_cached"],
+            true
+        );
+        assert_eq!(probe.gets.load(SeqCst), 0);
+        // an entry with no listing: empty strings, no icon
+        let plain = entry("", [0; 32]);
+        let r = entry_json(&plain);
+        assert_eq!(
+            (
+                r["listing_cid"].clone(),
+                r["listing_sha256"].clone(),
+                r["icon_cached"].clone()
+            ),
+            (json!(""), json!(""), json!(false))
+        );
+    }
+
+    #[test]
+    fn third_party_entries_carry_the_pointer() {
+        use registry_core::entry_addr;
+        env();
+        let reg: Id = [0x7c; 32];
+        let cfg = Config {
+            registry_id: reg,
+            ..Config::default()
+        };
+        let c = MemChain::default();
+        let mut e = entry("", [0; 32]);
+        e.kind = Kind::ThirdParty;
+        e.listing_cid = "third-cid".into();
+        e.listing_sha256 = [4; 32];
+        let addr = entry_addr(
+            &AccountId(reg),
+            Kind::ThirdParty,
+            &AccountId(P),
+            &AccountId(A),
+        );
+        c.set_state(addr.0, reg, encode_record(&State::ThirdParty(e.clone())));
+        let acct = AccountRecord {
+            layout: LAYOUT,
+            canonical: None,
+            tp_head: Some(AccountId(addr.0)),
+            tp_count: 1,
+            author_head: None,
+            author_count: 0,
+        };
+        c.set_state(P, reg, encode_record(&State::Account(acct)));
+        let r = dispatch(
+            &c,
+            None,
+            &cfg,
+            "thirdPartyEntries",
+            &json!({"program": bs58::encode(P).into_string()}),
+        )
+        .unwrap();
+        assert_eq!(r["count"], 1, "{r}");
+        assert_eq!(r["entries"][0]["listing_cid"], "third-cid");
+        assert_eq!(
+            r["entries"][0]["listing_sha256"],
+            json!(hex::encode([4u8; 32]))
+        );
+    }
+
+    #[test]
+    fn eleven_methods() {
+        assert_eq!(METHODS.len(), 11);
+        assert!(METHODS.contains(&"getListing"));
     }
 }

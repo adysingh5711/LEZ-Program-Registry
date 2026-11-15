@@ -15,8 +15,9 @@ pub use author::{
 pub mod idl;
 pub mod listing;
 pub use listing::{
-    Failure, Icon, Link, Listing, ListingManifest, ManifestError, Pointer, Screenshot, cached_icon,
-    fetch_icon, fetch_listing, fetch_listing_at, icon_path, listing_cache_dir,
+    Failure, ICON_SIZES, Icon, Link, Listing, ListingManifest, ManifestError, Pointer, Rgba,
+    Screenshot, cached_icon, fetch_icon, fetch_listing, fetch_listing_at, icon_path, icon_rgba,
+    listing_cache_dir, store_icon,
 };
 pub mod loader;
 pub use idl::{IdlStatus, fetch_idl};
