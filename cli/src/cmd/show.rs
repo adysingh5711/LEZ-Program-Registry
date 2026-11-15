@@ -3,7 +3,10 @@
 use super::{id_arg, kind_name, load_config, source_json, source_text};
 use crate::Network;
 use clap::Args;
-use registry_sdk::{CtlBlobs, Freshness, IdlStatus, RpcChain, local_mark, resolve_or_cache};
+use registry_sdk::{
+    CtlBlobs, Freshness, IdlStatus, Mark, RpcChain, TrustState, resolve_or_cache, result_for,
+    result_json, trust_state,
+};
 use serde_json::json;
 use std::process::ExitCode;
 
@@ -36,6 +39,19 @@ fn idl_status(s: &IdlStatus) -> (&'static str, String) {
     }
 }
 
+/// For the JSON reply: the match-only `local_mark` (as before), the six-state `verdict` name and
+/// the full `local_result` (`null` when no record counts).
+fn local_json(
+    freshness: Option<Freshness>,
+    result: Option<&Mark>,
+) -> (serde_json::Value, &'static str, serde_json::Value) {
+    let mark = result
+        .filter(|m| m.verdict == TrustState::Match)
+        .map(|m| json!({"commit": m.commit, "builder": m.builder, "at_ms": m.at_ms}));
+    let verdict = trust_state(freshness, result).name();
+    (json!(mark), verdict, json!(result.map(result_json)))
+}
+
 pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> {
     let cfg = load_config(network)?;
     let program = id_arg(&c.program)?;
@@ -60,12 +76,9 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
         }
         return Ok(ExitCode::from(1));
     };
-    // A mark only counts while the entry's image is the live one.
-    let mark = if r.freshness == Some(Freshness::Fresh) {
-        local_mark(&cfg, e, e.image_id).map_err(|e| e.to_string())?
-    } else {
-        None
-    };
+    // A record only counts while the entry's image is the live one (`result_for` checks it).
+    let result = result_for(&cfg, &r).map_err(|e| e.to_string())?;
+    let (mark, verdict, local_result) = local_json(r.freshness, result.as_ref());
     let (idl, idl_reason) = idl_status(&r.idl);
     if as_json {
         println!(
@@ -74,7 +87,7 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
                 "program": c.program, "registered": true, "name": e.name, "version": e.version, "kind": kind_name(e.kind),
                 "author": bs58::encode(e.author.0).into_string(), "author_label": e.author_label, "description": e.description,
                 "tags": e.tags, "freshness": freshness(r.freshness), "idl": {"status": idl, "reason": idl_reason},
-                "third_party_count": r.third_party_count, "local_mark": mark.map(|m| json!({"commit": m.commit, "builder": m.builder, "at_ms": m.at_ms})),
+                "third_party_count": r.third_party_count, "local_mark": mark, "verdict": verdict, "local_result": local_result,
                 "revision": e.revision, "seq": e.seq, "source": src_json,
             })
         );
@@ -100,14 +113,52 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
             }
         );
         println!("third-party  {}", r.third_party_count);
-        match mark {
+        match result.as_ref().filter(|m| m.verdict == TrustState::Match) {
             Some(m) => println!(
                 "local mark   verified at commit {} (builder {})",
                 m.commit, m.builder
             ),
             None => println!("local mark   none"),
         }
+        println!("verdict      {verdict}");
+        if let Some(why) = result.as_ref().and_then(|m| m.reason) {
+            println!("reason       {}", why.text());
+        }
         println!("source       {src_text}");
     }
     Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use registry_sdk::Reason;
+
+    fn mark(verdict: &str, reason: Option<&str>) -> Mark {
+        serde_json::from_value(json!({
+            "image_id": "", "commit": "abc", "builder": "b", "at_ms": 7, "claim": "", "verdict": verdict, "reason": reason,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn local_json_keeps_local_mark_match_only_and_adds_verdict_and_result() {
+        let fresh = Some(Freshness::Fresh);
+        let (lm, v, lr) = local_json(fresh, None);
+        assert!(lm.is_null() && lr.is_null() && v == "unverified");
+        let (lm, v, lr) = local_json(fresh, Some(&mark("match", None)));
+        assert_eq!((lm["commit"].as_str(), v), (Some("abc"), "match"));
+        assert_eq!(lr["verdict"], "match");
+        let m = mark("mismatch", Some("image-id-differs"));
+        let (lm, v, lr) = local_json(fresh, Some(&m));
+        assert!(lm.is_null(), "a failure is never a local mark");
+        assert_eq!(
+            (v, lr["reason"].as_str()),
+            ("mismatch", Some("image-id-differs"))
+        );
+        assert_eq!(lr["reason_text"], Reason::ImageIdDiffers.text());
+        // a stale header outranks the record; the record is not shown as a result
+        let (_, v, _) = local_json(Some(Freshness::Stale), None);
+        assert_eq!(v, "stale");
+    }
 }

@@ -140,6 +140,8 @@ V=$("$CLI" --json verify "$REGP" --elf); echo "$V"
 "$CLI" verify "$REGP" --elf | tee "$XDG_CACHE_HOME/verify.txt" > /dev/null || fail "verify text run"
 grep -q '^Match$' "$XDG_CACHE_HOME/verify.txt" && grep -q '^re-run  ' "$XDG_CACHE_HOME/verify.txt" && grep -q 'It does not mean the source is safe' "$XDG_CACHE_HOME/verify.txt" || fail "verify report text"
 "$CLI" show "$REGP" | grep -q '^local mark   verified' || fail "show should list the local mark after a Match"
+[ "$("$CLI" --json show "$REGP" | j "d['verdict']+' '+d['local_result']['verdict']+' '+str(d['local_mark'] is not None)")" = "match match True" ] || fail "show --json should carry verdict match"
+"$CLI" show "$REGP" | grep -q '^verdict      match' || fail "show should print the verdict line"
 
 # Offline switches (Req 19): a vendored archive needs no optional network, so no `network:` line is printed.
 OFF=$("$CLI" verify "$REGP" --no-git --offline 2>&1 >/dev/null | grep -c '^network:' || true)
@@ -163,6 +165,7 @@ if "$CLI" --json register --third-party --name "$NAME-modified" --version 0.1.0 
 V=$("$CLI" --json verify "$REGP" --third-party "$AUTHOR" || true); echo "$V" # Mismatch exits 1
 [ "$(echo "$V" | j "d['verdict']")" = Mismatch ] || fail "verify of the modified source should be Mismatch"
 [ "$(echo "$V" | j "str(d['rebuilt_image_id']!=d['live_image_id'])+' '+str(d['mark_written'])")" = "True False" ] || fail "mismatch fields: $V"
+[ "$(echo "$V" | j "str(d['recorded'])+' '+str(d['reason_code'])")" = "True image-id-differs" ] || fail "mismatch should be recorded with its reason code: $V"
 "$CLI" verify "$REGP" --third-party "$AUTHOR" && fail "Mismatch should exit non-zero" || echo "Mismatch exits $?, as expected"
 
 step "apply from lez-registry.toml (dry run, register, up to date, update)"

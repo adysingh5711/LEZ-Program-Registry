@@ -4,7 +4,8 @@ use super::{id_arg, kind_name, load_config};
 use crate::{NetFlags, Network};
 use clap::Args;
 use registry_sdk::{
-    CtlBlobs, MATCH_MEANS, Mark, Opts, Report, RpcChain, Sandbox, SourceOrigin, Verdict, verify,
+    CtlBlobs, MATCH_MEANS, Mark, Opts, Reason, Report, RpcChain, Sandbox, SourceOrigin, Verdict,
+    local_result, verify,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -57,20 +58,25 @@ fn rerun(c: &Cmd, network: Network, flags: &NetFlags) -> String {
 }
 
 /// Only a match is a "local mark"; any other recorded verdict is a plain result. A record from an
-/// old reader has an empty `claim` for non-matches, so nothing here slices it unchecked.
-fn mark_line(verdict: &Verdict, mark: Option<&Mark>) -> String {
-    match (verdict, mark) {
-        (Verdict::Match, Some(m)) => format!(
+/// old reader has an empty `claim` for non-matches, so nothing here slices it unchecked. `kept` is
+/// the record on file when this run did not replace it (an inconclusive run, or a plain match
+/// after `elf-differs`).
+fn mark_line(verdict: &Verdict, mark: Option<&Mark>, kept: Option<&Mark>) -> String {
+    match (verdict, mark, kept) {
+        (Verdict::Match, Some(m), _) => format!(
             "local mark    written (claim {})",
             m.claim.get(..16).unwrap_or(&m.claim)
         ),
-        (Verdict::Match, None) => "local mark    not written (a stricter result is on file)".into(),
-        (v, Some(_)) => format!("local result  recorded: {}", v.word()),
-        (_, None) => "local result  not recorded".into(),
+        (_, Some(m), _) => format!("local result  recorded ({})", m.verdict.name()),
+        (_, None, Some(k)) => format!(
+            "local result  kept (an earlier {} for this claim is on file)",
+            k.verdict.name()
+        ),
+        (_, None, None) => "local result  not recorded".into(),
     }
 }
 
-fn print(r: &Report, c: &Cmd, network: Network, net: &NetFlags) {
+fn print(r: &Report, kept: Option<&Mark>, c: &Cmd, network: Network, net: &NetFlags) {
     let e = &r.entry;
     println!("{}", r.verdict.word());
     match &r.verdict {
@@ -112,7 +118,7 @@ fn print(r: &Report, c: &Cmd, network: Network, net: &NetFlags) {
     };
     println!("build scripts {}", list(&r.scan.build_scripts));
     println!("proc macros   {}", list(&r.scan.proc_macros));
-    println!("{}", mark_line(&r.verdict, r.mark.as_ref()));
+    println!("{}", mark_line(&r.verdict, r.mark.as_ref(), kept));
     println!("re-run        {}", rerun(c, network, net));
     println!("\n{MATCH_MEANS}");
 }
@@ -149,7 +155,7 @@ pub fn run(c: Cmd, network: Network, as_json: bool, net: &NetFlags) -> Result<Ex
         println!(
             "{}",
             json!({
-                "program": c.program, "verdict": r.verdict.word(), "reason": reason, "build_log": log, "kind": kind_name(r.entry.kind),
+                "program": c.program, "verdict": r.verdict.word(), "reason": reason, "reason_code": r.reason.map(Reason::name), "recorded": r.mark.is_some(), "build_log": log, "kind": kind_name(r.entry.kind),
                 "builder": r.entry.build.builder, "commit": r.entry.source_commit, "source": origin(r.origin),
                 "rebuilt_image_id": r.rebuilt_image_id.as_ref().map(hex32), "live_image_id": hex32(&r.live_image_id),
                 "entry_image_id": hex32(&r.entry.image_id), "elf_equal": r.elf_equal,
@@ -158,7 +164,15 @@ pub fn run(c: Cmd, network: Network, as_json: bool, net: &NetFlags) -> Result<Ex
             })
         );
     } else {
-        print(&r, &c, network, net);
+        // A run that wrote nothing may have left an earlier result on file; name it.
+        let kept = match (&r.mark, &r.verdict) {
+            (None, Verdict::Stale) => None,
+            (None, _) => {
+                local_result(&cfg, &r.entry, r.live_image_id).map_err(|e| e.to_string())?
+            }
+            _ => None,
+        };
+        print(&r, kept.as_ref(), &c, network, net);
     }
     Ok(if r.verdict == Verdict::Match {
         ExitCode::SUCCESS
@@ -179,17 +193,27 @@ mod tests {
     }
 
     #[test]
-    fn a_non_match_record_does_not_panic_the_mark_line() {
+    fn mark_lines_name_the_recorded_or_kept_result() {
         let m = mark("mismatch", "");
-        let l = mark_line(&Verdict::Mismatch, Some(&m));
-        assert!(
-            l.contains("recorded: Mismatch") && !l.contains("claim"),
-            "{l}"
+        // a non-match record has an empty claim and cannot panic the line
+        assert_eq!(
+            mark_line(&Verdict::Mismatch, Some(&m), None),
+            "local result  recorded (mismatch)"
         );
-        assert!(mark_line(&Verdict::Stale, None).contains("not recorded"));
+        assert_eq!(
+            mark_line(&Verdict::Stale, None, None),
+            "local result  not recorded"
+        );
+        assert_eq!(
+            mark_line(&Verdict::Mismatch, None, Some(&m)),
+            "local result  kept (an earlier mismatch for this claim is on file)"
+        );
+        // a plain match that left an `elf-differs` mismatch on file is kept too
+        assert!(mark_line(&Verdict::Match, None, Some(&m)).contains("kept (an earlier mismatch"));
         // a match with a short or empty claim still cannot panic
-        assert!(mark_line(&Verdict::Match, Some(&mark("match", ""))).contains("written"));
+        assert!(mark_line(&Verdict::Match, Some(&mark("match", "")), None).contains("written"));
         let full = "ab".repeat(32);
-        assert!(mark_line(&Verdict::Match, Some(&mark("match", &full))).contains(&full[..16]));
+        let l = mark_line(&Verdict::Match, Some(&mark("match", &full)), None);
+        assert_eq!(l, format!("local mark    written (claim {})", &full[..16]));
     }
 }
