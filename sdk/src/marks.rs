@@ -318,6 +318,48 @@ pub fn set_result_at(
     Ok(Some(mark))
 }
 
+/// The records of one registry, read from the mark file once. A list of rows loads it one time
+/// and asks per row, instead of one file read per row.
+#[derive(Debug, Default)]
+pub struct Results(BTreeMap<String, Mark>);
+
+impl Results {
+    pub fn load(cfg: &Config) -> Result<Self, SdkError> {
+        Self::load_at(cfg, &default_path()?)
+    }
+
+    pub fn load_at(cfg: &Config, path: &Path) -> Result<Self, SdkError> {
+        let mut store = load(path)?;
+        Ok(Self(
+            store
+                .remove(&hex::encode(cfg.registry_id))
+                .unwrap_or_default(),
+        ))
+    }
+
+    /// A record sits under the key of `entry`. It may count or not.
+    pub fn recorded(&self, entry: &Entry) -> bool {
+        self.0.contains_key(&key(entry))
+    }
+
+    /// The record for `entry`, whatever its verdict, only while it counts (rule 1.6).
+    pub fn counted(&self, entry: &Entry, live_image_id: [u8; 32]) -> Option<&Mark> {
+        if entry.image_id != live_image_id {
+            return None;
+        }
+        self.0.get(&key(entry)).filter(|m| {
+            let lapses = matches!(
+                m.verdict,
+                TrustState::BuildFailed | TrustState::SourceUnavailable
+            );
+            let written = !matches!(m.verdict, TrustState::Stale | TrustState::Unverified);
+            written
+                && m.subject() == hex::encode(claim(entry))
+                && (!lapses || m.revision == entry.revision)
+        })
+    }
+}
+
 /// The record for `entry` under the config's registry, whatever its verdict, only while it counts.
 pub fn local_result_at(
     cfg: &Config,
@@ -325,23 +367,9 @@ pub fn local_result_at(
     live_image_id: [u8; 32],
     path: &Path,
 ) -> Result<Option<Mark>, SdkError> {
-    if entry.image_id != live_image_id {
-        return Ok(None);
-    }
-    let mark = load(path)?
-        .get(&hex::encode(cfg.registry_id))
-        .and_then(|m| m.get(&key(entry)))
-        .cloned();
-    Ok(mark.filter(|m| {
-        let lapses = matches!(
-            m.verdict,
-            TrustState::BuildFailed | TrustState::SourceUnavailable
-        );
-        let written = !matches!(m.verdict, TrustState::Stale | TrustState::Unverified);
-        written
-            && m.subject() == hex::encode(claim(entry))
-            && (!lapses || m.revision == entry.revision)
-    }))
+    Ok(Results::load_at(cfg, path)?
+        .counted(entry, live_image_id)
+        .cloned())
 }
 
 fn default_path() -> Result<PathBuf, SdkError> {
@@ -897,5 +925,42 @@ mod marks_tests {
         put(&e, &out(TrustState::Match, None, true), 10, &p);
         let j = result_json(&get(&e, &p).unwrap());
         assert!(j["reason"].is_null() && j["reason_text"].is_null());
+    }
+
+    #[test]
+    fn results_recorded_outlives_counted() {
+        let (_d, p) = dir();
+        let e = entry();
+        let r = Results::load_at(&cfg(1), &p).unwrap();
+        assert!(!r.recorded(&e) && r.counted(&e, IMG).is_none());
+        put(&e, &out(TrustState::Match, None, false), 1, &p);
+        let r = Results::load_at(&cfg(1), &p).unwrap();
+        assert!(r.recorded(&e) && r.counted(&e, IMG).is_some());
+        // a wrong live image never counts
+        assert!(r.recorded(&e) && r.counted(&e, [9; 32]).is_none());
+        // moved claim
+        let mut moved = e.clone();
+        moved.source_commit = "def".into();
+        assert!(r.recorded(&moved) && r.counted(&moved, IMG).is_none());
+        // another registry sees nothing
+        let other = Results::load_at(&cfg(2), &p).unwrap();
+        assert!(!other.recorded(&e));
+    }
+
+    #[test]
+    fn results_failed_run_lapses_on_moved_revision_but_stays_recorded() {
+        let (_d, p) = dir();
+        let e = entry();
+        put(
+            &e,
+            &out(TrustState::BuildFailed, Some(Reason::LocalError), false),
+            1,
+            &p,
+        );
+        let mut moved = e.clone();
+        moved.revision += 1;
+        let r = Results::load_at(&cfg(1), &p).unwrap();
+        assert!(r.counted(&e, IMG).is_some());
+        assert!(r.recorded(&moved) && r.counted(&moved, IMG).is_none());
     }
 }

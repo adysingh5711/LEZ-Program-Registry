@@ -24,8 +24,8 @@ pub mod stats;
 pub use stats::{Stats, parse_exclude, stats, stats_with_marks};
 pub mod marks;
 pub use marks::{
-    Mark, Outcome, Reason, TrustState, is_trusted, key, local_mark, local_result, result_for,
-    result_json, set_mark, set_result, trust_state,
+    Mark, Outcome, Reason, Results, TrustState, is_trusted, key, local_mark, local_result,
+    result_for, result_json, set_mark, set_result, trust_state,
 };
 pub mod storage;
 pub use storage::{
