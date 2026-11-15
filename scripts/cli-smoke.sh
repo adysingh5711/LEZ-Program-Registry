@@ -27,7 +27,8 @@ cleanup() {
 trap cleanup EXIT
 
 step "stack"
-if wallet check-health >/dev/null 2>&1; then echo "sequencer already up"; else scripts/lez-local.sh start; STARTED_SEQ=1; fi
+# the wallet writes a testnet config when it finds none, which lez-local.sh start would then keep: ask only with a config
+if [ -f "$LEE_WALLET_HOME_DIR/wallet_config.json" ] && wallet check-health >/dev/null 2>&1; then echo "sequencer already up"; else scripts/lez-local.sh start; STARTED_SEQ=1; fi
 if scripts/storage-local.sh status | grep -qx running; then echo "storage already up"; else scripts/storage-local.sh start; STARTED_STORE=1; fi
 REGP=$(scripts/deploy.sh local | grep '^PROGRAM_ID=' | tail -1); REGP=${REGP#PROGRAM_ID=}
 [ -n "$REGP" ] || fail "registry deploy printed no PROGRAM_ID"
