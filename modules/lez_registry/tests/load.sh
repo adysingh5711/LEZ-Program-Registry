@@ -59,6 +59,8 @@ check() { # name expected-substring cmd...
 ID=11111111111111111111111111111111 # 32 zero bytes in base58
 check load "lez_registry" "$LOGOSCORE" load-module lez_registry
 check getConfig 'sequencer_url' "$LOGOSCORE" call lez_registry getConfig '{}'
+# No config file yet (a fresh Basecamp install): the testnet profile has no URL, and the reply must say so.
+check no-url 'no sequencer URL is set' "$LOGOSCORE" call lez_registry resolveProgram "{\"program\":\"$ID\"}"
 # A dead sequencer URL: resolveProgram must answer with an error string, not hang or crash.
 check setConfig 'http://127.0.0.1:1' "$LOGOSCORE" call lez_registry setConfig '{"sequencer_url":"http://127.0.0.1:1"}'
 check resolveProgram 'error: ' "$LOGOSCORE" call lez_registry resolveProgram "{\"program\":\"$ID\"}"
