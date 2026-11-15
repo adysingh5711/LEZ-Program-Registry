@@ -42,6 +42,7 @@ Item {
     }
     function mock(method, args, done) {
         if (method === "resolveProgram" && args.program === "slow") return          // never answers: the loading state
+        if (method === "searchEntries" && args.name === "slowlist") return            // never answers: the list loading state
         if (method === "listEntries" || method === "searchEntries") {
             var es = [entry("deployer", pA, "counter", "Alice"), entry("deployer", pB, "guestbook with a long program name", "Bob Labs"), entry("third-party", pB, "guestbook notes", "Carol")]
             es[2].no_program = false
@@ -52,9 +53,12 @@ Item {
             if (args.name === "tp") es = es.filter(function (e) { return e.kind === "third-party" })   // only third-party rows: "Deployer only" empties the list
             if (args.name === "zzz") es = []
             if (args.name === "boom") { done("error: sequencer unreachable: connection refused"); return }
+            if (args.name === "nourl") { done("error: no sequencer URL is set: set sequencer_url (Settings in the app, `lez-registry config` in the CLI)"); return }
+            if (args.name === "weird") { done("error: <b>registry</b> reply could not be decoded: " + "x".repeat(90)); return }
             done({ source: args.name === "cache" ? { cache_age_secs: 42 } : "live", count: es.length, entries: es })
         } else if (method === "resolveProgram") {
             if (args.program === "nothing") { done({ registered: false, entry: null, kind: null, freshness: "no-program", third_party_count: 0, header_immutable: false, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "no-program", verified: false } }); return }
+            if (args.program === "nourl") { done("error: no sequencer URL is set: set sequencer_url (Settings in the app, `lez-registry config` in the CLI)"); return }
             if (args.program === "bad") { done("error: sequencer unreachable: connection refused"); return }
             if (args.program === "layout") { done({ registered: false, entry: null, kind: null, freshness: "unknown", third_party_count: 0, header_immutable: false, unsupported_layout: 9, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "unknown", verified: false } }); return }
             var old = args.program.indexOf("v-oldcore") === 0      // older core: no verdict, no local_result
@@ -62,7 +66,7 @@ Item {
             var good = v !== "unverified" && args.program !== "hostile" || args.program === "v-unverified"   // good: the IDL is available
             var e = entry("deployer", args.program, "counter", "Alice")
             var fresh = v === "stale" || args.program === "stale" ? "stale" : args.program === "cached" ? "unknown" : "fresh"
-            var idl = good || args.program === "plain" ? { status: "available", idl: idlDoc } : args.program === "stale" ? { status: "unresolvable", reason: "storage node has no such content" } : { status: "parse-error", reason: "expected value at line 1 column 1" }
+            var idl = args.program === "idl-hash" ? { status: "hash-mismatch", reason: "content does not match the on-chain SHA-256" } : args.program === "hostile" ? { status: "available", idl: hostileIdl } : good || args.program === "plain" ? { status: "available", idl: idlDoc } : args.program === "stale" ? { status: "unresolvable", reason: "storage node has no such content" } : { status: "parse-error", reason: "expected value at line 1 column 1" }
             if (args.program === "hostile") {   // untrusted chain text: markup, a very long name, no spaces
                 e.name = "<b>bold</b><img src='http://127.0.0.1:9/x.png'/> " + "very-long-program-name-without-breaks-".repeat(5)
                 e.author_label = "<i>Mallory</i>"; e.version = "<u>9.9.9</u>"
@@ -96,6 +100,11 @@ Item {
         allow_git: false, allow_crates_io: false, allow_image_pull: false, trusted_publishers: [] })
     property var cfg: ({ sequencer_url: "http://127.0.0.1:3040", storage_ctl: null, storage_ctl_dir: null, registry_id: pA,
         allow_git: false, allow_crates_io: true, allow_image_pull: false, trusted_publishers: [pB, "9QmZx3LdKe7RtVw2YpHn5BsJcUf4GaXq8TrNk6MbWvEs"] })
+    // Names a validated list must refuse (markup, an odd character, a very long identifier) beside two it must draw (one with a { defined } type).
+    readonly property var hostileIdl: ({ version: "0.1.0", name: "<b>x</b>", instructions: [
+        { name: "<b>bold</b><img src='http://127.0.0.1:9/x.png'/>", args: [] },
+        { name: "transfer_" + "very_long_".repeat(4), args: [{ name: "<i>amount</i>", type: "u8" }, { name: "to", type: "account_id" }, { name: "kind", type: { defined: "Kind" } }, { name: "opaque", type: { vec: "u8" } }] },
+        { name: "not ok", args: [] }] })
     readonly property var idlDoc: { var ins = []; for (var i = 0; i < 6; i++) ins.push({ name: "increment_" + i, accounts: [{ name: "counter", writable: true }, { name: "owner", signer: true }], args: [{ name: "by", type: "u64" }] })
         return { version: "0.1.0", name: "counter", instructions: ins } }
 
@@ -133,6 +142,9 @@ Item {
         ["01-list", 800, "01-search", function () { search(""); go("")() }],
         ["02-list-empty", 800, "", function () { search("zzz") }],
         ["03-list-error", 800, "", function () { search("boom") }],
+        ["03b-list-loading", 800, "", function () { search("slowlist") }],   // placeholder rows, "Reading the chain"
+        ["03c-list-error-no-url", 800, "", function () { search("nourl") }],
+        ["03d-list-error-other", 800, "", function () { search("weird") }],  // generic sentence, raw text as PlainText
         ["04-entry-verified", tall, "04-entry-verified", function () { search(""); go(pA)() }],
         ["04b-entry-idl-available", tall, "02-entry-idl-available", go("plain")],
         ["05-entry-idl-unavailable", tall, "03-entry-idl-unavailable", go(pB)],
@@ -156,6 +168,8 @@ Item {
         ["08-entry-hostile-text", tall, "", go("hostile")],
         ["09-entry-loading", 800, "", go("slow")],
         ["10-entry-error", 800, "", go("bad")],
+        ["10b-entry-error-no-url", 800, "", go("nourl")],
+        ["10c-entry-idl-hash-mismatch", tall, "", go("idl-hash")],
         ["11-entry-no-entry", 800, "", go("nothing")],
         ["12-entry-unsupported-layout", 800, "", go("layout")],
         ["13-settings", 1200, "05-settings", go("", "settings")],
@@ -185,6 +199,14 @@ Item {
         ["settings-fresh", 1500, "", fresh(true)],
         ["settings-dirty", 1500, "", function () { fresh(false)(); typeInto("Sequencer URL", "http://127.0.0.1:3041") }],
         ["entry-long-id", mtall, "", go(pA)],   // a real 44-char program ID: verify command and ID fields break evenly
+        ["list-error", 900, "", function () { search("boom"); go("")() }],
+        ["list-loading", 900, "", function () { search("slowlist"); go("")() }],   // after list-error: that left no rows, so placeholders stand in
+        ["entry-loading", 900, "", go("slow")],
+        ["entry-error", 900, "", go("bad")],
+        ["entry-error-no-url", 900, "", go("nourl")],
+        ["entry-unsupported-layout", 900, "", go("layout")],
+        ["entry-idl-invalid", mtall, "", go(pB)],
+        ["entry-hostile", mtall, "", go("hostile")],
         ["list-focus", 900, "", function () { search(""); go("")(); focusList() }]   // last: keyboard focus ring on the current row
     ]
     readonly property var plan: mode === "matrix" ? matrix : full

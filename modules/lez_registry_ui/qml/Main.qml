@@ -61,6 +61,7 @@ Item {
         anchors { left: parent.left; top: header.bottom; bottom: parent.bottom }
         width: root.split ? Math.round(parent.width * 0.4) : parent.width
         onOpened: function (program) { root.selected = program }
+        onOpenSettings: root.view = "settings"
     }
     Rectangle { visible: root.registry && root.split; x: search.width; y: header.height; width: 1; height: parent.height - header.height; color: theme.edge }
     EntryPage {
@@ -72,6 +73,7 @@ Item {
         visible: root.registry && (root.split || root.selected !== "")
         anchors { left: root.split ? search.right : parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; leftMargin: root.split ? 1 : 0 }
         onBack: root.selected = ""
+        onOpenSettings: root.view = "settings"
     }
     SettingsPage {
         theme: root.tokens

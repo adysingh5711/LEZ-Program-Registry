@@ -11,6 +11,7 @@ Item {
     property bool showBack: false         // narrow layout: the detail replaces the list
     signal back()
     signal opened(string program)
+    signal openSettings()                 // the error panel's button: Main.qml switches to Settings
 
     property var resolved: null           // the resolveProgram reply
     property var thirdParty: []
@@ -100,30 +101,33 @@ Item {
         onTriggered: p.back()
     }
 
+    // A registry that uses a record layout newer than this module reads: no entry, and the way out is an update, not a retry.
+    readonly property bool layoutBad: !loading && resolved !== null && entry === null && typeof resolved.unsupported_layout === "number"
     EmptyState {
-        visible: p.program === "" || (!p.loading && p.error === "" && p.resolved !== null && p.entry === null)
+        visible: p.program === "" || (!p.loading && p.error === "" && p.resolved !== null && p.entry === null && !p.layoutBad)
         theme: p.theme
         anchors.fill: parent
         title: p.program === "" ? "Choose a program" : "No registry entry"
         line: p.program === "" ? "Its entry, source and build details appear here."
-            : p.resolved && p.resolved.unsupported_layout !== null ? "The registry account uses layout " + p.resolved.unsupported_layout + ", which this client does not read."
             : "Nothing is registered for this program ID. Anyone may add a third-party entry."
     }
 
-    Text {
+    PlaceholderRows {   // never a blank pane while the chain is read
         visible: p.loading
-        anchors.centerIn: parent
-        text: "Reading the chain"
-        color: theme.textMuted
-        font.pixelSize: theme.sizeBody
+        kind: "detail"
+        theme: p.theme
+        anchors { fill: parent; topMargin: p.showBack ? backBtn.height + theme.s2 : 0 }
     }
 
-    Column {
-        visible: p.error !== ""
-        anchors.centerIn: parent
-        spacing: theme.s3
-        Text { text: p.error; textFormat: Text.PlainText; color: theme.danger; font.pixelSize: theme.sizeBody; width: Math.min(p.width - 2 * theme.s6, 520); wrapMode: Text.Wrap }
-        Action { theme: p.theme; text: "Retry"; onTriggered: p.load() }
+    ErrorPanel {
+        visible: p.error !== "" || p.layoutBad
+        theme: p.theme
+        anchors { fill: parent; topMargin: p.showBack ? backBtn.height + theme.s2 : 0 }
+        raw: p.error
+        layout: p.layoutBad ? p.resolved.unsupported_layout : -1
+        what: "entry"
+        onRetried: p.load()
+        onOpenSettings: p.openSettings()
     }
 
     Flickable {

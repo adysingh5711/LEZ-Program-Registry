@@ -16,7 +16,7 @@ Item {
     }
     function reply() {
         return { registered: true, entry: entry("deployer", "Alice"), kind: "deployer", freshness: "fresh", third_party_count: 1, header_immutable: false,
-            unsupported_layout: null, idl: { status: "available", idl: { name: "n0", instructions: [] } }, source: "live",
+            unsupported_layout: null, idl: { status: "available", idl: { name: "n0", instructions: [{ name: "increment", args: [{ name: "by", type: "u64" }] }, { name: "<b>bad</b>", args: [] }] } }, source: "live",
             label: { text: "n0", kind: "deployer", freshness: "fresh", verified: true, verdict: "match" } }   // the deployer's verdict: a match
     }
     property bool tpFail: false
@@ -65,6 +65,10 @@ Item {
             m.selected = "p0"
             wait(600)
             var ep = find(m, function (c) { return c.viewing !== undefined && c.showBack !== undefined })
+            // IDL: the instruction list draws names and arguments from validated fields only; markup in a name is left out and counted.
+            var idlp = find(ep, function (c) { return c.instructionList !== undefined })
+            compare(idlp.instructionList.rows.length, 1); compare(idlp.instructionList.rows[0].name, "increment")
+            compare(idlp.instructionList.rows[0].args, "by: u64"); compare(idlp.instructionList.skipped, 1)
             // Copy: Enter on the focused button copies the value as one line; the confirm shows, then goes after 2 s.
             var btn = find(ep, function (c) { return c.what === "Image ID" })
             verify(btn); btn.forceActiveFocus()

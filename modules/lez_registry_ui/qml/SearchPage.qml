@@ -9,6 +9,7 @@ Item {
     property string selected: ""          // program ID shown in the detail pane
     property string detailVerdict: ""     // the open entry's verdict from the detail pane: it wins for the selected row
     signal opened(string program)
+    signal openSettings()
 
     property string field: "name"         // which entry field the query matches
     property var entries: []
@@ -117,7 +118,7 @@ Item {
             wrapMode: Text.Wrap
             textFormat: Text.PlainText   // core errors carry remote text
             text: p.loading ? "Reading the chain"
-                : p.error !== "" ? p.error
+                : p.error !== "" ? "The registry could not be read"
                 : (p.filtered ? p.shown.length + " of " + p.entries.length + (p.entries.length === 1 ? " entry" : " entries") : p.entries.length + (p.entries.length === 1 ? " entry" : " entries"))
                   + (typeof p.source === "object" ? ", from the local index (" + p.source.cache_age_secs + " s old)" : "")
         }
@@ -172,23 +173,29 @@ Item {
         }
     }
 
-    EmptyState {
-        visible: !p.looksLikeId && !p.loading && p.shown.length === 0
+    PlaceholderRows {   // first load, or the retry after an error: rows stand in, nothing blank
+        visible: !p.looksLikeId && p.loading && p.entries.length === 0
         theme: p.theme
         anchors { left: parent.left; right: parent.right; top: rule.bottom; bottom: parent.bottom }
-        title: p.error !== "" ? "The registry could not be read" : p.entries.length > 0 ? "No entry matches these filters" : p.query === "" ? "No entries yet" : "No entry matches"
-        line: p.error !== "" ? "Check the sequencer URL in settings, then retry." : p.entries.length > 0 ? "Clear the filters to see the other " + p.entries.length + (p.entries.length === 1 ? " entry." : " entries.") : p.query === "" ? "Registered programs appear here." : "Try another " + p.field + ", or paste a program ID."
-        lineColor: p.error !== "" ? theme.danger : theme.textMuted
+    }
+
+    ErrorPanel {
+        visible: !p.looksLikeId && !p.loading && p.error !== ""
+        theme: p.theme
+        anchors { left: parent.left; right: parent.right; top: rule.bottom; bottom: parent.bottom }
+        raw: p.error
+        onRetried: p.load()
+        onOpenSettings: p.openSettings()
+    }
+
+    EmptyState {
+        visible: !p.looksLikeId && !p.loading && p.error === "" && p.shown.length === 0
+        theme: p.theme
+        anchors { left: parent.left; right: parent.right; top: rule.bottom; bottom: parent.bottom }
+        title: p.entries.length > 0 ? "No entry matches these filters" : p.query === "" ? "No entries yet" : "No entry matches"
+        line: p.entries.length > 0 ? "Clear the filters to see the other " + p.entries.length + (p.entries.length === 1 ? " entry." : " entries.") : p.query === "" ? "Registered programs appear here." : "Try another " + p.field + ", or paste a program ID."
         Action {
-            visible: p.error !== ""
-            theme: p.theme
-            anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter; verticalCenterOffset: 72 }
-            text: "Retry"
-            primary: true
-            onTriggered: p.load()
-        }
-        Action {
-            visible: p.error === "" && p.entries.length > 0
+            visible: p.entries.length > 0
             theme: p.theme
             anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter; verticalCenterOffset: 104 }
             text: "Clear filters"
