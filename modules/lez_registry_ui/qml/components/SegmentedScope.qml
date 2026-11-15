@@ -1,4 +1,4 @@
-// "Search in": which entry field the query matches. One hairline box, the chosen segment filled `raised`. Deliberately
+// "Search in": which entry field the query matches. One hairline box, the chosen segment filled `raised` (hover: a 1 px underline, no fill). Deliberately
 // unlike the top navigation (text with a gold underline). One tab stop; Left and Right move the choice, as in a radio group.
 import QtQuick
 
@@ -50,7 +50,8 @@ Row {
                     Accessible.name: lab.text
                     Accessible.checked: on
                     Accessible.onPressAction: s.picked(modelData)
-                    Rectangle { anchors.fill: parent; color: seg.on ? s.theme.rowSelected : hover.hovered ? s.theme.rowHover : "transparent" }
+                    Rectangle { anchors.fill: parent; color: seg.on ? s.theme.rowSelected : "transparent" }   // the one fill is the chosen segment
+                    Rectangle { visible: hover.hovered && !seg.on; anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: s.theme.s2; rightMargin: s.theme.s2; bottomMargin: 3 } height: 1; color: s.theme.textMuted }   // hover: an underline
                     Rectangle { visible: seg.index > 0; width: 1; height: parent.height; color: s.theme.edge }   // hairline between segments
                     Text {
                         id: lab

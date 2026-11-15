@@ -62,7 +62,7 @@ Item {
             if (mine !== seq) return
             loading = false
             refreshing = false
-            if (typeof r === "string") { if (keep) refreshError = r; else { error = r; entries = [] } return }
+            if (typeof r === "string") { if (keep) refreshError = r.replace(/^error:\s*/, ""); else { error = r; entries = [] } return }
             // The core already puts deployer entries first; a stable sort keeps that true for any reply.
             var es = (r.entries || []).map(function (e, i) { return [e, i] })
             es.sort(function (a, b) { return ((a[0].kind === "deployer" ? 0 : 1) - (b[0].kind === "deployer" ? 0 : 1)) || a[1] - b[1] })
@@ -123,7 +123,7 @@ Item {
             FilterChip { theme: p.theme; text: "Deployer only"; on: p.deployerOnly; onToggled: p.deployerOnly = !p.deployerOnly }
             FilterChip { theme: p.theme; text: "IDL available"; on: p.idlOnly; onToggled: p.idlOnly = !p.idlOnly }
             FilterChip { visible: p.hasVerdict; theme: p.theme; text: "Verified here"; on: p.verifiedActive; onToggled: p.verifiedOnly = !p.verifiedOnly }
-            Action { visible: p.query !== "" || p.filtered; theme: p.theme; text: "Clear"; link: true; bordered: false; implicitHeight: 28; onTriggered: p.clearAll() }
+            Action { visible: p.query !== "" || p.filtered; theme: p.theme; text: "Clear"; link: true; bordered: false; flat: true; implicitHeight: 28; onTriggered: p.clearAll() }
         }
         Flow {   // count line, then Refresh
             width: parent.width
@@ -137,7 +137,7 @@ Item {
                 textFormat: Text.PlainText   // core errors carry remote text
                 text: p.loading ? (p.refreshing ? "Refreshing from the chain" : "Reading the chain")
                     : p.error !== "" ? "The registry could not be read"
-                    : p.refreshError !== "" ? "Refresh failed, the earlier list is shown. " + p.refreshError.slice(0, 120)
+                    : p.refreshError !== "" ? "Refresh failed, the earlier list is shown. " + p.refreshError.slice(0, 120) + (p.refreshError.length > 120 ? "…" : "")
                     : (p.filtered ? p.shown.length + " of " + p.entries.length + (p.entries.length === 1 ? " entry" : " entries") : p.entries.length + (p.entries.length === 1 ? " entry" : " entries"))
                       + (typeof p.source === "object" ? ". Not live: entries and verdicts are from the local index, " + theme.age(p.source.cache_age_secs) + " old." : "")
             }
@@ -147,7 +147,7 @@ Item {
                 theme: p.theme
                 text: p.refreshing ? "Refreshing" : "Refresh from the chain"
                 Accessible.name: p.refreshing ? "Refreshing the list from the chain" : "Refresh the list from the chain"
-                link: true; bordered: false; implicitHeight: 28
+                link: true; bordered: false; flat: true; implicitHeight: 28
                 onTriggered: if (!p.loading) p.load(true)
             }
         }

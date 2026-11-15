@@ -197,7 +197,7 @@ Item {
                         visible: p.resolved !== null && p.resolved.entry !== null
                         theme: p.theme
                         text: "Show the deployer's entry"
-                        bordered: false; link: true
+                        bordered: false; link: true; flat: true
                         onTriggered: p.viewing = null
                     }
                 }

@@ -9,10 +9,11 @@ Item {
     property bool active: false          // a toggle that is on: gold underline
     property bool bordered: true
     property bool link: false            // gold text, no box: navigation back
+    property bool flat: false            // an inline text link: no side padding, so its text sits on the text edge of the line it ends
     signal triggered()
     activeFocusOnTab: true
     implicitHeight: theme.controlHeight
-    implicitWidth: label.implicitWidth + 2 * theme.s4
+    implicitWidth: label.implicitWidth + (flat ? 0 : 2 * theme.s4)
     Accessible.role: Accessible.Button
     Accessible.name: text
     Accessible.onPressAction: triggered()

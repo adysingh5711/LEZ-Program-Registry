@@ -1,5 +1,6 @@
-// A toggle filter, 28 px high. Off: outlined, open diamond. On: `text` colour, solid diamond and a small cross that says
-// "press to remove". Not gold: gold is for the one primary action and the open row. Space or Return toggles.
+// A toggle filter, 28 px high. Off: outlined, muted word (hover: a stronger outline, never a fill). On: `text` colour, the
+// raised fill and a small cross that says "press to remove". No diamond: the diamond is for kind, verdict and selection.
+// Not gold: gold is for the one primary action and the open row. Space or Return toggles.
 import QtQuick
 
 Item {
@@ -22,9 +23,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: theme.radius
-        color: c.on ? theme.rowSelected : hover.hovered ? theme.rowHover : "transparent"
+        color: c.on ? theme.rowSelected : "transparent"   // the one filled state is "on": hover only strengthens the outline
         border.width: 1
-        border.color: c.on ? theme.text : theme.edgeStrong
+        border.color: c.on ? theme.text : hover.hovered ? theme.textMuted : theme.edgeStrong
     }
     Row {
         id: row
