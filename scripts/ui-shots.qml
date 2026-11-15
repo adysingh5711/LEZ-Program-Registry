@@ -40,19 +40,30 @@ Item {
         if (program === "hostile") { r.commit = "<b>0123456789ab</b><img src='http://127.0.0.1:9/x.png'/>"; r.builder = "<i>builder</i> " + "x".repeat(80) }
         return r
     }
+    // name and author label per program: one answer per ID in the list, the detail and the third-party list
+    function meta(program) {
+        return { "7Xb9kQe2mWvRt4Yp8LdN3sHcZu5JfGaVxTq6BkMr1ZkA": ["counter", "Alice"], "3RcDf8LmQw2YtHn6VxKp9ZsBe4JaGuTq5MrNb7WkXvEh": ["guestbook with a long program name", "Bob Labs"],
+            "v-quantum": ["hello-e2e-1794725817", "Dana"], "v-mismatch": ["ledger", "Eve"], "v-match": ["orbit", "Fay"], "v-stale": ["vault", "Gus"],
+            "v-build-failed": ["relay", "Hana"], "v-source-unavailable": ["beacon", "Ivo"], "v-unverified": ["tally", "Jo"] }[program] || ["counter", "Alice"]
+    }
+    function tpName(program) { return program === pB ? "guestbook notes" : meta(program)[0] + " notes" }
     function mock(method, args, done) {
         if (method === "resolveProgram" && args.program === "slow") return          // never answers: the loading state
         if (method === "searchEntries" && args.name === "slowlist") return            // never answers: the list loading state
         if (method === "listEntries" || method === "searchEntries") {
-            var es = [entry("deployer", pA, "counter", "Alice"), entry("deployer", pB, "guestbook with a long program name", "Bob Labs"), entry("third-party", pB, "guestbook notes", "Carol")]
-            es[2].no_program = false
-            var verdicts = ["match", "build-failed", undefined, "quantum", "mismatch"]   // undefined: the key is missing. quantum: an unknown name
-            es.push(entry("deployer", pB, "hello-e2e-1794725817", "Dana"), entry("deployer", pA, "ledger", "Eve"))
-            for (var i = 0; i < es.length; i++) if (args.name !== "nokey" && verdicts[i] !== undefined) es[i].verdict = verdicts[i]
-            es[4].idl_cid = ""                       // "ledger" has no IDL: the "IDL available" chip drops it
+            // Every program has one name and author (meta), so a list row and the open entry of the same program agree. The v-* programs
+            // are in the list with the verdict their detail shows; the third-party row (no verdict key) is Carol's entry on pB.
+            var rows = [[pA, "deployer"], [pB, "deployer"], [pB, "third-party"], ["v-quantum", "deployer"], ["v-mismatch", "deployer"], ["v-match", "deployer"],
+                ["v-stale", "deployer"], ["v-build-failed", "deployer"], ["v-source-unavailable", "deployer"], ["v-unverified", "deployer"]]
+            var es = rows.map(function (r, i) {
+                var m = meta(r[0]), e = entry(r[1], r[0], r[1] === "deployer" ? m[0] : tpName(r[0]), r[1] === "deployer" ? m[1] : "Carol")
+                if (args.name !== "nokey" && i !== 2) e.verdict = verdictOf(r[0])   // i = 2: the key is missing. v-quantum: an unknown name
+                if (r[1] === "third-party") { e.no_program = false; e.idl_cid = "" }   // no IDL: the "IDL available" chip drops it
+                return e
+            })
             if (args.name === "tp") es = es.filter(function (e) { return e.kind === "third-party" })   // only third-party rows: "Deployer only" empties the list
             if (args.name === "zzz") es = []
-            if (args.name === "carol") { var cr = entry("third-party", "v-match", "counter notes", "Carol"); cr.verdict = "unverified"; es = [cr] }   // a search by author: the deployer's row (v-match is a match) is not in the list
+            if (args.name === "carol") { var cr = entry("third-party", "v-match", tpName("v-match"), "Carol"); cr.verdict = "unverified"; es = [cr] }   // a search by author: the deployer's row (v-match is a match) is not in the list
             if (args.name === "boom") { done("error: sequencer unreachable: connection refused"); return }
             if (args.name === "nourl") { done("error: no sequencer URL is set: set sequencer_url (Settings in the app, `lez-registry config` in the CLI)"); return }
             if (args.name === "weird") { done("error: <b>registry</b> reply could not be decoded: " + "x".repeat(90)); return }
@@ -66,7 +77,7 @@ Item {
             var old = args.program.indexOf("v-oldcore") === 0      // older core: no verdict, no local_result
             var v = old ? (args.program === "v-oldcore" ? "match" : "unverified") : args.program === "hostile" ? "match" : verdictOf(args.program)
             var good = v !== "unverified" && args.program !== "hostile" || args.program === "v-unverified"   // good: the IDL is available
-            var e = entry("deployer", args.program, "counter", "Alice")
+            var e = entry("deployer", args.program, meta(args.program)[0], meta(args.program)[1])
             var fresh = v === "stale" || args.program === "stale" ? "stale" : args.program === "cached" ? "unknown" : "fresh"
             var idl = args.program === "idl-hash" ? { status: "hash-mismatch", reason: "content does not match the on-chain SHA-256" } : args.program === "hostile" ? { status: "available", idl: hostileIdl } : good || args.program === "plain" ? { status: "available", idl: idlDoc } : args.program === "stale" ? { status: "unresolvable", reason: "storage node has no such content" } : { status: "parse-error", reason: "expected value at line 1 column 1" }
             if (args.program === "hostile") {   // untrusted chain text: markup, a very long name, no spaces
@@ -76,7 +87,7 @@ Item {
                 e.tags = ["<b>x</b>", "a-tag-with-no-breaks-" + "z".repeat(60)]
                 e.build.builder = "<b>builder</b> " + "x".repeat(80)
             }
-            var lab = { text: "counter", kind: "deployer", freshness: fresh, verified: v === "match" }
+            var lab = { text: e.name, kind: "deployer", freshness: fresh, verified: v === "match" }
             var reply = { registered: true, entry: e, kind: "deployer", freshness: fresh, third_party_count: 1, header_immutable: false, unsupported_layout: null,
                 idl: idl, source: args.program === "cached" || args.program === "v-match-cache" ? { cache_age_secs: 7300 } : "live", label: lab }
             if (!old) { lab.verdict = v; reply.local_result = localResult(v, args.program) }
@@ -90,7 +101,8 @@ Item {
             done({ mark: tv === "match" ? { image_id: tr.image_id, commit: tr.commit, builder: tr.builder, at_ms: tr.at_ms } : null, verdict: tv, result: tr })
         } else if (method === "thirdPartyEntries") {
             if (args.program === "tponly-bad") { done("error: sequencer unreachable: connection refused"); return }
-            var tps = [entry("third-party", args.program, "counter notes", "Carol")]
+            var tps = [entry("third-party", args.program, tpName(args.program), "Carol")]
+            tps[0].idl_cid = args.program === pB ? "" : tps[0].idl_cid
             if (args.program === "tponly") tps.push(entry("third-party", args.program, "counter docs", "Dave"))
             done({ count: tps.length, entries: tps })
         }
