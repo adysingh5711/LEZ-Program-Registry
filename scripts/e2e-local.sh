@@ -13,12 +13,12 @@ REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$REPO"
 . pins.env
 . e2e/lib.sh
-LEZ=${LEZ:-/Users/aditya/Dev/Hackathons/logos-works/logos-execution-zone-v0.4}
+. scripts/local-env.sh
 E2E=$REPO/.lez/e2e
 export LEE_WALLET_HOME_DIR=$REPO/.lez/local/wallet LEE_WALLET_PASSWORD=
 REAL_XDG_CACHE_HOME=${XDG_CACHE_HOME:-$HOME/.cache}
 export XDG_CONFIG_HOME=$E2E/config XDG_CACHE_HOME=$E2E/cache
-export LOGOSCTL=${LOGOSCTL:-/Users/aditya/Dev/Hackathons/logos-works/cairn-catalog-test/logoscore/bin/logosctl}
+export LOGOSCTL
 export LOGOSCTL_CONFIG_DIR=$REPO/.lez/storage/ctl
 W=$LEZ/target/release/wallet
 wallet() { "$W" "$@" </dev/null; }

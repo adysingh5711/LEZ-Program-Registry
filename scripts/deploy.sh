@@ -13,7 +13,7 @@ set -euo pipefail
 [ "${1:-}" = local ] || { echo "usage: $0 local" >&2; exit 2; }
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$REPO/pins.env"
-LEZ=${LEZ:-/Users/aditya/Dev/Hackathons/logos-works/logos-execution-zone-v0.4}
+. "$REPO/scripts/local-env.sh"
 export LEE_WALLET_HOME_DIR=$REPO/.lez/local/wallet LEE_WALLET_PASSWORD=
 W=$LEZ/target/release/wallet
 wallet() { "$W" "$@" </dev/null; }

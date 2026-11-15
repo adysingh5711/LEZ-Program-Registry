@@ -8,10 +8,10 @@ set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$REPO"
 . pins.env
-LEZ=${LEZ:-/Users/aditya/Dev/Hackathons/logos-works/logos-execution-zone-v0.4}
+. scripts/local-env.sh
 export LEE_WALLET_HOME_DIR=$REPO/.lez/local/wallet LEE_WALLET_PASSWORD=
 export XDG_CONFIG_HOME=$REPO/.lez/smoke/config XDG_CACHE_HOME=$REPO/.lez/smoke/cache
-export LOGOSCTL=${LOGOSCTL:-/Users/aditya/Dev/Hackathons/logos-works/cairn-catalog-test/logoscore/bin/logosctl}
+export LOGOSCTL
 export LOGOSCTL_CONFIG_DIR=$REPO/.lez/storage/ctl
 rm -rf "$REPO/.lez/smoke"; mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
 W=$LEZ/target/release/wallet

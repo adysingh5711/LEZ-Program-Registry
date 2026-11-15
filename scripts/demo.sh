@@ -6,7 +6,7 @@
 # headers, each naming the LP-0023 requirement numbers it proves and ending PASS, FAIL or SKIP (ADR-23), a summary
 # table at the end, exit 1 on any FAIL, exit 2 on a missing prerequisite. Everything it starts is stopped on exit.
 # Optional env: LEZ=<clone of logos-execution-zone at LEZ_TAG> (default: the shared clone if present, else cloned into
-#   .lez/src), LOGOSCTL=<logosctl with storage_module>, E2E_MODULE_LGX=<dev-variant .lgx> (skips the nix build of the
+#   .lez/src), LOGOSCTL=<logosctl with storage_module> (default: on PATH; see scripts/local-env.sh), E2E_MODULE_LGX=<dev-variant .lgx> (skips the nix build of the
 #   Core Module; without nix and without it the Core Module step reports SKIP).
 # --testnet: read only (resolve, list, search, verify) against the deployed registry in DEPLOYMENTS.md. Testnet 0.4 is
 #   not public yet (D-3), so today it prints that and exits 0 with the steps marked SKIP.
@@ -14,6 +14,7 @@ set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$REPO"
 . pins.env
+. scripts/local-env.sh
 
 TESTNET=
 case "${1:-}" in
@@ -37,7 +38,6 @@ if [ -n "$TESTNET" ]; then
 else
   if docker info >/dev/null 2>&1; then have "Docker running"
   else need "Docker (running)" "install Docker Desktop or colima, then start it (needed for the reproducible build and verify)"; fi
-  LOGOSCTL=${LOGOSCTL:-/Users/aditya/Dev/Hackathons/logos-works/cairn-catalog-test/logoscore/bin/logosctl}
   export LOGOSCTL
   if [ -x "$LOGOSCTL" ]; then have "logosctl ($LOGOSCTL)"
   else need "logosctl with storage_module" "build logoscore from https://github.com/logos-co/logos-logoscore-cli, then LOGOSCTL=/path/to/logosctl scripts/demo.sh"; fi
@@ -79,10 +79,6 @@ if [ -n "$TESTNET" ]; then
 fi
 
 # ---- LEZ clone and binaries (sequencer and wallet) -----------------------------------------------------------------
-if [ -z "${LEZ:-}" ]; then
-  LEZ=/Users/aditya/Dev/Hackathons/logos-works/logos-execution-zone-v0.4
-  [ -d "$LEZ" ] || LEZ=$REPO/.lez/src/logos-execution-zone
-fi
 export LEZ
 if [ ! -d "$LEZ" ]; then
   echo "== cloning logos-execution-zone $LEZ_TAG into $LEZ"

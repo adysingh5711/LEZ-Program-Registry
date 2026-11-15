@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 S="$ROOT/.lez/storage"
 export LOGOSCTL_CONFIG_DIR="$S/ctl"
-LOGOSCTL="${LOGOSCTL:-/Users/aditya/Dev/Hackathons/logos-works/cairn-catalog-test/logoscore/bin/logosctl}"
+. "$ROOT/scripts/local-env.sh"
 PORT="${STORAGE_PORT:-18211}"
 call() { "$LOGOSCTL" call storage_module "$@"; }
 up() { "$LOGOSCTL" status >/dev/null 2>&1; }

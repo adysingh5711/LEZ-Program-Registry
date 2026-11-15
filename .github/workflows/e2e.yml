@@ -152,3 +152,67 @@ jobs:
             .lez/storage/ctl/logs/
             .lez/e2e/*.err
           if-no-files-found: warn
+
+  # Req 55: the evaluator path from a clean clone, no edits, no caches. Everything is built from scratch (first run is long).
+  # scripts/demo.sh clones LEZ at LEZ_TAG itself; logosctl comes from nix and is found through LOGOSCTL.
+  # Linux only: GitHub macOS runners have no Docker, so the macOS demo run is manual (P8-05).
+  # Not verified on a remote runner yet: the first push shows whether this job is green.
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      # Only to get the commit under test; the demo runs in a separate fresh clone of it.
+      - uses: actions/checkout@v4
+
+      - name: Fresh clone of this commit
+        run: git clone "$GITHUB_WORKSPACE" "$RUNNER_TEMP/clean"
+
+      - name: Build packages for the LEZ sequencer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libclang-dev cmake pkg-config libssl-dev protobuf-compiler
+
+      # Same install as the e2e job and guest.yml.
+      - name: Install risc0 tools at the pinned version
+        working-directory: ${{ runner.temp }}/clean
+        run: |
+          . ./pins.env
+          curl -fsSL https://risczero.com/install | bash
+          echo "$HOME/.risc0/bin" >> "$GITHUB_PATH"
+          "$HOME/.risc0/bin/rzup" install cargo-risczero "$RISC0_VERSION"
+          "$HOME/.risc0/bin/rzup" install r0vm "$RISC0_VERSION"
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            extra-substituters = https://cache.nix.logos.co/public
+            extra-trusted-public-keys = public:l4HrXgL4nw246+LBh2SOJyhz64BoGegOYLheT/iIAPU=
+
+      - name: Install logosctl with Nix
+        run: |
+          nix build --accept-flake-config "github:logos-co/logos-logoscore-cli/$LOGOSCTL_REV#ctl" --out-link "$RUNNER_TEMP/logosctl" -L
+          echo "LOGOSCTL=$RUNNER_TEMP/logosctl/bin/logosctl" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/logosctl/bin/logosctl" --version
+
+      - name: Demo (scripts/demo.sh in the clean clone)
+        working-directory: ${{ runner.temp }}/clean
+        run: |
+          # Hide nix from the script (as in the e2e job): the Core Module step reports SKIP; modules.yml builds that module.
+          PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -v -E '/nix/|\.nix-profile' | paste -sd: -)
+          export PATH
+          ! command -v nix >/dev/null || { echo "nix is still on PATH" >&2; exit 1; }
+          scripts/demo.sh 2>&1 | tee "$RUNNER_TEMP/demo.log"
+
+      - name: Summary
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/demo.log" ] || exit 0
+          { echo '### demo'; echo '```'; sed -n '/^== summary/,$p' "$RUNNER_TEMP/demo.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the demo log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-log
+          path: ${{ runner.temp }}/demo.log
+          if-no-files-found: warn

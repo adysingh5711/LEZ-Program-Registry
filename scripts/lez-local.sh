@@ -6,7 +6,7 @@
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$REPO/pins.env"
-LEZ=${LEZ:-/Users/aditya/Dev/Hackathons/logos-works/logos-execution-zone-v0.4}
+. "$REPO/scripts/local-env.sh"
 STATE=$REPO/.lez/local
 HOME_SEQ=$STATE/sequencer_home
 PIDF=$STATE/sequencer.pid
