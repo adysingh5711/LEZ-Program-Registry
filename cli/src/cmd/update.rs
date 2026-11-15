@@ -1,13 +1,14 @@
 //! `update`: patch an entry you authored.
 
 use super::{
-    ArchiveFlags, BuildFlags, EXIT_KEY, IdlSource, id_arg, load_config, open_wallet, run_send,
+    ArchiveFlags, BuildFlags, EXIT_KEY, IdlSource, ListingFlags, id_arg, load_config, open_wallet,
+    run_send,
 };
 use crate::Network;
 use clap::Args;
 use registry_core::{BuildConfig, Kind, Patch};
 use registry_sdk::loader::read_header;
-use registry_sdk::{RpcChain, UpdateArgs, find_entry, quote_update, update};
+use registry_sdk::{ListingChange, RpcChain, UpdateArgs, find_entry, quote_update, update};
 use std::process::ExitCode;
 
 #[derive(Args)]
@@ -40,11 +41,17 @@ pub struct Cmd {
     #[command(flatten)]
     archive: ArchiveFlags,
     #[command(flatten)]
+    listing: ListingFlags,
+    /// Take the listing off the entry
+    #[arg(long, conflicts_with_all = ["listing", "listing_cid", "listing_sha256"])]
+    no_listing: bool,
+    #[command(flatten)]
     build: BuildFlags,
     /// Point the entry at the image id the loader holds now
     #[arg(long)]
     refresh_image: bool,
-    /// Print the fee and send nothing
+    /// Print the fee and the planned listing change, and send nothing. A listing file is checked
+    /// but not uploaded
     #[arg(long)]
     dry_run: bool,
 }
@@ -52,6 +59,8 @@ pub struct Cmd {
 pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> {
     let cfg = load_config(network)?;
     let (program, author) = (id_arg(&c.program)?, id_arg(&c.author)?);
+    // A bad listing file fails now, before the wallet is opened or anything is uploaded.
+    c.listing.check()?;
     let kind = if c.third_party {
         Kind::ThirdParty
     } else {
@@ -83,6 +92,12 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
     if let Some((cid, sha)) = c.archive.resolve()? {
         (patch.source_cid, patch.source_sha256) = (Some(cid), Some(sha));
     }
+    let listing = if c.no_listing {
+        ListingChange::Clear
+    } else {
+        c.listing.resolve(&cfg, c.dry_run)?
+    };
+    listing.on_patch(&mut patch);
     if c.refresh_image {
         let h = read_header(&chain, program).map_err(|e| e.to_string())?;
         patch.image_id = Some(
@@ -117,7 +132,7 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
         patch,
     };
     let q = quote_update(&cfg, &mut wallet, &args).map_err(|e| e.to_string())?;
-    run_send(program, kind, as_json, c.dry_run, q, || {
+    run_send(program, kind, as_json, c.dry_run, &listing, q, || {
         update(&chain, &cfg, &mut wallet, &args)
     })
 }

@@ -86,6 +86,7 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
                 "author": bs58::encode(e.author.0).into_string(), "author_label": e.author_label, "description": e.description,
                 "tags": e.tags, "freshness": freshness(r.freshness), "idl": {"status": idl, "reason": idl_reason},
                 "third_party_count": r.third_party_count, "local_mark": mark, "verdict": verdict, "local_result": local_result,
+                "listing": (!e.listing_cid.is_empty()).then(|| json!({"cid": e.listing_cid, "sha256": hex::encode(e.listing_sha256)})),
                 "revision": e.revision, "seq": e.seq, "source": src_json,
             })
         );
@@ -110,6 +111,16 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
                 format!(" ({idl_reason})")
             }
         );
+        // The pointer only. `listing get` fetches and checks it.
+        if e.listing_cid.is_empty() {
+            println!("listing      none");
+        } else {
+            println!(
+                "listing      {} (sha256 {})",
+                e.listing_cid,
+                hex::encode(e.listing_sha256)
+            );
+        }
         println!("third-party  {}", r.third_party_count);
         match result.as_ref().filter(|m| m.verdict == TrustState::Match) {
             Some(m) => println!(

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end smoke for lez-registry on the local stack: register (dry run, then real), show, list, search,
-# sync, update, show again, idl push/get/check, pin, stats, plus an unregistered program. Uses the fixture from e2e/fixtures/hello.
+# sync, update, show again, idl push/get/check, listing check/apply/get/--no-listing, pin, stats, plus an unregistered program. Uses the fixture from e2e/fixtures/hello.
 # Starts what is not running (sequencer, storage node, registry, fixture) and stops what it started.
 # Needs Docker (fixture build, skipped when built), logosctl with storage_module (scripts/storage-local.sh).
 # Only the wallet in .lez/local and a throwaway config/cache under .lez/smoke are used.
@@ -195,6 +195,36 @@ OUT=$("$CLI" --json apply -f "$MF" --author "$AUTHOR" | tail -1); echo "$OUT"
 sed -i.bak 's/^version = .*/version = "0.2.0"/' "$MF"
 "$CLI" apply -f "$MF" --author "$AUTHOR" | tee "$XDG_CACHE_HOME/apply.txt"; grep -q '^update: .*(version)' "$XDG_CACHE_HOME/apply.txt" || fail "apply should patch only the version"
 "$CLI" apply -f "$MF" --author "$AUTHOR" > "$XDG_CACHE_HOME/apply.txt"; grep -q '^up to date' "$XDG_CACHE_HOME/apply.txt" || fail "apply after update should be up to date"
+step "listing: check, apply (set, up to date, clear, set again), get"
+python3 - "$XDG_CACHE_HOME/apply/icon.png" <<'PY'
+import struct, sys, zlib
+def chunk(t, d):
+    c = struct.pack('>I', len(d)) + t + d
+    return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+w = 96
+raw = b''.join(b'\x00' + bytes([40, 80, 160]) * w for _ in range(w))
+open(sys.argv[1], 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, w, 8, 2, 0, 0, 0))
+                              + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+PY
+printf '\n[listing]\nicon = "icon.png"\ndescription_text = "listing smoke"\n[[listing.link]]\nlabel = "Docs"\nurl = "https://example.org/docs"\n' >> "$MF"
+"$CLI" listing check "$MF" | grep -q '^ok: a reader will accept this listing' || fail "listing check should accept the smoke listing"
+head -c 40 "$XDG_CACHE_HOME/apply/icon.png" > "$XDG_CACHE_HOME/apply/bad.png"
+printf 'icon = "bad.png"\n' > "$XDG_CACHE_HOME/apply/bad.toml"
+"$CLI" listing check "$XDG_CACHE_HOME/apply/bad.toml" && fail "a damaged icon should fail listing check" || echo "damaged icon refused (exit $?), as expected"
+"$CLI" apply -f "$MF" --author "$AUTHOR" --dry-run | tee "$XDG_CACHE_HOME/apply.txt"; grep -q '^update: .*listing' "$XDG_CACHE_HOME/apply.txt" || fail "apply --dry-run should plan the listing"
+OUT=$("$CLI" --json apply -f "$MF" --author "$AUTHOR" | tail -1); echo "$OUT"
+[ "$(echo "$OUT" | j "d['effect']")" = applied ] || fail "apply listing effect is not applied"
+"$CLI" apply -f "$MF" --author "$AUTHOR" | grep -q '^up to date' || fail "second apply with an unchanged listing should be up to date"
+G=$("$CLI" --json listing get "$P" --author "$AUTHOR"); echo "$G"
+[ "$(echo "$G" | j "d['status']+' '+str(d['verified'])+' '+d['icon']['status']+' '+d['description']")" = "available True ok listing smoke" ] || fail "listing get: $G"
+mkdir -p "$XDG_CACHE_HOME/icon-out"
+"$CLI" listing get "$P" --author "$AUTHOR" -o "$XDG_CACHE_HOME/icon-out" | grep -q '(matches the entry)' || fail "listing get text"
+[ "$(ls "$XDG_CACHE_HOME/icon-out" | wc -l | tr -d ' ')" = 1 ] || fail "listing get -o should write one icon file"
+"$CLI" update --third-party --program "$P" --author "$AUTHOR" --no-listing >/dev/null
+"$CLI" listing get "$P" --author "$AUTHOR" && fail "a cleared listing should give exit 1" || echo "cleared listing exits $?, as expected"
+"$CLI" apply -f "$MF" --author "$AUTHOR" | grep -q '^update: .*listing' || fail "apply should set the cleared listing again"
+"$CLI" apply -f "$MF" --author "$AUTHOR" | grep -q '^up to date' || fail "apply after the listing is back should be up to date"
+
 sed -i.bak 's/^name = .*/name = "renamed"/' "$MF"
 "$CLI" apply -f "$MF" --author "$AUTHOR" --dry-run && fail "a changed name should be refused" || echo "name change refused (exit $?), as expected"
 sed -i.bak -e 's/^kind = .*/kind = "deployer"/' -e "s/^name = .*/name = \"$NAME\"/" "$MF"

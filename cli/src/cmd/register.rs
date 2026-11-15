@@ -1,7 +1,8 @@
 //! `register`: create a deployer or third-party entry.
 
 use super::{
-    ArchiveFlags, BuildFlags, EXIT_KEY, IdlSource, id_arg, load_config, open_wallet, run_send,
+    ArchiveFlags, BuildFlags, EXIT_KEY, IdlSource, ListingFlags, id_arg, load_config, open_wallet,
+    run_send,
 };
 use crate::Network;
 use clap::Args;
@@ -42,8 +43,11 @@ pub struct Cmd {
     #[command(flatten)]
     archive: ArchiveFlags,
     #[command(flatten)]
+    listing: ListingFlags,
+    #[command(flatten)]
     build: BuildFlags,
-    /// Print the fee and send nothing
+    /// Print the fee and the planned listing change, and send nothing. A listing file is checked
+    /// but not uploaded
     #[arg(long)]
     dry_run: bool,
     /// TEST ONLY: skip the key check and send even when the wallet simulation refuses, so the chain
@@ -55,6 +59,8 @@ pub struct Cmd {
 pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> {
     let cfg = load_config(network)?;
     let (program, author) = (id_arg(&c.program)?, id_arg(&c.author)?);
+    // A bad listing file fails now, before the wallet is opened or anything is uploaded.
+    c.listing.check()?;
     let kind = if c.third_party {
         Kind::ThirdParty
     } else {
@@ -84,6 +90,8 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
         .resolve(&cfg)?
         .ok_or("give --idl <file>, or --idl-cid with --idl-sha256")?;
     let (source_cid, source_sha256) = c.archive.resolve()?.unzip();
+    let listing = c.listing.resolve(&cfg, c.dry_run)?;
+    let (listing_cid, listing_sha256) = listing.for_register();
     let b = c.build;
     let fields = EntryFields {
         name: c.name,
@@ -93,8 +101,8 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
         tags: c.tags,
         idl_cid,
         idl_sha256,
-        listing_cid: String::new(),
-        listing_sha256: [0; 32],
+        listing_cid,
+        listing_sha256,
         image_id,
         source_url: c.source_url,
         source_commit: c.commit,
@@ -127,7 +135,7 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
         }
         q => q.map_err(|e| e.to_string())?,
     };
-    run_send(program, kind, as_json, c.dry_run, q, || {
+    run_send(program, kind, as_json, c.dry_run, &listing, q, || {
         register(&chain, &cfg, &mut wallet, &args)
     })
 }

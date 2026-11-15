@@ -26,7 +26,25 @@ commit = "0123abc"
 
 # How to rebuild the program.
 [build]
-builder = ""
+# The builder tag that `lez-registry build` uses (r0.1.91.1 is the pinned one). Replace it with the tag you
+# built with. Keep it set: `verify` cannot rebuild an entry whose builder is empty.
+builder = "r0.1.91.1"
 manifest_path = "e2e/fixtures/hello/Cargo.toml"
 bin = "hello"
 features = ""
+
+# Optional: a picture, text and links for the entry. Without this table the entry's listing is left alone.
+# Check it first with `lez-registry listing check lez-registry.toml`. See docs/listing.md.
+# Paths are relative to this file. The listing is uploaded again only when its content changes.
+#
+# [listing]
+# icon = "assets/icon.png"            # PNG, square, 64 to 256 px a side, at most 64 KiB
+# description = "docs/listing.txt"    # a text file, at most 4096 bytes. Or: description_text = "Short text."
+#
+# [[listing.link]]                    # up to 6 links, https only
+# label = "Documentation"
+# url = "https://example.org/docs"
+#
+# [[listing.screenshot]]              # up to 4 PNG files, at most 1600 x 1000 px and 512 KiB each
+# file = "assets/home.png"
+# caption = "Home screen"

@@ -5,6 +5,7 @@ pub mod config;
 pub mod doctor;
 pub mod idl;
 pub mod list;
+pub mod listing;
 pub mod pin;
 pub mod register;
 pub mod search;
@@ -17,11 +18,12 @@ pub mod verify;
 use crate::Network;
 use clap::Args;
 use registry_core::Kind;
+use registry_sdk::author::PLACEHOLDER_CID;
 use registry_sdk::config::Id;
 use registry_sdk::config::{config_path, parse_id};
 use registry_sdk::{
-    Config, CtlBlobs, Effect, Hit, Index, Quote, Receipt, RpcChain, SdkError, Source, Wallet,
-    keys_available, publish_idl,
+    Config, CtlBlobs, Effect, Hit, Index, ListingChange, ListingSource, Quote, Receipt, RpcChain,
+    SdkError, Source, Wallet, check_listing, keys_available, publish_idl, publish_listing,
 };
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -78,6 +80,86 @@ impl IdlSource {
         match (&self.idl_cid, &self.idl_sha256) {
             (Some(c), Some(h)) => Ok(Some((c.clone(), sha_arg(h)?))),
             _ => Ok(None),
+        }
+    }
+}
+
+/// What an SDK error says, without the `config:` label, for the messages an author reads.
+pub fn plain(e: SdkError) -> String {
+    match e {
+        SdkError::Config(m) => m,
+        e => e.to_string(),
+    }
+}
+
+/// The listing of an entry: a source file that is published first, or a pair that already is.
+#[derive(Args)]
+pub struct ListingFlags {
+    /// Listing source (a TOML file or folder with an icon, description and links). Checked, then
+    /// uploaded to Logos Storage before sending. See docs/listing.md
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["listing_cid", "listing_sha256"])]
+    pub listing: Option<PathBuf>,
+    /// CID of a listing manifest that is already published
+    #[arg(long, requires = "listing_sha256")]
+    pub listing_cid: Option<String>,
+    /// SHA-256 (hex) of the canonical manifest bytes
+    #[arg(long, requires = "listing_cid")]
+    pub listing_sha256: Option<String>,
+}
+
+impl ListingFlags {
+    /// Offline: read the source and run every rule, so a bad icon fails before anything is uploaded.
+    pub fn check(&self) -> Result<(), String> {
+        if let Some(f) = &self.listing {
+            let (src, base) = ListingSource::load(f).map_err(plain)?;
+            check_listing(&src, &base).map_err(plain)?;
+        }
+        Ok(())
+    }
+
+    /// `Leave` when no flag is given. On a dry run nothing is uploaded: the pair is a placeholder.
+    pub fn resolve(&self, cfg: &Config, dry: bool) -> Result<ListingChange, String> {
+        if let Some(f) = &self.listing {
+            let (src, base) = ListingSource::load(f).map_err(plain)?;
+            if dry {
+                check_listing(&src, &base).map_err(plain)?;
+                return Ok(ListingChange::Set(PLACEHOLDER_CID.into(), [0; 32]));
+            }
+            let (cid, sha) = publish_listing(&CtlBlobs::new(cfg), &src, &base).map_err(plain)?;
+            return Ok(ListingChange::Set(cid, sha));
+        }
+        match (&self.listing_cid, &self.listing_sha256) {
+            (Some(c), Some(h)) => Ok(ListingChange::Set(c.clone(), sha_arg(h)?)),
+            _ => Ok(ListingChange::Leave),
+        }
+    }
+}
+
+/// The planned pointer change for a person: `None` when nothing is planned.
+fn listing_text(l: &ListingChange, dry: bool) -> Option<String> {
+    match l {
+        ListingChange::Leave => None,
+        ListingChange::Clear => Some("clear (the entry will have no listing)".into()),
+        ListingChange::Set(c, _) if c == PLACEHOLDER_CID => {
+            Some("set (new manifest, uploaded when you send)".into())
+        }
+        ListingChange::Set(c, h) => Some(format!(
+            "set {c} (sha256 {}){}",
+            hex::encode(h),
+            if dry { "" } else { ", uploaded" }
+        )),
+    }
+}
+
+fn listing_json(l: &ListingChange) -> Value {
+    match l {
+        ListingChange::Leave => json!(null),
+        ListingChange::Clear => json!({"change": "clear"}),
+        ListingChange::Set(c, _) if c == PLACEHOLDER_CID => {
+            json!({"change": "set", "cid": null, "sha256": null, "pending": true})
+        }
+        ListingChange::Set(c, h) => {
+            json!({"change": "set", "cid": c, "sha256": hex::encode(h), "pending": false})
         }
     }
 }
@@ -174,22 +256,30 @@ pub fn run_send(
     kind: Kind,
     as_json: bool,
     dry: bool,
+    listing: &ListingChange,
     q: Quote,
     send: impl FnOnce() -> Result<Receipt, SdkError>,
 ) -> Result<ExitCode, String> {
     let prog = bs58::encode(program).into_string();
+    let note = listing_text(listing, dry);
     if dry {
         if as_json {
             println!(
                 "{}",
-                json!({"program": prog, "kind": kind_name(kind), "dry_run": true, "quote": quote_json(&q)})
+                json!({"program": prog, "kind": kind_name(kind), "dry_run": true, "quote": quote_json(&q), "listing": listing_json(listing)})
             );
         } else {
+            if let Some(n) = &note {
+                println!("listing: {n}");
+            }
             println!("dry run, nothing sent: {}", fee_line(&q));
         }
         return Ok(ExitCode::SUCCESS);
     }
     if !as_json {
+        if let Some(n) = &note {
+            println!("listing: {n}");
+        }
         println!("{}", fee_line(&q));
     }
     let r = send().map_err(|e| e.to_string())?;
@@ -197,7 +287,7 @@ pub fn run_send(
     if as_json {
         println!(
             "{}",
-            json!({"tx": tx, "program": prog, "kind": kind_name(kind), "effect": eff, "quote": quote_json(&q)})
+            json!({"tx": tx, "program": prog, "kind": kind_name(kind), "effect": eff, "quote": quote_json(&q), "listing": listing_json(listing)})
         );
     } else {
         println!("tx {tx}\n{} {prog}: {eff}", kind_name(kind));

@@ -127,6 +127,11 @@ enum Command {
         #[command(subcommand)]
         action: cmd::idl::Action,
     },
+    /// Check, publish or fetch a listing (icon, description, links)
+    Listing {
+        #[command(subcommand)]
+        action: cmd::listing::Action,
+    },
     /// Reproducible build of a local checkout
     Build(cmd::build::Cmd),
     /// Rebuild and compare a registered program
@@ -153,6 +158,7 @@ fn main() -> ExitCode {
         Command::Update(c) => cmd::update::run(c, cli.network, cli.json),
         Command::Apply(c) => cmd::apply::run(c, cli.network, cli.json),
         Command::Idl { action } => cmd::idl::run(action, cli.network, cli.json),
+        Command::Listing { action } => cmd::listing::run(action, cli.network, cli.json),
         Command::Build(c) => cmd::build::run(c, cli.network, cli.json, &cli.net),
         Command::Show(c) => cmd::show::run(c, cli.network, cli.json),
         Command::List => cmd::list::run(cli.network, cli.json),

@@ -19,3 +19,5 @@ serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"
+# Test icons (same pinned version as the SDK).
+png = "=0.18.1"

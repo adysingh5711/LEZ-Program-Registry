@@ -3736,6 +3736,7 @@ dependencies = [
  "bs58",
  "clap",
  "hex",
+ "png",
  "registry_core",
  "registry_sdk",
  "serde_json",

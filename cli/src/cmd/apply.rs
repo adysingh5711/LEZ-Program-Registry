@@ -1,13 +1,14 @@
 //! `apply`: make the chain match `lez-registry.toml`. Registers, sends a patch of the changed fields, or does nothing.
 
-use super::{EXIT_KEY, id_arg, load_config, open_wallet, run_send};
+use super::{EXIT_KEY, id_arg, load_config, open_wallet, plain, run_send};
 use crate::Network;
 use clap::Args;
 use registry_core::{Kind, Patch};
+use registry_sdk::idl::blob_cache_dir;
 use registry_sdk::loader::read_header;
 use registry_sdk::{
-    Action, CtlBlobs, Manifest, RpcChain, UpdateArgs, find_entry, idl_sha256, plan, publish_idl,
-    quote, quote_update, register, resolve, update,
+    Action, CtlBlobs, ListingChange, Manifest, RpcChain, UpdateArgs, check_listing, find_entry,
+    idl_sha256, plan, plan_listing, publish_idl, quote, quote_update, register, resolve, update,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -38,6 +39,7 @@ fn changed(p: &Patch) -> Vec<&'static str> {
         ("commit", p.source_commit.is_some()),
         ("source_archive", p.source_sha256.is_some()),
         ("build", p.build.is_some()),
+        ("listing", p.listing_sha256.is_some()),
     ];
     set.into_iter()
         .filter_map(|(n, s)| s.then_some(n))
@@ -54,6 +56,11 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
         id_arg(&c.author)?,
         m.kind().map_err(|e| e.to_string())?,
     );
+    let base = c.file.parent().unwrap_or(".".as_ref());
+    // A bad listing fails now, before the IDL is uploaded.
+    if let Some(l) = &m.listing {
+        check_listing(l, base).map_err(plain)?;
+    }
     let idl_file = c.file.parent().unwrap_or(".".as_ref()).join(&m.idl);
     let idl_bytes = std::fs::read(&idl_file).map_err(|e| format!("{}: {e}", idl_file.display()))?;
     let sha = idl_sha256(&idl_bytes).map_err(|e| e.to_string())?;
@@ -83,16 +90,31 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
                 .0
         }
     };
-    let action = plan(
-        &m,
-        author,
-        current.as_ref(),
-        &cid,
-        sha,
-        image_id,
-        &registry_sdk::ListingChange::Leave,
-    )
-    .map_err(|e| e.to_string())?;
+    // The listing is compared by hash. Files the entry's manifest already names are not uploaded again,
+    // and a dry run uploads nothing. No `[listing]` table: the entry's listing is left alone.
+    let listing = match &m.listing {
+        Some(l) => {
+            let cur = current
+                .as_ref()
+                .map(|e| (e.listing_cid.as_str(), e.listing_sha256));
+            let cache = blob_cache_dir(
+                std::env::var("XDG_CACHE_HOME").ok(),
+                std::env::var("HOME").ok(),
+            );
+            plan_listing(
+                Some(&CtlBlobs::new(&cfg)),
+                l,
+                base,
+                cur,
+                cache.as_deref(),
+                c.dry_run,
+            )
+            .map_err(plain)?
+        }
+        None => ListingChange::Leave,
+    };
+    let action = plan(&m, author, current.as_ref(), &cid, sha, image_id, &listing)
+        .map_err(|e| e.to_string())?;
 
     let (name, fields) = match &action {
         Action::Register(_) => ("register", vec![]),
@@ -132,7 +154,7 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
     match action {
         Action::Register(args) => {
             let q = quote(&cfg, &mut wallet, &args).map_err(|e| e.to_string())?;
-            run_send(program, kind, as_json, c.dry_run, q, || {
+            run_send(program, kind, as_json, c.dry_run, &listing, q, || {
                 register(&chain, &cfg, &mut wallet, &args)
             })
         }
@@ -143,7 +165,7 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
                 patch,
             };
             let q = quote_update(&cfg, &mut wallet, &args).map_err(|e| e.to_string())?;
-            run_send(program, kind, as_json, c.dry_run, q, || {
+            run_send(program, kind, as_json, c.dry_run, &listing, q, || {
                 update(&chain, &cfg, &mut wallet, &args)
             })
         }
