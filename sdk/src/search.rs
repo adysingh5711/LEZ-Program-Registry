@@ -25,6 +25,8 @@ pub struct Hit<'a> {
     pub kind: Kind,
     /// The program account held no loader header at sync time (ADR-20).
     pub no_program: bool,
+    /// The loader header's image id when the row was last read.
+    pub live_image_id: Option<[u8; 32]>,
     pub entry: &'a Entry,
 }
 
@@ -49,6 +51,7 @@ pub fn search<'a>(index: &'a Index, q: &Query) -> Vec<Hit<'a>> {
             program: i.entry.program.0,
             kind: i.entry.kind,
             no_program: !i.has_program,
+            live_image_id: i.live_image_id,
             entry: &i.entry,
         })
         .collect();
