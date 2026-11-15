@@ -117,7 +117,7 @@ Item {
     }
     // Each step: [name, height, docs name or "", setup]. A step's setup runs first, then the page settles and is shot.
     // The tall shots show the lower part of a page (IDL, third-party list, verify block) without scrolling.
-    // `docs` names the six committed README shots (wide only).
+    // `docs` names the seven committed README shots (wide only).
     function find(it, ok) {   // first descendant that satisfies ok()
         for (var k = 0; k < it.children.length; k++) {
             var c = it.children[k]
@@ -149,7 +149,7 @@ Item {
         ["04b-entry-idl-available", tall, "02-entry-idl-available", go("plain")],
         ["05-entry-idl-unavailable", tall, "03-entry-idl-unavailable", go(pB)],
         ["06-entry-stale-idl-unresolvable", tall, "", go("stale")],
-        ["06b-entry-mismatch", tall, "", go("v-mismatch")],
+        ["06b-entry-mismatch", tall, "07-entry-mismatch", go("v-mismatch")],
         ["06c-entry-build-failed", tall, "", go("v-build-failed")],
         ["06d-entry-source-unavailable", tall, "", go("v-source-unavailable")],
         ["06e-entry-unverified", tall, "", go("v-unverified")],

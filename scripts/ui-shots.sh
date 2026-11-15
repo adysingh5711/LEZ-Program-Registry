@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Offscreen render of modules/lez_registry_ui/qml/Main.qml against a mocked core: every screen and state at 1280 px
 # (wide) and 800 px (narrow), plus the list and the six trust verdicts at 360, 560, 720 and 1000 px (w360 ... w1000;
-# 360 only has to not break). Prints QML warnings and exits non-zero on any. All PNGs go to the out dir; the six
+# 360 only has to not break). Prints QML warnings and exits non-zero on any. All PNGs go to the out dir; the seven
 # README shots (wide) are also written to docs/screenshots/.
 #   Also runs examples/qml-resolve/check.qml (the docs/integrate.md sample) and examples/integration-module/check.qml.
 #   scripts/ui-shots.sh [out dir]      default: $TMPDIR/lez-ui-shots

@@ -5,12 +5,21 @@ pointers to the source and the IDL, and the settings needed to rebuild the progr
 A CLI, a Rust SDK and a Logos Core Module with a Basecamp UI read it.
 They can also rebuild the source and check that it matches the code on chain.
 
-![Search page of the Basecamp UI](docs/screenshots/01-search.png)
+![The registry list, with a trust mark and word on each row](docs/screenshots/01-search.png)
 ![Entry page with a verified program](docs/screenshots/04-entry-verified.png)
+![Entry page where the rebuild does not match the chain](docs/screenshots/07-entry-mismatch.png)
+
+Every entry has one of six trust states. Each has its own shape, its own colour and its own words, so no state
+depends on colour alone. The second image is the same marks in greyscale.
+
+![The six trust marks at three sizes, in colour](docs/screenshots/trust-seals.png)
+![The six trust marks in greyscale](docs/screenshots/trust-seals-grey.png)
 
 More screens: [IDL available](docs/screenshots/02-entry-idl-available.png),
 [IDL unavailable](docs/screenshots/03-entry-idl-unavailable.png),
 [settings](docs/screenshots/05-settings.png), [about](docs/screenshots/06-about.png).
+The design rules are in [modules/lez_registry_ui/DESIGN.md](modules/lez_registry_ui/DESIGN.md).
+`scripts/ui-shots.sh` redraws all of these from a mocked core.
 
 ## Quickstart
 
@@ -124,6 +133,8 @@ Rebuild verification needs a container runtime, so it is desktop only. Details: 
 - The CI workflows in `.github/workflows/` have not been run on hosted runners.
 - The `Mismatch` and `Stale` verdicts are covered by unit tests only. The end-to-end runs show `Match`,
   `BuildFailed` and `SourceUnavailable`, and an IDL hash mismatch.
+- The UI draws all six trust states: match, mismatch, stale, build failed, source unavailable and not verified.
+  The screenshots come from an offscreen render against a mocked core.
 - Windows and Android modules are not built.
 - A sequencer that lies about state is not defended against.
 - Out of scope: a trust score or curation, a hosted indexer or verifier, and payments.
@@ -131,7 +142,7 @@ Rebuild verification needs a container runtime, so it is desktop only. Details: 
 ## Design
 
 [docs/design.md](docs/design.md) explains the choices and the threat model. Every decision is in
-[docs/decisions.md](docs/decisions.md) (ADR-01 to ADR-25).
+[docs/decisions.md](docs/decisions.md) (ADR-01 to ADR-28).
 
 ## Licence
 

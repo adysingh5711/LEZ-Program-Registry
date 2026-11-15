@@ -28,8 +28,8 @@ layout target.
   a state apart. It never says "better".
 - Every status is drawn with a word and a mark shape. Colour is never the only carrier.
 - All screens show the same trust label, taken from the reply of `resolveProgram`
-  (`label { text, kind, freshness, verified }`, ADR-24). The UI renders the fields. It does not
-  recompute them.
+  (`label { text, kind, freshness, verified, verdict }`, ADR-24, ADR-26). The UI renders the fields. It does not
+  recompute them. The one exception is the third-party view, which shows that entry's own verdict (see Screens).
 - A failure of one part never blocks the page: "IDL unavailable (reason)" sits beside the metadata.
 - Writes (register, update) and verification run through the CLI (ADR-12). The UI shows a
   copyable command and says what a result does and does not prove.
@@ -77,7 +77,7 @@ AA needs 4.5:1 for text under 24 px and 3:1 for large text and for non-text boun
 cell passes. `rowHover` is `raised` at 55% over the surface under the row (page or panel). The plate band is
 the panel with the lattice at 12% over it, the worst case behind a mark.
 
-**Text on each surface** (4.5)
+**Text on each surface (needs 4.5)**
 
 | Foreground | page | panel | raised | rowHover on page | rowHover on panel |
 |---|---|---|---|---|---|
@@ -93,7 +93,7 @@ the panel with the lattice at 12% over it, the worst case behind a mark.
 | danger `#EE8393` | 7.3 | 6.7 | 5.8 | 6.5 | 6.2 |
 | info `#93B1EE` | 8.6 | 7.8 | 6.8 | 7.6 | 7.3 |
 
-**Status text on its own 14% wash** (badge and plate, 4.5)
+**Status text on its own 14% wash, over panel (also the plate) and raised (needs 4.5)**
 
 | Badge | on panel | on raised | on rowHover on page |
 |---|---|---|---|
@@ -104,7 +104,7 @@ the panel with the lattice at 12% over it, the worst case behind a mark.
 | info | 6.0 | 5.1 | 5.8 |
 | unknown | 6.3 | 5.4 | 6.1 |
 
-**Trust marks** (non-text, 3.0)
+**Trust marks, non-text (needs 3.0): colour on page, panel, raised, rowHover on page, and the plate band (panel plus lattice at 12%)**
 
 | Mark colour | page | panel | raised | rowHover | band |
 |---|---|---|---|---|---|
@@ -115,7 +115,7 @@ the panel with the lattice at 12% over it, the worst case behind a mark.
 | info | 8.6 | 7.8 | 6.8 | 7.6 | 6.3 |
 | unknown | 9.0 | 8.3 | 7.1 | 8.0 | 6.7 |
 
-**Boundaries and gold fill** (edgeStrong 3.0, goldInk text 4.5)
+**Boundaries (needs 3.0)**
 
 | Pair | ratio |
 |---|---|
@@ -127,14 +127,36 @@ the panel with the lattice at 12% over it, the worst case behind a mark.
 
 `edge` (1.4 to 1.8) is decoration only: no control may rely on it as its sole boundary.
 
+### Size, space and motion tokens
+
+| Token | Value | Use |
+|---|---|---|
+| `sizeHero` / `sizeBrand` / `sizeH1` / `sizeH2` | 44 / 26 / 32 / 22 | serif sizes (see Type) |
+| `sizeBody` / `sizeSmall` / `sizeData` | 14 / 12 / 13 | sans body, small text, mono data |
+| `s1` to `s8` | 4, 8, 12, 16, 24, 32, 48, 72 | the 4 px grid |
+| `radius` | 2 | the only corner radius |
+| `hairline` | 1 | the one line weight of borders and rules |
+| `controlHeight` | 36 | buttons and inputs |
+| `rowHeight` | 56 | list and third-party rows |
+| `headerHeight` | 56 | the header band |
+| `contentMax` | 880 | width of the entry page body |
+| `splitWidth` | 1000 | window width from which list and detail sit side by side |
+| `compactWidth` | 560 | panel width below which fields, the plate and command blocks stack |
+| `sealSm` / `sealMd` / `sealLg` | 14 / 24 / 56 | trust mark sizes: rows and badges, spare, the plate |
+| `motionSeal` | 260 | the one authored settle, in ms |
+| `motionFast` | 120 | the toggle knob, in ms |
+| `patternHeader` | 0.16 | opacity of the chevrons behind the wordmark |
+| `patternEmpty` | 0.12 | opacity of the lattice |
+| `verdictNames` | match, mismatch, stale, build-failed, source-unavailable, unverified | the six verdict names (ADR-26). Any other name draws as unverified |
+
 ### Type
 
 | Role | Family | Size | Weight | Use |
 |---|---|---|---|---|
-| hero | Cormorant Garamond | 44 | DemiBold | About and empty-state title (once per screen) |
+| hero | Cormorant Garamond | 44 | DemiBold | reserved (`sizeHero`); no screen uses it now. Empty-state and page titles are h1 |
 | brand | Cormorant Garamond | 26 | DemiBold | wordmark in the compact header |
-| h1 | Cormorant Garamond | 32 | DemiBold | entry name on the detail pane |
-| h2 | Cormorant Garamond | 22 | DemiBold | program name in a list row, section titles |
+| h1 | Cormorant Garamond | 32 | DemiBold | entry name, page titles (Settings, About), empty-state title |
+| h2 | Cormorant Garamond | 22 | DemiBold | program name in a list row, section titles, the verdict title on the plate |
 | body | platform sans (Qt default) | 14 | Normal | all running text, labels, buttons |
 | small | platform sans | 12 | Normal | badges, metadata, helper text |
 | data | platform mono (Menlo, Consolas, DejaVu Sans Mono) | 13 | Normal | program IDs, hashes, CLI commands, IDL JSON |
@@ -146,20 +168,21 @@ the panel with the lattice at 12% over it, the worst case behind a mark.
 - Body measure 65 to 75 characters: the detail pane caps at `contentMax` (880 px) and text columns
   at about 640 px.
 - No kicker or eyebrow line above a title. No all-caps labels. No gradient text.
-- Numerals in tables and lists use the data face so columns align.
+- Numerals in tables and lists use the data face so columns align. Serif names turn on lining figures
+  (`font.features: ["lnum"]`), because the old-style digits of the display face read as letters in names like `hello-e2e-1794725817`.
 
 ### Space and shape
 
 - 4 px grid: `s1` 4, `s2` 8, `s3` 12, `s4` 16, `s5` 24, `s6` 32, `s7` 48, `s8` 72.
-- Rows are 56 px (`rowHeight`). The header (`components/Header.qml`) is 56 px (`headerHeight`); below about 640 px the wordmark shortens to "LEZ" and the tabs take the row. Controls are 36 px. Window gutter is `s6` (32). Space above a section title is
-  `s6`, below it `s3`.
+- Rows are 56 px (`rowHeight`). The header (`components/Header.qml`) is 56 px (`headerHeight`). Controls are 36 px. Window
+  gutter is `s6` (32). A section title has the ornament above it, `s3` apart, with `s4` of space above the ornament.
 - Trust marks come in three sizes: `sealSm` 14 (rows, badges), `sealMd` 24, `sealLg` 56 (the plate).
 - Corners are almost square (`radius` 2). Rounding is not the language: hairlines are.
-- One depth cue: a 1 px `edge` line. No drop shadows, no glows, no cards inside cards.
+- One depth cue: a 1 px `edge` line (`edgeStrong` around a control or the plate). No drop shadows, no glows, no cards inside cards.
 - Lists are rows divided by hairlines, not stacks of boxes.
-- Layout: below `compactWidth` (560 px) fields stack (label over value) and rows take two lines. From `splitWidth` (1000 px) the list sits left (about 40%) and the detail pane right. Below
-  it the screens stack and the detail replaces the list with a back control. At the 800 px minimum
-  window the panel is about 704 px, so it stacks.
+- Layout: from `splitWidth` (1000 px) the list sits left (about 40%) and the detail pane right. Below it the screens
+  stack and the detail replaces the list with a back control. At the 800 px minimum window the panel is about 704 px, so
+  it stacks. The narrow rules are in the table under Screens.
 
 ## Patterns and the seal
 
@@ -171,10 +194,10 @@ QML rectangles (a 6 px square turned 45 degrees, about 8 px point to point).
 | File | Motif | Where | Opacity |
 |---|---|---|---|
 | `chevrons.svg` | stacked heraldic chevrons, tiled | the header band, behind the title | `patternHeader` 0.16 |
-| `guilloche.svg` | fine rosette of looped lines | right edge of the header, bleeding out of frame, and the empty-state hero | 0.8 as drawn, clip it |
+| `guilloche.svg` | fine rosette of looped lines | right edge of the header on wide panels, bleeding out of frame, and the crest column of the About screen | 0.8 as drawn, clip it |
 | `lozenge-lattice.svg` | damask lozenge lattice, tiled | the background of an empty state or "IDL unavailable" panel, and the band behind the state mark in the trust plate | `patternEmpty` 0.12 |
 | none (drawn) | a 1 px hairline with one 8 px lozenge at its centre | the rule above a major section title | the hairline is the usual `edge` line, the lozenge is a gold outline, no fill pattern |
-| `seal.svg` | toothed seal, guilloche ring, lozenge, check | the verified mark, the about screen, the app icon | full |
+| `seal.svg` | toothed seal, guilloche ring, lozenge, check | the match mark at 56 px in the plate, the about screen, the app icon | full |
 
 Rules:
 
@@ -188,77 +211,197 @@ Rules:
    lattice. The two newer places have no exception. The trust-plate band holds the state mark only:
    the verdict and its sentence sit beside the band, on the plain panel. The ornament sits above a
    section title, never under it.
-4. The seal means one thing: the local `verified.json` mark exists and its image ID equals the live
-   one. It is never a decoration, never on an unverified or stale entry.
+4. The toothed seal means one thing: the verdict is `match` (the local record exists and its image ID equals the
+   live one). It is never a decoration on a screen of data, and never on any other verdict. The About screen shows it
+   as the module's crest, apart from any verdict.
 5. Gold lines and fills only. No second hue in a pattern.
 
 ## Trust label rendering
 
-One component renders the label and every screen reuses it (`TrustLabel`, built in P4-06).
+One component draws the verdict (`TrustLabel`, with `TrustSeal` for the mark) and every screen reuses it. It
+renders the fields of the core reply and recomputes nothing (ADR-24, ADR-26). The two fallbacks the contract names:
+a reply with no `label.verdict` (an older core) counts as a match when `label.verified` is true and as unverified
+otherwise, and a verdict name the UI does not know draws as unverified, never as a match.
+
+Six verdicts, six different silhouettes, six words. Colour is the third carrier, never the only one. The two `info`
+states share a colour and differ in silhouette and word. `scripts/ui-seals.qml` draws all six at 14, 24 and 56 px,
+in colour and in greyscale (`docs/screenshots/trust-seals.png` and `trust-seals-grey.png`), so the difference can be
+checked without colour.
+
+| Verdict | Mark (14 and 24 px) | At 56 px | Colour | Title on the plate | Word in a list row |
+|---|---|---|---|---|---|
+| `match` | filled lozenge, tick cut out | the toothed seal (`seal.svg`) | `ok` | Verified match | Verified match |
+| `mismatch` | open lozenge with a cross | same lozenge, larger | `danger` | Does not match | Does not match |
+| `stale` | lozenge, left half filled | same | `caution` | Stale | Stale |
+| `build-failed` | open lozenge with a bar and a dot | same | `info` | Build failed | Build failed |
+| `source-unavailable` | open lozenge with one diagonal slash | same | `info` | Source unavailable | Source unavailable |
+| `unverified` | dotted outline, no fill | same | `unknown` (neutral) | Not verified on this machine | Not verified |
+
+What each says, in plain words (the sentence is fixed text in `TrustLabel`; chain text such as the commit is drawn as
+plain text):
+
+- Match: rebuilt on this machine from commit {12 characters} with {builder} on {date}. The image ID equals the one on
+  chain now. It does not mean the source is safe.
+- Mismatch: a rebuild did not match. The entry's source or settings may be wrong, or the deployed code was built from
+  something else. It does not say which.
+- Stale: the program on chain changed after the entry was written, so the image ID, source and IDL may describe an older build.
+- Build failed: the last rebuild did not finish. Nothing is concluded. Run the command to try again.
+- Source unavailable: the source could not be fetched. Nothing is concluded. Check Settings, network use.
+- Not verified: nobody has rebuilt this program on this machine yet. Run the command to check.
+
+Rules:
+
+- The toothed seal is for a match only and only at 56 px (pattern rule 4). The other five verdicts never wear it.
+- `info` means "an attempt failed, nothing was concluded". `unknown` is neutral and means nothing was tried.
+- A row that carries a cache answer draws its mark and word in `unknown`, with no state colour: it is as of the index.
+- Mark shapes (`Mark.qml`) are drawn with `QtQuick.Canvas` in one stroke, 1.5 px at small sizes, so they stay sharp. No
+  Unicode glyphs or emoji as icons.
+
+Other labels beside the verdict:
 
 | Field | What is drawn | Colour |
 |---|---|---|
-| `kind`: deployer | solid diamond 8 px + "Deployer" | textMuted. Both kinds are neutral: a kind is not a grade |
-| `kind`: third party | outlined diamond 8 px + "Third party" | textMuted |
-| `freshness` | age in words ("read 4 s ago", "header 12 min old") | textMuted when current, `caution` when the core marks it stale, `info` when unknown |
-| `verified`: match | the mini seal (lozenge with check, 14 px) + "Verified match" | `ok` |
-| `verified`: mismatch | lozenge with a cross + "Mismatch" | `danger` |
-| `verified`: stale | half-filled lozenge + "Stale" | `caution` |
-| `verified`: build failed | open lozenge with a dash + "Build failed" | `info` |
-| `verified`: source unavailable | open lozenge with a dash + "Source unavailable" | `info` |
-| `verified`: none | dotted lozenge + "Not verified on this machine" | `unknown` |
-| IDL available | "IDL available" | textMuted |
-| IDL not available (any reason) | open lozenge with a dash + "IDL unavailable" + reason line | `info` (not `danger`: it is not a trust failure) |
+| kind: deployer | solid diamond + "Deployer" (`KindBadge`) | `textMuted`. A kind is not a grade |
+| kind: third party | outlined diamond + "Third party" | `textMuted` |
+| freshness: fresh | solid diamond + "Current, read live", or "Current, local index N s old" | `textMuted` |
+| freshness: stale | half-filled lozenge + "Stale" | `caution` |
+| freshness: no program or unknown | dash lozenge + "Not a program" or "Freshness unknown" | `info` |
+| IDL available | open lozenge + "IDL available" | `textMuted` |
+| IDL not available, any reason | dash lozenge + "IDL unavailable" | `info` (not `danger`: it is not a trust failure) |
+| IDL or freshness not read (third-party view) | dash lozenge + "Not checked for this entry" | `textMuted` |
 
-Mark shapes are drawn with `QtQuick.Shapes` (or `Canvas`) in one 1.5 px stroke weight, so they stay
-sharp at any scale. No Unicode glyphs or emoji as icons. A badge is a 2 px radius rectangle with the
-status wash fill, 12 px text, a 12 px mark, 8 px side padding, 24 px high.
+A badge (`Badge`) is a 2 px radius rectangle with the status wash fill, 12 px text, a 12 px mark, 8 px side padding, 24 px high.
 
-## Screens (what the direction asks of each)
+## Screens
 
-1. Search and list. Header band with the title (hero) and a single search field (raised fill,
-   `edgeStrong` border, gold focus ring). Under it one wrapping row: "Search in" with a segmented scope
-   control (Name, Author, Tag: a hairline box, the chosen segment filled `raised`, so it is not mistaken for the
-   top navigation), then filter chips (Deployer only, IDL available, and Verified here only when rows carry a
-   `verdict`). A chip is 28 px, outlined; on, it takes `text` colour, a solid diamond and a cross that removes it.
-   Clear shows when a query or filter is on. Filters work on the loaded rows with no core call, and the count line
-   reads "3 of 5 entries". "/" focuses the field and Esc clears the query, then the filters. Rows (`EntryRow`): program name (h2) and version, then a kind diamond (solid: deployer, outlined:
-   third party), author and program ID in data face. A fixed trust column on the right holds the mark and word of the
-   row's `verdict`: no key (older core) draws nothing, an unknown name draws as unverified, a cache answer draws the
-   mark and word in the neutral colour, and the open entry's own verdict wins for its row. Below 420 px the word
-   goes and the mark stays. Deployer-kind entries first. Selected row: a gold
-   lozenge mark at the start of the row and the full `raised` fill (ADR-27). There is no bar on the
-   row edge. A hovered row gets a weaker fill, so hover and selection never look the same, and the
-   keyboard focus ring differs from both. Empty result: lattice, one line, no illustration.
-2. Entry detail. Name (h1), label row, a definition list (author, kind, program ID, image ID,
-   source repo and commit, build config, timestamps) in the data face for values, third-party
-   entries as plain rows, the IDL panel, and the `lez-registry verify <P>` command block with a
-   copy button.
-3. IDL panel. Available: pretty-printed JSON in a `raised` block, data face, scrollable. Unavailable:
-   lattice background, "IDL unavailable", the reason, and nothing else is hidden above it.
-4. Verify result. Verdict as the largest label of the screen, with a plain sentence under it for what it
-   proves and what it does not (from the disclosure text). The seal shows only for a match, with the one
-   authored motion. The seal settles from scale 1.06 to 1 over `motionSeal` (260 ms, OutExpo).
-5. Register and update. A command block per operation with the fields filled from the form and a
-   copy button. Copy confirms with a one-line `ok` text for 2 s, no modal.
-6. Settings. Plain two-column form rows (sequencer, storage, registry ID, trusted publishers,
-   network toggles). No pattern. A toggle is a 36 x 20 track with a gold fill when on and a
-   text label beside it.
-7. About. The seal at 112 px, the disclosures, "No analytics", what a match proves. The one place the
-   guilloche appears at full size beside body text, set in its own column.
+Header, always visible: the wordmark on the left, the three tabs (Registry, Settings, About) on the right. The tabs
+are text on a solid chip, the active one marked, so no pattern sits behind a control.
+
+1. Registry list (`SearchPage`, with `EntryRow`). One search field (raised fill, `edgeStrong` border, gold focus
+   ring). Under it one wrapping row: "Search in" with a segmented scope control (`SegmentedScope`: Name, Author,
+   Tag; a hairline box, the chosen segment filled `raised`, so it is not mistaken for the top navigation), then
+   filter chips (`FilterChip`: Deployer only, IDL available, and Verified here only when rows carry a `verdict`),
+   then Clear when a query or filter is on. A chip is 28 px and outlined; on, it takes `text` colour, a solid
+   diamond and a small cross. Filters work on the loaded rows with no core call. The count line reads "5 entries" or
+   "3 of 5 entries", plus ", from the local index (42 s old)" for a cache answer. "/" focuses the field. Esc clears
+   the query, then the filters. Down moves to the list.
+   A row is two lines: name (h2) and version, then a kind diamond (solid: deployer, outlined: third party), author
+   and short program ID. A fixed trust column on the right holds the mark and word of the row's `verdict`. No `verdict` key
+   (an older core) draws no column at all. An unknown name draws as unverified. A cache answer draws in the neutral
+   colour. The open entry's own verdict wins for its row. Below 420 px the word goes and the mark stays (the
+   accessible name keeps the word). Deployer entries come first.
+   The selected row has a gold lozenge at its start and the full `raised` fill. There is no bar on the row edge. A
+   hovered row has the weaker `rowHover` fill, and the keyboard focus ring (2 px `goldBright`, inset) differs from both.
+   A pasted program ID shows the one primary action "Look up program {short}".
+2. Entry detail (`EntryPage`). Top to bottom:
+   - Back to list (when the list and detail do not sit side by side).
+   - In a third-party view only, a banner (see the third-party rule below).
+   - The name (h1, lining figures) and version (data face), the description (at most 640 px wide) and a muted tags line.
+   - The trust plate (`TrustPlate`), first and above the fold even at a 600 px window height. A plain panel
+     with a 1 px `edgeStrong` border and no shadow. Inside it: the verdict block (`TrustLabel`: the seal on a lattice
+     band, the title in the state colour, the sentence); a rule; "Described by" (author, kind badge, one sentence on
+     what a deployer entry or a third-party entry is); "Freshness" (badge and, where it applies, a note such as "Answered
+     from the local index, 2 h old. The verdict above is as of that index, not a live check."); "Interface" (IDL
+     badge); a rule; the `lez-registry verify <program>` command block with a copy button; one line on what
+     verification proves and does not prove.
+   - Sections, each opened by an ornament rule and an h2 title (`SectionTitle`): Interface (IDL), Source and build,
+     Registration details, Other descriptions (with a count in the data face). Fields (`Field`) show chain values in
+     the data face. IDs, hashes, the repository, the commit and CIDs have a copy icon (`CopyIconButton`).
+   - Other descriptions are rows; each opens that third-party entry. Esc returns to the deployer's entry.
+3. IDL panel (`IdlPanel`). Available: an instruction list (name and arguments, at most 8 rows, then "N more in the IDL
+   below"), then "Show the full IDL" or "Show less" and a copy icon for the JSON. The JSON is in a `raised` block,
+   data face, collapsed at 320 px. Names and types are shown only if they are plain identifiers; anything else is
+   left out and counted, and the JSON still has it. Unavailable: a lattice panel with "IDL unavailable", one plain
+   sentence for the reason, then the core's own reason in the data face. Nothing else on the page is hidden by it.
+4. Loading, empty and error states. Nothing is ever blank and nothing loops.
+   - Loading (`PlaceholderRows`): the list shows three hairline rows with dashes; the detail shows a name dash, two
+     text dashes and the outline of the plate with "Reading the chain" inside. The detail uses the same x, width
+     and top as the real page, so the layout does not jump. No spinner, no shimmer.
+   - Empty (`EmptyState`): the lattice with an h1 title and one muted line, no illustration. "No entries yet", "No
+     entry matches", "No entry matches these filters" (with a Clear filters button), "Choose a program", "No registry entry".
+   - Error (`ErrorPanel`): an `info` bar-and-dot mark, a serif title ("Cannot reach the sequencer", "No sequencer
+     URL is set", "The registry could not be read"), a plain sentence, then the core's own text second, in the data face
+     in a selectable `raised` block. Buttons: Retry and Open Settings (Open Settings is the primary one when no URL is
+     set). An unsupported record layout says "This module is too old for this registry" and has no buttons, since
+     neither helps. One failing part never blocks the page: the failed section shows its own state in place.
+5. Verify result. The verdict is the largest label of the entry page: the plate. It says what it proves and what it does
+   not. The writes and the check itself run through the CLI (ADR-12); the UI shows the copyable command.
+6. Register and update. The About screen has a command block per operation with a copy button. Copy confirms with
+   "Copied" in `ok` for 2 s, no modal.
+7. Settings. Title (h1), a "Stored in" line that wraps by path segment, then Endpoints, Optional network use and
+   Trusted publishers (h2 each). A field that is empty shows its default as an italic `textHint` placeholder plus a
+   plain "Not set" note; a saved or typed value is upright ivory. "Unsaved changes" (`caution`) shows next to Save
+   settings when the form differs from what is stored, and "Saved" (`ok`) for 2 s after. A toggle is a 36 x 20 track
+   with a gold fill when on and a text label beside it. No pattern.
+8. About. The seal at 112 px and the guilloche in their own column on wide panels (900 px and up); the seal at 72 px
+   above the title otherwise. Then what the registry is, Privacy ("No analytics are collected" and the three optional
+   network uses with their off switches), what a match means and does not mean, and how to register or update.
+
+### The third-party view rule
+
+An entry written by an account that did not deploy the program is that account's claim. When one is open, the page
+shows that entry's facts and nothing of the deployer's verdict:
+
+- A banner says "This entry is by {author}, who did not deploy this program", with a link "Show the deployer's entry".
+- The plate shows the verdict recorded on this machine for that author's entry (key program and author), read live. While it
+  is read the title is "Reading this entry". If the core cannot answer, it shows unverified and says nothing was
+  checked for this author's entry.
+- The IDL and freshness were not read for that entry, so they say "Not checked for this entry". Freshness shows
+  stale only when that entry's own verdict is stale.
+- The verify command carries `--third-party {author}`.
+- The list row of the program keeps the deployer's verdict.
+
+### Narrow rules
+
+The panel is the window minus 96 px, so a normal window is wider than any limit below. These rules keep a narrower
+panel (a hidden grid of modules, or a 360 px check) from breaking.
+
+| Width | What changes |
+|---|---|
+| panel under 1000 px (`splitWidth`) | list and detail stack; the detail has a Back control |
+| header under 640 px (`compactWidth` + 72 + 8) | wordmark "LEZ", no guilloche, tabs take the row |
+| panel under 560 px (`compactWidth`) | fields stack (label over value); plate rows stack and the sentence moves under the seal; command blocks stack with a full-width Copy button |
+| a row under 420 px | the trust column keeps its mark and drops its word |
+| any width | chips and the scope control wrap onto more lines, never scroll sideways; long hashes and IDs break into equal lines |
 
 ## Interaction and accessibility
 
-- Every control is reachable by keyboard. Focus ring: 2 px `goldBright`, 2 px offset. Never removed.
-- Hit targets at least 36 px high. Hover is a fill, never a colour shift of text alone. On a list
-  row the hover fill is weaker than the selected fill.
-- Motion: one authored moment (the seal). All other state changes are instant or `motionFast`
-  (120 ms) opacity. Nothing loops or pulses. Qt has no reduced-motion query, so there is nothing to
-  skip: the only animation is the single settle.
-- Text is selectable where it is data (IDs, hashes, commands). Selection colour is gold
-  (`selectionColor: theme.gold`, `selectedTextColor: theme.goldInk`).
-- Loading shows a one-line `textMuted` "Reading the chain" with no spinner. Errors from the core
-  (strings starting `error: `) show their text in `danger` beside a retry control.
+- Every control is reachable by keyboard. Focus ring: 2 px `goldBright`, 2 px offset (inset on rows). Never removed.
+- Controls are 36 px high. Smaller by design: filter chips (28 px) and copy icons (32 px). Hover is a fill, never a
+  colour shift of text alone. On a list row the hover fill is weaker than the selected fill.
+- Motion. One authored moment: a match mark settles from scale 1.06 to 1 over `motionSeal` (260 ms, OutExpo) when it
+  appears. Mismatch, failure and unverified marks do not animate, so a failure does not look like an event. The toggle
+  knob moves in `motionFast` (120 ms). Hover, chips, row selection, the plate and the copy confirmation (a text swap
+  for 2 s) are instant. Nothing loops, pulses or shimmers. Qt has no reduced-motion query, so there is nothing to skip.
+- Text is selectable where it is data (IDs, hashes, commands). Selection colour is gold (`selectionColor: theme.gold`,
+  `selectedTextColor: theme.goldInk`). Chain text is always plain text, never rich text.
+- Loading shows "Reading the chain" in `textMuted` with static placeholders. Errors from the core (strings starting
+  `error: `) get a plain sentence first and the core's text second, with Retry.
+
+## Components
+
+All in `qml/components/`; each takes `required property QtObject theme`.
+
+| Component | Job |
+|---|---|
+| `Header` | the 56 px band: wordmark, tabs, chevrons, guilloche on wide panels |
+| `EntryRow` | one list row: name, version, kind, author, ID, trust column, selection and hover |
+| `SegmentedScope` | "Search in" control: Name, Author, Tag. One tab stop, Left and Right move |
+| `FilterChip` | a toggle filter with a diamond and, when on, a remove cross |
+| `TrustSeal` | the mark of one verdict, six silhouettes; toothed seal only for a match at 56 px |
+| `TrustLabel` | verdict title and sentence beside the seal band; the single renderer of the core's label |
+| `TrustPlate` | the framed block of the entry page: verdict, who wrote it, freshness, IDL, verify command |
+| `SectionTitle` | an `Ornament` above an h2 title and an optional count |
+| `Ornament` | hairline with one 8 px lozenge at its centre, drawn as line art |
+| `Field` | label and selectable value; stacks below `compactWidth`; optional copy icon |
+| `CopyIconButton` | 32 px copy icon with a "Copied" note for 2 s |
+| `CopyBlock` | a command in the data face with a Copy command button |
+| `ErrorPanel` | plain reason, technical text, Retry and Open Settings |
+| `PlaceholderRows` | static loading rows and the detail outline |
+| `IdlPanel` | instruction list and JSON, or the unavailable panel |
+
+Smaller parts: `Mark` (the lozenge shapes), `Badge`, `KindBadge`, `FreshnessBadge`, `EmptyState`, `Action` (button
+and link), `Input`, `FormRow`, `Toggle`.
 
 ## QML rules for implementers
 
