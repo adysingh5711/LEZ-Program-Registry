@@ -39,7 +39,7 @@ Item {
             else tpMark = r
         })
     }
-    onViewingChanged: loadMark()
+    onViewingChanged: { loadMark(); scroll.contentY = 0 }   // another entry opens at its top, not at the old scroll offset
     readonly property string tpFresh: tpMark === null ? "unchecked" : tpMark.verdict === "stale" ? "stale"
         : ["match", "mismatch", "build-failed", "source-unavailable"].indexOf(tpMark.verdict) >= 0 ? "fresh" : "unchecked"
     readonly property var shown: !resolved || !viewing ? resolved : {
@@ -60,6 +60,7 @@ Item {
         viewing = null
         thirdParty = []
         error = ""
+        scroll.contentY = 0
         if (program === "") return
         var mine = ++seq
         loading = true
