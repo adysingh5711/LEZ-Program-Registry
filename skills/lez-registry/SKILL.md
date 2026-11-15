@@ -65,6 +65,21 @@ The reply is JSON text (the bridge may encode it twice, so decode until it is an
 - `localMark` takes `{"program": "<base58>"}` and an optional `"author"` for a third-party entry. It returns
   `{ "mark", "verdict", "result" }`. `mark` is set only for a current match.
 
+## List rows
+
+Each row of `listEntries` and `searchEntries` has the entry fields, `no_program` and `verdict` (one of the six names).
+A row has no `local_result`.
+
+- `match`, `mismatch`, `build-failed`, `source-unavailable`: a result is on file on this machine and it still counts.
+- `stale`: a result is on file, but the loader header now holds another image id.
+- `unverified`: no result on file, or one that no longer counts, or no loader header.
+- Key missing: draw no trust mark and hide any "Verified here" filter.
+- A name you do not know is `unverified`. Never default to `match`. Do not call `localMark` for each row.
+- With `source: { "cache_age_secs": N }` the verdict is as of the local index. Show the age.
+- If `resolveProgram` gives a verdict for the open entry, it wins over the row.
+- A row with no result on file shows the entry as first read. `listEntries` with `{"full": true}` reads every row again.
+- Cost: 2 chain reads for each row that has a result on file.
+
 ## Showing "IDL unavailable"
 
 `idl.status` is `available`, `unresolvable`, `hash-mismatch`, `parse-error` or `not-configured`. Only `available`

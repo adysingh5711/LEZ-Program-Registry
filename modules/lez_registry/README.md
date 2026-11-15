@@ -9,7 +9,7 @@ The module writes nothing to the chain.
 |---|---|---|
 | `resolveProgram` | `{"program": "<base58 id>"}` | `registered`, `entry`, `kind`, `freshness`, `third_party_count`, `header_immutable`, `idl`, `source`, `label`, `local_result` |
 | `getIdl` | `{"program": "<base58 id>"}` | `{"idl": {"status", ...}, "source"}` |
-| `listEntries` | `{}` or `{"full": true}` | `{"source", "count", "entries": [...]}` |
+| `listEntries` | `{}` or `{"full": true}` | `{"source", "count", "entries": [...]}`; each entry has `no_program` and `verdict` (see below) |
 | `searchEntries` | `{"name"?, "author"?, "tag"?}` (at least one) | same shape as `listEntries` |
 | `entriesByAuthor` | `{"author": "<base58 id>"}` | `{"count", "entries": [...]}` |
 | `thirdPartyEntries` | `{"program": "<base58 id>"}` | `{"count", "entries": [...]}` |
@@ -33,6 +33,13 @@ A client that finds no `label.verdict` uses `label.verified`. A name it does not
 same object as `local_result`. Without `author` it reads the deployer entry like `resolveProgram`. With `author`
 it reads the third-party entry by that author, live (no cache). No such entry gives
 `{"mark": null, "verdict": "unverified", "result": null}`.
+
+Each row of `listEntries` and `searchEntries` carries `verdict`, one of the same six names. The core reads again
+each row that has a verify result on file (2 chain reads per row) and checks the result against the live entry and
+loader header. A row with no result is `unverified`. With `source` as `{"cache_age_secs": N}` no check ran. The key is
+missing when `verified.json` cannot be read or the core is older: draw no trust mark then. A row of an entry with no
+result keeps the name and version of its first read until `listEntries` runs with `{"full": true}`.
+Rules and table: [docs/integrate.md](../../docs/integrate.md#list-rows).
 
 `setLocalMark` writes a match without running a verify. Call it only after a verify run returned `Match`.
 Details: [docs/integrate.md](../../docs/integrate.md#local-verdict).

@@ -180,6 +180,36 @@ Rules for your app:
 `setLocalMark` is unchanged. It writes a `match` for the program on the word of the caller, with no rebuild.
 Call it only after a verify run returned `Match`.
 
+### List rows
+
+Each row of `listEntries` and `searchEntries` has all the entry fields, `no_program`, and one more key: `verdict`.
+It is one of the six names of [Local verdict](#local-verdict). A row has no `local_result`. Call `localMark` or
+`resolveProgram` for the details of one entry.
+
+| Row `verdict` | When |
+|---|---|
+| `match`, `mismatch`, `build-failed`, `source-unavailable` | A result for this entry is on file on this machine, it still counts, and the loader header still holds the entry's image id. |
+| `stale` | A result is on file, but the loader header now holds another image id. |
+| `unverified` | No result on file, or one that no longer counts, or the program has no loader header. |
+| key missing | The core could not read `verified.json`, or the core is older. |
+
+Rules for your app:
+
+- A missing `verdict` key means no trust mark in the row, and no "Verified here" filter. Do not guess a value.
+- A name you do not know is `unverified`. Never default to `match`. Do not call `localMark` once for each row.
+- With `source: { "cache_age_secs": N }` no check ran. Each verdict is as of the local index. Show the age.
+- When `resolveProgram` gives a verdict for the entry the user opened, that verdict wins over the row.
+- "Verified here" is the rows with `verdict` equal to `match`. Filter in your app, with no call.
+
+Limits:
+
+- A row with no result on file is shown as the index first read it. If the author updated that entry later, the row
+  still holds the old name and version until `listEntries` runs with `{"full": true}`. A row with a result on file is
+  read again on every live call, so its name, version and image id are current.
+- Cost: 2 chain reads (the entry and the loader header) for each row that has a result on file. Rows with none cost
+  nothing. A `full: true` call reads every row anyway, so it adds no second read.
+- If one of those reads fails, the call is an `error: ...` reply, and the next call falls back to the cache.
+
 ### Freshness
 
 | Value | What it means | What `Resolve.qml` shows |

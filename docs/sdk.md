@@ -116,7 +116,8 @@ Show the metadata in every case. "IDL unavailable" is not a trust failure.
 | `resolve_or_cache(chain, blobs, cfg, program)` | `resolve`, but on a network error answers from the local index. Returns `(Resolved, Source)`. |
 | `sync(chain, cfg, full)` | Builds or refreshes the local index of the global list. `full: true` starts over. Returns `Index`. |
 | `list(chain, cfg, full)` | `sync`, falling back to the cached index. Returns `(Index, Source)`. |
-| `search(&index, &Query { name, author, tag })` | Filters the index. Returns `Vec<Hit>`. An empty `Query` lists all. |
+| `search(&index, &Query { name, author, tag })` | Filters the index. Returns `Vec<Hit>`. An empty `Query` lists all. `Hit.live_image_id` is the loader header's image id as the row last read it. |
+| `rows(chain, cfg, full, &Query)` | `list`, then `search`, as `Vec<Row>` with a verdict (see [List rows](#list-rows)). Returns `(Vec<Row>, Source)`. `rows_at` takes the index and mark file paths. |
 | `by_author(chain, cfg, author)` | Live: entries written by one account, newest first. |
 | `third_party(chain, cfg, program)` | Live: third-party entries about one program, newest first. |
 | `fetch_idl(blobs, &entry)` | The IDL step of `resolve` on its own. |
@@ -130,6 +131,20 @@ Show the metadata in every case. "IDL unavailable" is not a trust failure.
 
 `search` orders hits by fact, not by score: programs with a loader header first, then deployer before third-party,
 then newest first.
+
+### List rows
+
+`Row` has `entry`, `no_program` and `verdict: Option<TrustState>`. `None` means `verified.json` could not be read, and
+the FFI reply then leaves the `verdict` key out (see [integrate.md](integrate.md#list-rows)).
+
+`rows` loads the mark file once, with `Results::load`. `Results::recorded(&entry)` says whether a record is on file
+under the entry's key. `Results::counted(&entry, live_image_id)` gives the record only if it still counts. The
+verdict of a recorded row comes from `trust_state` and `counted`. A row with no record is `Unverified`.
+
+On a live walk that is not `full`, `rows` reads every recorded row again with `recheck_at(chain, cfg, &mut index,
+&seqs, path)`: 2 chain reads for each row, the entry and the loader header. It replaces the rows only if all reads
+succeed, and it does not move `synced_at`. A cache answer runs no check, so its verdicts are as of the index.
+`full: true` already reads every row, so it skips the second read.
 
 ## Writes and verification
 
