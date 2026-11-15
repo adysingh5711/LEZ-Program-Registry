@@ -52,6 +52,7 @@ Item {
             es[4].idl_cid = ""                       // "ledger" has no IDL: the "IDL available" chip drops it
             if (args.name === "tp") es = es.filter(function (e) { return e.kind === "third-party" })   // only third-party rows: "Deployer only" empties the list
             if (args.name === "zzz") es = []
+            if (args.name === "carol") { var cr = entry("third-party", "v-match", "counter notes", "Carol"); cr.verdict = "unverified"; es = [cr] }   // a search by author: the deployer's row (v-match is a match) is not in the list
             if (args.name === "boom") { done("error: sequencer unreachable: connection refused"); return }
             if (args.name === "nourl") { done("error: no sequencer URL is set: set sequencer_url (Settings in the app, `lez-registry config` in the CLI)"); return }
             if (args.name === "weird") { done("error: <b>registry</b> reply could not be decoded: " + "x".repeat(90)); return }
@@ -163,6 +164,7 @@ Item {
         ["06n-entry-third-party-own-match", tall, "", third("v-mismatch")],   // deployer: mismatch. Carol's entry: match
         ["06o-entry-third-party-stale", tall, "", third("v-stale")],         // deployer and entry: stale
         ["06p-entry-third-party-old-core", tall, "", third("tp-oldcore")],   // localMark cannot answer: unverified, nothing checked
+        ["06q-list-author-search", 800, "", function () { search("carol"); go("v-match")() }],   // only Carol's row, open on v-match: it must say "Not verified", not the deployer's "Verified match"
         ["06l-list-old-core", 800, "", function () { search("nokey"); go("")() }],
         ["07-entry-cached-unknown", tall, "", go("cached")],
         ["08-entry-hostile-text", tall, "", go("hostile")],
@@ -185,6 +187,7 @@ Item {
         ["list-selected", 900, "", function () { search(""); go(pB)() }],             // open entry: split layouts only. Detail verdict wins on its row
         ["list-cache", 900, "", function () { search("cache"); go("")() }],
         ["list-old-core", 900, "", function () { search("nokey"); go("")() }],   // no verdict key: no trust column, no "Verified here" chip
+        ["list-author-search", 900, "", function () { search("carol"); go("v-match")() }],   // Carol's row selected, own verdict "Not verified" beside the deployer's match
         ["list-filtered", 900, "", function () { search(""); go("")(); filt(false, true, true) }],   // two active chips, the count line says "of"
         ["list-filtered-empty", 900, "", function () { search("tp"); go("")(); filt(true, false, false) }],
         ["entry-match", mtall, "", go("v-match")],

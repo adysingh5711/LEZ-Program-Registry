@@ -19,8 +19,13 @@ Item {
     readonly property string query: input.text.trim()
     readonly property bool looksLikeId: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(query)
     property int seq: 0                   // drops replies from an older request
-    // The open entry's row: the first with that program ID (deployer entries sort first, and the detail shows that one).
-    readonly property int selectedRow: { for (var i = 0; i < shown.length; i++) if (shown[i].program === selected) return i; return -1 }
+    // The open entry's row: the deployer's row for that program ID (the detail shows that entry). A search by author or tag may
+    // list only a third-party row of the program: then that row carries the marker, and it keeps its own verdict (EntryRow).
+    readonly property int selectedRow: {
+        var first = -1
+        for (var i = 0; i < shown.length; i++) if (shown[i].program === selected) { if (shown[i].kind === "deployer") return i; if (first < 0) first = i }
+        return first
+    }
     // Older cores send no `verdict` on rows: then the trust column is not drawn at all and "Verified here" is not offered.
     readonly property bool hasVerdict: entries.some(function (e) { return e.verdict !== undefined && e.verdict !== null })
     // Filters work on the rows already loaded: no core call. "Verified here" is the row's own `verdict === "match"`.

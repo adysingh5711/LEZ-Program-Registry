@@ -28,6 +28,7 @@ Item {
         if (method === "resolveProgram") { done(reply()); return }
         if (method === "thirdPartyEntries") { done({ count: 1, entries: [entry("third-party", "Carol")] }); return }
         if (method !== "listEntries" && method !== "searchEntries") { done("error: no"); return }
+        if (args.name === "tp") { done({ source: "live", count: 1, entries: [{ kind: "third-party", program: "p0", author: "a", name: "n0 notes", version: "1", author_label: "Carol", idl_cid: "x", verdict: "unverified" }] }); return }
         var es = []
         for (var i = 0; i < 4; i++) es.push({ kind: i === 3 ? "third-party" : "deployer", program: "p" + i, author: "a", name: "n" + i, version: "1", author_label: "A", idl_cid: i === 1 ? "" : "x", verdict: i === 0 ? "match" : "unverified" })
         done({ source: "live", count: 4, entries: es })
@@ -105,6 +106,22 @@ Item {
             verify(tl.sentence.indexOf("Nothing was checked for this author's entry") === 0)
             keyClick(Qt.Key_Escape)
             win.tpFail = false
+        }
+        // The open entry (p0) has a deployer verdict of match. A search that lists only a third-party row of p0 must not hand it that
+        // verdict; with the deployer's row listed, that row takes it.
+        function test_zz_rows() {
+            var sp = find(m, function (c) { return c.deployerOnly !== undefined })
+            var inp = find(sp, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined })
+            sp.clearAll(); wait(600)
+            inp.text = "tp"; wait(700)
+            compare(sp.shown.length, 1)
+            var row = find(sp, function (c) { return c.row !== undefined && c.detailVerdict !== undefined })
+            compare(sp.detailVerdict, "match")
+            compare(sp.selectedRow, 0); compare(row.verdict, "unverified")
+            sp.clearAll(); wait(700)
+            compare(sp.shown.length, 4); compare(sp.selectedRow, 0)
+            row = find(sp, function (c) { return c.row !== undefined && c.row.program === "p0" })
+            compare(row.verdict, "match")
         }
     }
 }

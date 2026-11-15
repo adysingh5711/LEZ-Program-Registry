@@ -3,7 +3,8 @@
 // Right: a fixed trust column that reads `row.verdict` (ADR-28):
 //   - no `verdict` key (older core): no mark. A name this UI does not know: drawn as unverified, never as a match;
 //   - a cache answer (`fromCache`): the mark and word in the neutral colour, no state colour;
-//   - the open entry's own verdict (`detailVerdict`, from the detail pane) wins for the selected row.
+//   - the open entry's own verdict (`detailVerdict`, from the detail pane) wins for the selected row, but only on a deployer
+//     row: the detail pane shows the deployer's entry, so a third-party row never takes its verdict (ADR-26).
 // States stay apart: selected = rowSelected fill + lozenge; hover = the weaker rowHover fill; keyboard focus = a 2 px ring.
 // A selected row that is also hovered shows the selected fill only.
 // Chain text (name, version, author) is PlainText.
@@ -25,7 +26,7 @@ Item {
     readonly property bool hasVerdict: row.verdict !== undefined && row.verdict !== null
     readonly property string verdict: {
         if (!hasVerdict) return ""
-        if (selected && detailVerdict !== "") return detailVerdict
+        if (selected && detailVerdict !== "" && row.kind === "deployer") return detailVerdict   // the detail verdict is the deployer entry's: a third-party row keeps its own
         return theme.verdictNames.indexOf(row.verdict) >= 0 ? row.verdict : "unverified"
     }
     readonly property var words: ({
