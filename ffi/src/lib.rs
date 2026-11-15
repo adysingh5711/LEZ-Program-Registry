@@ -359,10 +359,7 @@ mod tests {
     use registry_sdk::chain::MemChain;
     use registry_sdk::loader::LOADER_ID;
     use registry_sdk::storage::MemBlobs;
-    use std::sync::{Mutex, Once};
-
-    /// The marks file is one shared file: tests that write it take turns.
-    static MARKS: Mutex<()> = Mutex::new(());
+    use std::sync::Once;
 
     const REG: Id = [9; 32];
     const P: Id = [5; 32];
@@ -471,7 +468,6 @@ mod tests {
 
     #[test]
     fn every_read_method_answers_from_a_memchain() {
-        let _g = MARKS.lock().unwrap_or_else(|e| e.into_inner());
         env();
         let idl = b"{\"name\":\"counter\"}";
         let blobs = MemBlobs::default();
@@ -569,7 +565,6 @@ mod tests {
 
     #[test]
     fn the_reply_carries_the_six_trust_states() {
-        let _g = MARKS.lock().unwrap_or_else(|e| e.into_inner());
         use registry_sdk::marks::{Outcome, Reason, TrustState as T, set_result};
         env();
         let reg: Id = [0x77; 32];
@@ -687,7 +682,6 @@ mod tests {
 
     #[test]
     fn local_mark_with_author_reads_the_third_party_entry() {
-        let _g = MARKS.lock().unwrap_or_else(|e| e.into_inner());
         use registry_core::entry_addr;
         use registry_sdk::marks::{Outcome, Reason, TrustState as T, set_result};
         env();

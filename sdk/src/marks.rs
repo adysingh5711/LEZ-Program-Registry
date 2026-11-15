@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::{fs, io};
 
 /// The six states a UI tells apart. Only `Match`, `Mismatch`, `BuildFailed` and `SourceUnavailable`
@@ -257,6 +258,21 @@ pub fn set_result_at(
             outcome.verdict.name()
         )));
     }
+    let io = |e: io::Error| SdkError::Config(e.to_string());
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(io)?;
+    }
+    // The advisory lock (flock, released on drop) spans read, modify and rename, so concurrent
+    // writers, threads or processes, cannot lose each other's update.
+    // ponytail: advisory only, a writer that ignores the lock file (an older build) can still
+    // race; the unique temp file and rename keep the file itself whole either way.
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(path.with_extension("json.lock"))
+        .map_err(io)?;
+    lock.lock().map_err(io)?;
     let mut store = load(path)?;
     let subject = hex::encode(claim(entry));
     let slot = store.entry(hex::encode(cfg.registry_id)).or_default();
@@ -286,13 +302,19 @@ pub fn set_result_at(
         revision: entry.revision,
     };
     slot.insert(key, mark.clone());
-    let io = |e: io::Error| SdkError::Config(e.to_string());
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(io)?;
+    // a temp file no other writer shares, in the same directory so the rename stays atomic
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let tmp = path.with_extension(format!(
+        "json.{}.{}.tmp",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let bytes = serde_json::to_vec_pretty(&store).expect("plain map");
+    let done = fs::write(&tmp, bytes).and_then(|_| fs::rename(&tmp, path));
+    if let Err(e) = done {
+        let _ = fs::remove_file(&tmp);
+        return Err(io(e));
     }
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, serde_json::to_vec_pretty(&store).expect("plain map")).map_err(io)?;
-    fs::rename(&tmp, path).map_err(io)?;
     Ok(Some(mark))
 }
 
@@ -732,6 +754,39 @@ mod marks_tests {
             &p,
         );
         assert_eq!(m.unwrap().verdict, TrustState::SourceUnavailable);
+    }
+
+    #[test]
+    fn parallel_writers_lose_no_record() {
+        let (_d, p) = dir();
+        std::thread::scope(|s| {
+            for i in 0..8u8 {
+                let p = &p;
+                s.spawn(move || {
+                    for _ in 0..5 {
+                        let e = Entry {
+                            program: AccountId([100 + i; 32]),
+                            ..entry()
+                        };
+                        let o = out(TrustState::Match, None, false);
+                        set_result_at(&cfg(1), &e, &o, 1, p).unwrap();
+                    }
+                });
+            }
+        });
+        for i in 0..8u8 {
+            let e = Entry {
+                program: AccountId([100 + i; 32]),
+                ..entry()
+            };
+            assert_eq!(get(&e, &p).unwrap().verdict, TrustState::Match, "{i}");
+        }
+        let left: Vec<_> = fs::read_dir(p.parent().unwrap())
+            .unwrap()
+            .map(|f| f.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".tmp"))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
     }
 
     #[test]
