@@ -1,12 +1,26 @@
 # LEZ Program Registry UI: design direction
 
 Royal minimalism. A deep ink surface, one muted gold accent, ivory type, hairlines, and a small set of
-heraldic geometric patterns that appear in only three places. The UI is an Operate surface (a person
+heraldic geometric patterns that appear in only five named places. The UI is an Operate surface (a person
 looks up a program and checks facts), so the style serves scanning first. The royalty lives in
 restraint, type and a few precise details.
 
-Surface: QML inside Logos Basecamp, windows 800 to 1400 px wide, dark only. No web-only features:
-everything below is `Rectangle`, `Text`, `Image` (SVG), `QtQuick.Shapes` and `Canvas`.
+Surface: QML inside Logos Basecamp, dark only. No web-only features: everything below is `Rectangle`,
+`Text`, `Image` (SVG), `QtQuick.Shapes` and `Canvas`.
+
+Panel width (read from the Basecamp 0.3.2 source, ADR-27). The module fills the workspace, so the panel
+is the window width minus 96 px (the sidebar and the margins). The module cannot set its own size.
+
+| Window | Panel |
+|---|---|
+| 800 px, the minimum | about 704 px |
+| 1600 px, the launch size | about 1504 px |
+| larger or maximised | wider. There is no upper limit |
+
+Design target: about 700 to 1500 px and wider, with a maximum content width so that lines stay short on
+a large display. The panel is narrower only in a hidden developer grid of Basecamp (two or three
+modules side by side). That is not a normal case: a narrower panel must not break, and it is not a
+layout target.
 
 ## Product rules the design must carry
 
@@ -110,29 +124,36 @@ only: no control may rely on it as its sole boundary.
 - One depth cue: a 1 px `edge` line. No drop shadows, no glows, no cards inside cards.
 - Lists are rows divided by hairlines, not stacks of boxes.
 - Layout: from `splitWidth` (1000 px) the list sits left (about 40%) and the detail pane right. Below
-  it the screens stack and the detail replaces the list with a back control.
+  it the screens stack and the detail replaces the list with a back control. At the 800 px minimum
+  window the panel is about 704 px, so it stacks.
 
 ## Patterns and the seal
 
 Four SVG files in `qml/assets/`, drawn in gold at fixed internal alpha. The pattern opacity ceilings
 are tokens. Text must still pass the contrast table with a pattern behind it, so patterns are never
-placed behind rows of data.
+placed behind rows of data. The section-rule ornament has no file: it is line art drawn with
+`QtQuick.Shapes`.
 
 | File | Motif | Where | Opacity |
 |---|---|---|---|
 | `chevrons.svg` | stacked heraldic chevrons, tiled | the header band, behind the title | `patternHeader` 0.16 |
 | `guilloche.svg` | fine rosette of looped lines | right edge of the header, bleeding out of frame, and the empty-state hero | 0.8 as drawn, clip it |
-| `lozenge-lattice.svg` | damask lozenge lattice, tiled | the background of an empty state or "IDL unavailable" panel | `patternEmpty` 0.12 |
+| `lozenge-lattice.svg` | damask lozenge lattice, tiled | the background of an empty state or "IDL unavailable" panel, and the band behind the state mark in the trust plate | `patternEmpty` 0.12 |
+| none (drawn) | a 1 px hairline with one 8 px lozenge at its centre | the rule above a major section title | the hairline is the usual `edge` line, the lozenge is a gold outline, no fill pattern |
 | `seal.svg` | toothed seal, guilloche ring, lozenge, check | the verified mark, the about screen, the app icon | full |
 
 Rules:
 
-1. Patterns appear in exactly three places: the header, empty states, and the verified seal. Not
-   on list rows, forms, the IDL viewer, settings or buttons.
+1. Patterns appear in exactly five places (ADR-27): the header, empty states, the verified seal, the
+   band behind the state mark in the trust plate, and the lozenge ornament in a section rule. Never
+   in dense rows: not on list rows, definition rows, forms, the IDL viewer, settings or buttons.
 2. A pattern container sets `clip: true`. Tiles use `Image.Tile`, rasterised by Qt SVG at the
    tile's own size.
-3. Never put a pattern behind body text smaller than 22 px except inside an empty state, where the
-   only text is the title and one line at `textMuted`.
+3. Never put a pattern behind text. Two older places keep one exception each: the header title
+   (hero) sits on the chevrons, and an empty state shows its title and one line at `textMuted` on the
+   lattice. The two newer places have no exception. The trust-plate band holds the state mark only:
+   the verdict and its sentence sit beside the band, on the plain panel. The ornament sits above a
+   section title, never under it.
 4. The seal means one thing: the local `verified.json` mark exists and its image ID equals the live
    one. It is never a decoration, never on an unverified or stale entry.
 5. Gold lines and fills only. No second hue in a pattern.
@@ -164,9 +185,10 @@ status wash fill, 12 px text, a 12 px mark, 8 px side padding, 24 px high.
 1. Search and list. Header band with the title (hero) and a single search field (raised fill,
    `edgeStrong` border, gold focus ring). Tag filter as text toggles with a gold underline when
    active. Rows: program name (h2), author, one line of the label (kind, verified, freshness),
-   program ID in data face and always shown. Deployer-kind entries first. Selected row: a 2 px gold
-   marker on the left edge of the row and a `raised` fill. Empty result: lattice, one line, no
-   illustration.
+   program ID in data face and always shown. Deployer-kind entries first. Selected row: a gold
+   lozenge mark at the start of the row and the full `raised` fill (ADR-27). There is no bar on the
+   row edge. A hovered row gets a weaker fill, so hover and selection never look the same, and the
+   keyboard focus ring differs from both. Empty result: lattice, one line, no illustration.
 2. Entry detail. Name (h1), label row, a definition list (author, kind, program ID, image ID,
    source repo and commit, build config, timestamps) in the data face for values, third-party
    entries as plain rows, the IDL panel, and the `lez-registry verify <P>` command block with a
@@ -187,7 +209,8 @@ status wash fill, 12 px text, a 12 px mark, 8 px side padding, 24 px high.
 ## Interaction and accessibility
 
 - Every control is reachable by keyboard. Focus ring: 2 px `goldBright`, 2 px offset. Never removed.
-- Hit targets at least 36 px high. Hover is `raised` fill, never a colour shift of text alone.
+- Hit targets at least 36 px high. Hover is a fill, never a colour shift of text alone. On a list
+  row the hover fill is weaker than the selected fill.
 - Motion: one authored moment (the seal). All other state changes are instant or `motionFast`
   (120 ms) opacity. Nothing loops or pulses. Qt has no reduced-motion query, so there is nothing to
   skip: the only animation is the single settle.

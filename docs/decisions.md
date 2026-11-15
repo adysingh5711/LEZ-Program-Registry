@@ -5,9 +5,9 @@ Final decisions only.
 ## G0: gate before the on-chain program (2026-11-14)
 
 Evidence comes from our own spikes on a local standalone sequencer at LEZ
-`v0.4.0-rc3`. All ADR-01 to ADR-26 are in this file. This gate resolves ADR-01,
+`v0.4.0-rc3`. All ADR-01 to ADR-28 are in this file. This gate resolves ADR-01,
 keeps ADR-02 and ADR-05, and adds ADR-15 to ADR-24. ADR-14 and ADR-25 come
-from later build work and sit at the end, and so does ADR-26.
+from later build work and sit at the end, and so do ADR-26 to ADR-28.
 
 ### ADR-01 Framework and IDL (resolved): actor guest on `lee_core`, IDL from stock SPEL
 
@@ -670,3 +670,122 @@ Consequences:
   `resolveProgram` and `localMark`) and `cli` (the `verify` and `show`
   lines). Not run: the six states on a live stack, and a read of a failure
   record by the Core Module inside Basecamp.
+
+## UI rules and list rows (2026-11-15)
+
+### ADR-27 Two more pattern places, and a lozenge for the selected row
+
+Context: the design rule allowed patterns in three places only: the header,
+empty states and the verified seal. So the work area, where a person spends
+the time, had no royal detail at all. The selected list row had a 2 px gold
+bar on its edge and the same fill as a hovered row. A parked mouse then made
+two rows look selected.
+
+Decision (the user approved all three points):
+
+- A lozenge ornament in section rules. It is a 1 px hairline with one 8 px
+  lozenge at its centre, above a major section title. It is line art.
+- A lattice band in the trust plate. The lozenge lattice sits only in the
+  band behind the state mark, at the opacity of an empty state. The verdict
+  and its sentence sit beside the band, on the plain panel.
+- The selected row gets a gold lozenge mark at its start and a fill of its
+  own. The 2 px bar goes away. Hover gets a weaker fill.
+- The pattern rule now names five places: header, empty states, verified
+  seal, trust-plate band and section-rule ornament. Two limits stay: never
+  behind text, and never in dense rows (lists, definition rows, forms, the
+  IDL viewer, settings, buttons). The header title, and the title and one
+  line of an empty state, are the only text on a pattern, as before.
+
+Also corrected, a fact and not a choice: the panel width. The design note
+said "windows 800 to 1400 px". We read the Basecamp 0.3.2 source. A module
+fills the workspace and cannot size itself. The panel is the window width
+minus 96 px: about 704 px at the 800 px minimum window, about 1504 px at
+the 1600 px launch size, and wider on a larger window, with no upper limit.
+It is narrower only in a hidden developer grid. The target is about 700 to
+1500 px and wider, with a maximum content width. A narrower panel must not
+break, and it is not a layout target.
+
+Consequences:
+
+- `modules/lez_registry_ui/DESIGN.md` carries the new pattern rule, the
+  selection rule and the panel width.
+- The seal keeps its one meaning (ADR-26). The band is behind every state
+  mark, so it says nothing about the state. The state is in the mark, the
+  word and the colour.
+- Not tested: the width on Linux and Windows at run time, and a later
+  Basecamp layout. One screenshot on macOS agrees with the formula.
+
+### ADR-28 List rows carry the local verdict, and the core checks it live
+
+Context: the list needs a trust mark in each row and a "Verified here"
+filter. So the UI needs the verdict of every row (ADR-26), not only of the
+open entry.
+
+A fact that decides this: the local index reads a row one time, when the
+entry is new. It keeps the entry and the loader header image id from that
+read. A later update of the entry, or a later upgrade of the program, does
+not reach the row before a full sync. So a row does not know the live image
+id, and it does not know the live claim. A verdict computed from the row
+alone can say "match" for a claim that the chain no longer holds, with no
+limit on how old that is.
+
+| Option | Verdict |
+|---|---|
+| A. One `localMark` call per row | Rejected. N module calls. Each one does a full resolve: the entry, the header and the IDL from storage. A third-party row has no cache fallback. The filter is wrong until the last reply arrives |
+| B. The list reply carries a verdict computed from the index alone | Rejected. No chain call, but a row can show a match that nobody checked against the live claim |
+| C. The list reply carries the verdict, and the core reads again only the rows that have a record on file | **Chosen** |
+
+Decision:
+
+- Reply. Each row of `listEntries` and `searchEntries` gains one field,
+  `verdict`, with the six names of ADR-26. Nothing else changes. The ten
+  methods and the `.lidl` stay as they are (ADR-12, ADR-14).
+- One file read. A list call reads `verified.json` one time, not once for
+  each row.
+- Live check. For each returned row with a record on file under its key
+  (the program id, or `program:author`), the core reads the entry and the
+  loader header from the chain again: two reads for each such row. It
+  replaces the row in the index, so the name and the version in the row are
+  current too. Then the one SDK function of ADR-26 gives the state. So
+  `match`, `mismatch`, `build-failed`, `source-unavailable` and `stale` in a
+  row are checked against the live claim hash and the live image id.
+- Rows with no record. The core reads nothing for them. Their verdict is
+  `unverified`. A row never says `stale` from the index alone: that value
+  is as old as the row and is wrong in both directions. So `unverified` in
+  a row can be `stale` in `resolveProgram`. Both say the same about this
+  machine: no match here.
+- Cost. One module call, one file read, and two chain reads for each
+  returned row with a record. A user has a record for the few programs
+  verified on this machine, not for the whole list. A search that returns
+  none of them adds no chain read.
+- Cache answer. With the sequencer down, `source` is the cache object and
+  no check is possible. The row verdicts are then as of the local index.
+  The rule of ADR-26 holds: show the age. The UI draws such a row mark
+  without its state colour.
+- Filter. "Verified here" keeps the rows with `verdict` equal to `match`.
+  It runs in the UI with no call.
+- Older core. A row with no `verdict` field comes from an older core. The
+  UI then draws no trust mark in the row and does not offer the filter. It
+  does not fall back to one call per row. A name the UI does not know shows
+  as "not verified". Nothing defaults to a match.
+- Broken mark file. When `verified.json` cannot be read, the rows carry no
+  `verdict` and the list still loads. The UI treats it like an older core.
+  `resolveProgram` reports the error when an entry opens, as before.
+- The open entry wins. `resolveProgram` is always the newer read. When the
+  detail pane has a live verdict for an entry, the row of that entry shows
+  the same verdict.
+
+Consequences:
+
+- A row can never show a match for a claim or an image that the chain no
+  longer holds, as long as the list answer is live.
+- A list call now makes chain reads that grow with the number of local
+  records in the result. Known ceiling: the reads run one after another.
+  With hundreds of records, batch them or check only the visible rows.
+- Known limit, older than this decision: a row with no record still shows
+  the entry as it was first read. An updated name or version shows in the
+  list only after a full sync (`listEntries` with `full: true`).
+- Known limit: `cache_age_secs` is the age of the last sync, not of each
+  row. A row with a record is as fresh as the last live list call that
+  returned it.
+- The CLI output does not change.
