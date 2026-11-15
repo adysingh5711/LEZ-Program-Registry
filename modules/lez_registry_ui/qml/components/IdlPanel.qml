@@ -140,7 +140,7 @@ Item {
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: theme.s2
-                Mark { theme: ip.theme; variant: "dash"; tone: theme.info; size: 18; anchors.verticalCenter: parent.verticalCenter }
+                Mark { theme: ip.theme; variant: "alert"; tone: theme.info; size: 18; anchors.verticalCenter: parent.verticalCenter }
                 Text { text: ip.unchecked ? "Not checked for this entry" : "IDL unavailable"; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
             }
             Text {

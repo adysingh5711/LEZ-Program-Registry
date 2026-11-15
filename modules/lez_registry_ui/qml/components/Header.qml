@@ -45,10 +45,12 @@ Rectangle {
         Row {
             id: navRow
             anchors.centerIn: parent
+            Accessible.role: Accessible.PageTabList
+            Accessible.name: "Sections"
             spacing: h.compact ? 0 : theme.s1
-            Action { id: navRegistry; theme: h.theme; text: "Registry"; bordered: false; active: h.view === "registry"; KeyNavigation.tab: navSettings; onTriggered: h.picked("registry") }
-            Action { id: navSettings; theme: h.theme; text: "Settings"; bordered: false; active: h.view === "settings"; KeyNavigation.tab: navAbout; KeyNavigation.backtab: navRegistry; onTriggered: h.picked("settings") }
-            Action { id: navAbout; theme: h.theme; text: "About"; bordered: false; active: h.view === "about"; KeyNavigation.backtab: navSettings; onTriggered: h.picked("about") }
+            Action { id: navRegistry; theme: h.theme; text: "Registry"; bordered: false; tab: true; active: h.view === "registry"; KeyNavigation.tab: navSettings; onTriggered: h.picked("registry") }
+            Action { id: navSettings; theme: h.theme; text: "Settings"; bordered: false; tab: true; active: h.view === "settings"; KeyNavigation.tab: navAbout; KeyNavigation.backtab: navRegistry; onTriggered: h.picked("settings") }
+            Action { id: navAbout; theme: h.theme; text: "About"; bordered: false; tab: true; active: h.view === "about"; KeyNavigation.backtab: navSettings; onTriggered: h.picked("about") }
         }
     }
     Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: theme.edge }

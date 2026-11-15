@@ -22,6 +22,7 @@ Item {
         "unverified": { tone: theme.unknown, shape: "dotted" }
     })
     readonly property var cur: look[verdict] || look["unverified"]
+    property bool decorative: false          // the caller already names the verdict (the plate): the seal is skipped by screen readers
     property bool neutral: false             // a cache answer: mark and word without a state colour (ADR-28)
     readonly property color tone: neutral ? theme.unknown : cur.tone
     readonly property bool toothed: verdict === "match" && !neutral && size >= theme.sealLg
@@ -29,6 +30,7 @@ Item {
     implicitHeight: size
     Accessible.role: Accessible.StaticText
     Accessible.name: label
+    Accessible.ignored: decorative
 
     Item {
         id: mark

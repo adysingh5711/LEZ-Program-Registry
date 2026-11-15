@@ -10,8 +10,9 @@ Row {
     signal picked(string value)
     spacing: theme.s2
     activeFocusOnTab: true
-    Accessible.role: Accessible.RadioButton
-    Accessible.name: "Search in " + current
+    Accessible.role: Accessible.Grouping   // a group of the three radio buttons below, not a radio button that holds radio buttons
+    Accessible.name: "Search in"
+    Accessible.description: "Currently " + current
     Accessible.focusable: true
 
     function move(by) {

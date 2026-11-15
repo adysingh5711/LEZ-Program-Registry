@@ -95,7 +95,7 @@ Rectangle {
             label: "Freshness"
             Badge {
                 visible: pl.third && pl.resolved.freshness === "unchecked"
-                theme: pl.theme; label: "Not checked for this entry"; variant: "dash"; tone: theme.textMuted
+                theme: pl.theme; label: "Not checked for this entry"; variant: "none"; tone: theme.textMuted
             }
             FreshnessBadge { visible: !(pl.third && pl.resolved.freshness === "unchecked"); theme: pl.theme; freshness: pl.resolved ? pl.resolved.freshness : "unknown"; source: pl.resolved ? pl.resolved.source : "live" }
             Text { visible: pl.freshNote !== ""; width: parent.width; text: pl.freshNote; color: theme.textMuted; font.pixelSize: theme.sizeBody; wrapMode: Text.Wrap }
@@ -105,7 +105,7 @@ Rectangle {
             Badge {
                 theme: pl.theme
                 label: pl.idlOk ? "IDL available" : pl.idlUnchecked ? "Not checked for this entry" : "IDL unavailable"
-                variant: pl.idlOk ? "open" : "dash"
+                variant: "none"
                 tone: pl.idlOk || pl.idlUnchecked ? theme.textMuted : theme.info
                 wash: pl.idlOk || pl.idlUnchecked ? Qt.alpha(theme.textMuted, 0.14) : theme.infoWash
             }

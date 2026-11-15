@@ -34,7 +34,7 @@ Item {
         spacing: theme.s3
         Row {
             spacing: theme.s2
-            Mark { theme: e.theme; variant: "bar-dot"; tone: theme.info; size: 18; anchors.verticalCenter: parent.verticalCenter }
+            Mark { theme: e.theme; variant: "alert"; tone: theme.info; size: 18; anchors.verticalCenter: parent.verticalCenter }
             Text {
                 width: parent.parent.width - 18 - theme.s2
                 text: e.title

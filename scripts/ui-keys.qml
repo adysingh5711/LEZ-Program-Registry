@@ -171,6 +171,28 @@ Item {
             compare(filled, 1)
             mouseMove(win, 5, 5)
         }
+        // Hover never fills a chip or a scope segment; the tabs, the open row and the scope group say what they are to a screen reader.
+        function test_zzzzzz_hover_and_a11y() {
+            m.selected = ""
+            var sp = find(m, function (c) { return c.deployerOnly !== undefined })
+            sp.selected = "p0"; sp.clearAll(); wait(700)
+            var chip = find(sp, function (c) { return c.text === "Deployer only" && c.on !== undefined })
+            var pt = chip.mapToItem(win, chip.width / 2, chip.height / 2)
+            mouseMove(win, pt.x - 20, pt.y); wait(50); mouseMove(win, pt.x, pt.y); wait(150)
+            var box = find(chip, function (c) { return c.border !== undefined && c.border.width === 1 })
+            compare(box.color.a, 0)                                                                           // hover: outline only
+            mouseMove(win, 5, 5)
+            var tab = find(m, function (c) { return c.tab === true && c.text === "Registry" })
+            compare(tab.Accessible.role, Accessible.PageTab); compare(tab.Accessible.selected, true)
+            var other = find(m, function (c) { return c.tab === true && c.text === "Settings" })
+            compare(other.Accessible.selected, false)
+            var scope = find(sp, function (c) { return c.values !== undefined && c.picked !== undefined })
+            compare(scope.Accessible.role, Accessible.Grouping)
+            var open = find(sp, function (c) { return c.row !== undefined && c.row.program === "p0" })
+            verify(open.selected); verify(/, open$/.test(open.Accessible.name))
+            var closed = find(sp, function (c) { return c.row !== undefined && c.row.program === "p2" })
+            verify(!/open/.test(closed.Accessible.name))
+        }
         // Refresh: a link in the count line, reachable by keyboard, calls the list with full:true; busy while it runs; a failure keeps the rows.
         function test_zzzzz_refresh() {
             var sp = find(m, function (c) { return c.deployerOnly !== undefined })
@@ -186,6 +208,7 @@ Item {
             var held = win.held; win.hold = false
             held("error: sequencer unreachable: connection refused"); wait(50)
             verify(!sp.loading); compare(sp.shown.length, 4); verify(sp.refreshError.indexOf("unreachable") >= 0); compare(sp.error, "")
+            compare(sp.refreshError.indexOf("error:"), -1)                                                      // the prefix is stripped
             compare(btn.text, "Refresh from the chain")
             keyClick(Qt.Key_Return); wait(50)                                                                   // retry: answered
             compare(win.fullCalls.length, 2); compare(sp.refreshError, ""); verify(!sp.loading)

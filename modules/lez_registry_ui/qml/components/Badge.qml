@@ -1,4 +1,5 @@
-// A status badge: 2 px radius, wash fill, 12 px mark + 12 px word, 24 px high (DESIGN.md).
+// A status badge: 2 px radius, wash fill, 12 px mark + 12 px word, 24 px high (DESIGN.md). variant "none": the word alone
+// (freshness and IDL badges: the diamond is for kind, verdict and selection only).
 import QtQuick
 
 Rectangle {
@@ -16,7 +17,7 @@ Rectangle {
         id: row
         anchors.centerIn: parent
         spacing: theme.s2 - 2
-        Mark { theme: b.theme; variant: b.variant; tone: b.tone; anchors.verticalCenter: parent.verticalCenter }
+        Mark { visible: b.variant !== "none"; theme: b.theme; variant: b.variant; tone: b.tone; anchors.verticalCenter: parent.verticalCenter }
         Text { text: b.label; color: b.tone; font.pixelSize: b.theme.sizeSmall; anchors.verticalCenter: parent.verticalCenter }
     }
     Accessible.role: Accessible.StaticText

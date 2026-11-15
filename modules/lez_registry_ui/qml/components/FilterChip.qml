@@ -31,7 +31,6 @@ Item {
         id: row
         anchors.centerIn: parent
         spacing: theme.s2
-        Mark { theme: c.theme; size: 10; variant: c.on ? "solid" : "open"; tone: c.on ? c.theme.text : c.theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
         Text { text: c.text; color: c.on ? c.theme.text : c.theme.textMuted; font.pixelSize: c.theme.sizeSmall; anchors.verticalCenter: parent.verticalCenter }
         Item {   // remove cross, drawn
             visible: c.on

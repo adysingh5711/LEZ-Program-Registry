@@ -190,7 +190,7 @@ Item {
                     spacing: theme.s2
                     Accessible.role: Accessible.StaticText
                     Accessible.name: p.dirty ? "Unsaved changes" : p.saved
-                    Mark { theme: p.theme; size: 12; variant: p.dirty ? "half" : "solid"; tone: p.dirty ? theme.caution : theme.ok; anchors.verticalCenter: parent.verticalCenter }
+                    Mark { theme: p.theme; size: 12; variant: p.dirty ? "ring" : "disc"; tone: p.dirty ? theme.caution : theme.ok; anchors.verticalCenter: parent.verticalCenter }
                     Text { anchors.verticalCenter: parent.verticalCenter; text: p.dirty ? "Unsaved changes" : p.saved; color: p.dirty ? theme.caution : theme.ok; font.pixelSize: theme.sizeBody }
                 }
             }

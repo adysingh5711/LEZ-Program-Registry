@@ -59,7 +59,7 @@ All tokens live in `qml/Theme.qml` as read-only properties. This table mirrors t
 | danger | `#EE8393` | mismatch: the rebuilt image differs from the live one |
 | info | `#93B1EE` | an attempt failed and nothing is concluded: IDL unavailable, build failed, source unavailable |
 | unknown | `textMuted` (`#B8B3C4`) | neutral: not verified here, freshness unknown. Not a failure and not a grade |
-| rowHover | `raised` at 55% alpha | hovered chip or scope segment. List rows do not use it: a hovered row has no fill |
+| rowHover | `raised` at 55% alpha | kept as a checked surface, but no control uses it: hover never fills a row, chip or segment (an outline or an underline instead) |
 | rowSelected | `raised` | selected list row |
 | plate | `panel` | trust-plate surface, drawn with a 1 px `edgeStrong` border |
 
@@ -256,6 +256,8 @@ Rules:
 - A row that carries a cache answer draws its mark in `unknown`, with no state colour, and its word says "on file": "Match on file",
   "Mismatch on file", "Stale on file", "Build failed on file", "Unavailable on file". "Not verified" stays (nothing is on file). The
   accessible name adds "from the local index, not live". Colour is never the only cue: the word changes too.
+- Accessible names: the open list row ends its name with ", open" and is selected. The scope control is a group ("Search in") of
+  three radio buttons. On the plate the seal is skipped by screen readers, since the plate's text already names the verdict.
 - Mark shapes (`Mark.qml`) are drawn with `QtQuick.Canvas` in one stroke, 1.5 px at small sizes, so they stay sharp. No
   Unicode glyphs or emoji as icons.
 
@@ -265,33 +267,39 @@ Other labels beside the verdict:
 |---|---|---|
 | kind: deployer | solid diamond + "Deployer" (`KindBadge`) | `textMuted`. A kind is not a grade |
 | kind: third party | outlined diamond + "Third party" | `textMuted` |
-| freshness: fresh | solid diamond + "Current, read live", or "Current, local index N s old" | `textMuted` |
-| freshness: stale | half-filled lozenge + "Stale" | `caution` |
-| freshness: no program or unknown | dash lozenge + "Not a program" or "Freshness unknown" | `info` |
-| IDL available | open lozenge + "IDL available" | `textMuted` |
-| IDL not available, any reason | dash lozenge + "IDL unavailable" | `info` (not `danger`: it is not a trust failure) |
-| IDL not read (third-party view) | dash lozenge + "Not checked for this entry" | `textMuted` |
+| freshness: fresh | the words "Current, read live", or "Current, local index N s old", no mark | `textMuted` |
+| freshness: stale | the word "Stale", no mark | `caution` |
+| freshness: no program or unknown | the words "Not a program" or "Freshness unknown", no mark | `info` |
+| IDL available | the words "IDL available", no mark | `textMuted` |
+| IDL not available, any reason | the words "IDL unavailable", no mark | `info` (not `danger`: it is not a trust failure) |
+| IDL not read (third-party view) | the words "Not checked for this entry", no mark | `textMuted` |
 | freshness, third-party view | from the entry's own `localMark`, which reads the header now: a result verdict (match, mismatch, build failed, source unavailable) counts only while the header holds the entry's image ID, so it reads "Current, read live"; `stale` reads "Stale"; `unverified` or no answer reads "Not checked for this entry" | as above |
 
-A badge (`Badge`) is a 2 px radius rectangle with the status wash fill, 12 px text, a 12 px mark, 8 px side padding, 24 px high.
+A badge (`Badge`) is a 2 px radius rectangle with the status wash fill, 12 px text, 8 px side padding, 24 px high. Only the kind
+badge has a mark.
+
+One shape, one meaning. The diamond (lozenge) is for three things only: kind (deployer solid, third party outline), a verdict
+(the six marks) and selection (the gold lozenge of the open row). Everything else uses words or a round mark: freshness and
+IDL are words on a wash, a filter chip is a word with a cross when on, the "unsaved" and "saved" states of Settings are a ring and a
+disc, and a failed read or an unavailable optional part is a ring with a bar and a dot (`alert`), never a verdict mark.
 
 ## Screens
 
 Header, always visible: the wordmark on the left, the three tabs (Registry, Settings, About) on the right. The tabs
-are text on a solid chip, the active one marked, so no pattern sits behind a control.
+are text on a solid chip, the active one marked, so no pattern sits behind a control. The tabs are exposed as tabs and the active one as selected.
 
 1. Registry list (`SearchPage`, with `EntryRow`). One search field (raised fill, `edgeStrong` border, gold focus
    ring). Under it one wrapping row: "Search in" with a segmented scope control (`SegmentedScope`: Name, Author,
    Tag; a hairline box, the chosen segment filled `raised`, so it is not mistaken for the top navigation), then
    filter chips (`FilterChip`: Deployer only, IDL available, and Verified here only when rows carry a `verdict`),
-   then Clear when a query or filter is on. A chip is 28 px and outlined; on, it takes `text` colour, a solid
-   diamond and a small cross. Filters work on the loaded rows with no core call. The count line reads "5 entries" or
+   then Clear when a query or filter is on. A chip is 28 px and outlined (hover strengthens the outline, never fills it); on, it takes `text` colour, the `raised` fill
+   and a small cross. A hovered scope segment gets a 1 px underline, no fill. Filters work on the loaded rows with no core call. The count line reads "5 entries" or
    "3 of 5 entries", plus ". Not live: entries and verdicts are from the local index, 2 h old." for a cache answer (the age format
-   of the plate: s, min, h, d). After the count line sits a "Refresh from the chain" link (`Action`, link style, a Tab stop after Clear). It calls
+   of the plate: s, min, h, d). After the count line sits a "Refresh from the chain" link (`Action`, link style with no side padding, so its text sits on the text edge; a Tab stop after Clear). It calls
    `listEntries` or `searchEntries` again with `full: true`, the one call that re-reads every row from the chain (rows with no
    local record otherwise keep the name and version of the first read, ADR-28). While it runs the count line says "Refreshing
    from the chain", the link reads "Refreshing" at 60% opacity and keeps keyboard focus, and the rows stay. A failed refresh keeps the
-   earlier rows and puts a danger-coloured sentence with the first 120 characters of the error (PlainText) in the count line; the
+   earlier rows and puts an `info`-coloured sentence with the first 120 characters of the error, without its "error: " prefix (PlainText) in the count line; the
    link is then the retry. With no rows at all, the error panel and its Retry stand in. "/" focuses the field. Esc clears
    the query, then the filters. Down moves to the list.
    A row is two lines: name (h2) and version, then a kind diamond (solid: deployer, outlined: third party), author
@@ -334,7 +342,7 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
      and top as the real page, so the layout does not jump. No spinner, no shimmer.
    - Empty (`EmptyState`): the lattice with an h1 title and one muted line, no illustration. "No entries yet", "No
      entry matches", "No entry matches these filters" (with a Clear filters button), "Choose a program", "No registry entry" (a count of 0 third-party entries). A program with third-party entries only has no deployer entry: the first of them opens under the third-party banner, which also says that no deployer entry exists and how many third-party entries describe the program. If those cannot be read, the pane says so ("No deployer entry").
-   - Error (`ErrorPanel`): an `info` bar-and-dot mark, a serif title ("Cannot reach the sequencer", "No sequencer
+   - Error (`ErrorPanel`): one tone for a failed read, `info` (an attempt failed, nothing concluded), here and in the count line, with a round `alert` mark (not the build-failed diamond), a serif title ("Cannot reach the sequencer", "No sequencer
      URL is set", "The registry could not be read"), a plain sentence, then the core's own text second, in the data face
      in a selectable `raised` block. Buttons: Retry and Open Settings (Open Settings is the primary one when no URL is
      set). An unsupported record layout says "This module is too old for this registry" and has no buttons, since
@@ -402,7 +410,7 @@ All in `qml/components/`; each takes `required property QtObject theme`.
 | `Header` | the 56 px band: wordmark, tabs, chevrons, guilloche on wide panels |
 | `EntryRow` | one list row: name, version, kind, author, ID, trust column, selection and hover |
 | `SegmentedScope` | "Search in" control: Name, Author, Tag. One tab stop, Left and Right move |
-| `FilterChip` | a toggle filter with a diamond and, when on, a remove cross |
+| `FilterChip` | a toggle filter: a word and, when on, a remove cross |
 | `TrustSeal` | the mark of one verdict, six silhouettes; toothed seal only for a match at 56 px |
 | `TrustLabel` | verdict title and sentence beside the seal band; the single renderer of the core's label |
 | `TrustPlate` | the framed block of the entry page: verdict, who wrote it, freshness, IDL, verify command |

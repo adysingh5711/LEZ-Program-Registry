@@ -47,6 +47,8 @@ Item {
     Accessible.name: row.name + " " + row.version + " by " + row.author_label + ", " + kindWord
         + (verdictWord !== "" ? ", " + verdictWord + (fromCache ? ", from the local index, not live" : "") : "")
         + (row.no_program === true ? ", no program on chain" : "")
+        + (selected ? ", open" : "")
+    Accessible.selected: selected
     Accessible.onPressAction: activated()
 
     Rectangle {   // the one fill: the open row only

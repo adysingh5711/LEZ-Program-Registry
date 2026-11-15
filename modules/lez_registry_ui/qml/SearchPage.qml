@@ -131,7 +131,7 @@ Item {
             Text {
                 width: Math.min(implicitWidth, parent.width)
                 topPadding: 6
-                color: p.error !== "" || p.refreshError !== "" ? theme.danger : theme.textMuted   // a cache age is a known fact, not "could not conclude"
+                color: p.error !== "" || p.refreshError !== "" ? theme.info : theme.textMuted   // a failed read is "an attempt failed, nothing concluded": info, as in the error panel
                 font.pixelSize: theme.sizeSmall
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText   // core errors carry remote text

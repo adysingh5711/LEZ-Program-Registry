@@ -83,7 +83,7 @@ Item {
             opacity: theme.patternEmpty
         }
         Rectangle { anchors.fill: parent; color: "transparent"; radius: theme.radius; border.width: theme.hairline; border.color: theme.edge }
-        TrustSeal { id: seal; anchors.centerIn: parent; theme: t.theme; verdict: t.verdict; neutral: t.cachedMatch; size: t.theme.sealLg; label: t.title }
+        TrustSeal { id: seal; anchors.centerIn: parent; theme: t.theme; verdict: t.verdict; neutral: t.cachedMatch; size: t.theme.sealLg; label: t.title; decorative: true }
     }
     Text {
         id: head
