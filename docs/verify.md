@@ -29,18 +29,112 @@ source, because they run code while the guest is built.
 | `SourceUnavailable` | No usable source. Causes: no archive and git is off, the storage node is down, the CID is unknown, or the archive does not match the entry's SHA-256. The report prints the reason. | 1 |
 
 No entry, no program at the address, or an unreachable sequencer is not a verdict. It prints `error: ...` and exits 1.
-Add `--json` for a machine-readable report (the first fields are `verdict`, `reason`, `build_log`).
+Add `--json` for a machine-readable report (the first fields are `verdict`, `reason`, `reason_code`, `recorded`, `build_log`).
 
-### Local mark and claim hash
+### Local result and claim hash
 
-On a `Match` of a deployer entry, verify writes a local mark to `verified.json`, next to `config.toml`
-(`$XDG_CONFIG_HOME/lez-registry/`, or `~/.config/lez-registry/`). The mark is yours. Nothing is sent anywhere.
+Every verdict except `Stale` is recorded in `verified.json`, next to `config.toml`
+(`$XDG_CONFIG_HOME/lez-registry/`, or `~/.config/lez-registry/`). The file is yours. Nothing is sent anywhere.
+It holds one record per entry: the last result of `verify`. A deployer entry is keyed by the program id.
+A third-party entry is keyed by `program:author`, so it has its own record and a third-party result is kept too.
+`Stale` is not written. It is a fact about the chain, and each lookup reads it again.
 
-The mark stores a claim hash: `sha256(image_id, source_commit, source_sha256, build config)`.
-`show` and the UI count the mark only in two cases at once. The live entry must hash to the same claim.
-The live loader header must still have the entry's image id. If the author changes the source or the build
-settings in the entry, the mark stops counting until you verify again. A Match of a third-party entry is
-reported, but no mark is written for it.
+A record holds public chain values (image id, commit, builder, revision), the claim hash, the verdict, a reason
+code, the rebuilt image id, whether `--elf` was used, and the time of the run. `commit` and `builder` are chain
+text and are cut to 128 characters. A record holds no path, URL or error text.
+
+The claim hash is `sha256(image_id, source_commit, source_sha256, build config)`.
+
+### The six trust states
+
+`show` and the UI turn the record and the live chain into one of six states. One function in the SDK
+(`trust_state`) does it, in this order:
+
+| State | Meaning |
+|---|---|
+| `stale` | The loader header no longer holds the entry's image id. This wins over any record. |
+| `match` | A record counts, and the last run rebuilt the same image id. |
+| `mismatch` | A record counts, and the last run rebuilt another image id, or (with `--elf`) other bytes. |
+| `build-failed` | A record counts, and the last build did not finish. Nothing is concluded about the program. |
+| `source-unavailable` | A record counts, and the source could not be fetched. Nothing is concluded about the program. |
+| `unverified` | None of the above: no record, no entry, no program, or a record that does not count. |
+
+A local verdict is a fact about this machine. It is not a property of the program, and it is not on chain.
+Only `match` earns the word "verified". The exit code of `verify` is 0 only for `Match`.
+
+### Reason codes
+
+A reason is a code from a closed list. The sentence for each code is fixed text in the SDK.
+
+| Code | Used for | Sentence |
+|---|---|---|
+| `image-id-differs` | `mismatch` | The rebuilt image ID differs from the one on chain. |
+| `elf-differs` | `mismatch` | The image ID matches, but the deployed program bytes differ from the rebuild. |
+| `no-storage-node` | `source-unavailable` | No storage node is set up, so the source archive was not fetched. |
+| `archive-not-found` | `source-unavailable` | The storage node did not return the source archive. |
+| `archive-hash-differs` | `source-unavailable` | The fetched archive does not have the SHA-256 that the entry names. |
+| `archive-invalid` | `source-unavailable` | The source archive did not unpack. |
+| `git-off` | `source-unavailable` | The entry has no source archive and fetching from git is turned off. |
+| `no-source` | `source-unavailable` | The entry names no source archive and no usable repository. |
+| `git-failed` | `source-unavailable` | git did not fetch the registered commit. |
+| `commit-differs` | `source-unavailable` | The repository gave a different commit from the one in the entry. |
+| `local-error` | `source-unavailable` | A local file error stopped the run. |
+| `other` | any | No further detail was recorded. |
+
+`build-failed` has no code yet, because the build step returns free text and free text is not stored.
+The `reason` of `verify --json` is that free text. It goes only to the person who ran the command.
+
+### When a record counts, and when it lapses
+
+A record counts only while all of these hold:
+
+1. The loader header still holds the entry's image id. If not, the state is `stale`.
+2. The live entry hashes to the same claim as the record.
+3. For `build-failed` and `source-unavailable` only: the entry's `revision` is the one at the time of the run.
+
+So, after an author updates the entry:
+
+| Change | `match` and `mismatch` | `build-failed` and `source-unavailable` |
+|---|---|---|
+| Name, version, description, tags or IDL | Still counts. | Lapses. |
+| `source_url` or `source_cid` only | Still counts. The commit and the SHA-256 bind the content. | Lapses. The author may have repaired the location. |
+| Image id, commit, source SHA-256 or build settings | Lapses. It is a new claim. | Lapses. |
+
+A record that lapses is ignored, not deleted. There is no timer. If the header returns to the entry's image
+id, the record counts again.
+
+A new run replaces the record of the entry. Two exceptions apply to a record for the same claim:
+
+- A run that concludes nothing (`build-failed`, `source-unavailable`) does not replace a `match` or `mismatch`.
+- A `match` from a run without `--elf` does not replace a `mismatch` with reason `elf-differs`.
+
+Without these, a weaker result would erase a stronger one. An author who takes the source archive offline
+would turn a recorded mismatch into a neutral state.
+
+### What verify and show print
+
+`verify` prints one line about the record:
+
+| Line | When |
+|---|---|
+| `local mark    written (claim <16 hex>)` | A `Match` was recorded (deployer or third-party). |
+| `local result  recorded (<state>)` | Any other verdict was recorded. |
+| `local result  kept (an earlier <state> for this claim is on file)` | The run did not replace the record on file. |
+| `local result  not recorded` | `Stale`. |
+
+`verify --json` has the old fields and two more: `reason_code` (a code from the table, or `null`) and
+`recorded` (`true` if this run wrote a record). `mark_written` stays and means a match record was written.
+
+`show` keeps `local mark   verified at commit ...` and `local mark   none`. Both are for a current match only.
+It adds `verdict      <state>`, and, when the record has a reason, `reason       <sentence>`.
+`show --json` keeps `local_mark` (a current match only) and adds `verdict` (a state name) and `local_result`.
+`local_result` is `null` or an object with `verdict`, `at_ms`, `image_id`, `commit`, `builder`,
+`rebuilt_image_id`, `elf`, `reason` and `reason_text`. Every key is always present, and a key that does not
+apply is `null`. `show` reads the deployer entry. A third-party record is read through `localMark` with
+`author` (see [integrate.md](integrate.md)).
+
+An older `lez-registry` or an older installed module can read a newer `verified.json`. It reads a failure as
+"no mark" and never as a match.
 
 ## Network flags
 
@@ -187,7 +281,7 @@ CI needs Docker, `cargo-risczero` and a reachable storage node (for `idl push` a
 - That the IDL describes the program. The IDL is checked against its on-chain hash (`idl check`), not against the code.
 - That the deployer is who they say. The entry is signed by the key of the program account, nothing more.
 - That the program is the only one with this source. Anyone can deploy the same bytes.
-- That the registry saw this check. The mark is local to your machine.
+- That the registry saw this check. The result is local to your machine.
 
 ## What was tested
 
@@ -227,9 +321,15 @@ Also run by hand, outside the script, on the `hello` fixture:
 **Not run here:**
 
 - `Mismatch` and `Stale` on a live stack. Both are covered by unit tests in `sdk/src/verify/mod.rs` only.
+- The six trust states and the recorded results on a live stack. They are covered by unit tests in
+  `sdk` (`marks`, `verify`, `resolve`), `ffi` (all six states through `resolveProgram` and `localMark`) and
+  `cli` (the `verify` and `show` lines). `scripts/cli-smoke.sh` has new checks for `recorded`, `reason_code`
+  and `verdict`, and it passes `bash -n`, but it was not run since they were added. A rebuilt mismatch,
+  a failed build or an unavailable source was not recorded and read back on a live stack, and no Basecamp
+  run has read a failure record.
 - `--allow-git`, `--allow-crates-io`, `--allow-image-pull` and `--builder-local` with a real tarball.
   The code paths are read from the source. `--allow-crates-io` was used implicitly by `build` (it is the default there).
-- `verify --third-party` and the claim-hash retirement of a mark after an update.
+- `verify --third-party` and the lapse of a record after an update, on a live stack. Unit tests cover both.
 - The CI steps as a CI job. The same commands ran on the local stack, with a wallet present, so the
   "no wallet" output of `apply --dry-run` (`no fee quote: ...`) was not seen.
 - The testnet. It is not public yet (see `docs/demo.md`).

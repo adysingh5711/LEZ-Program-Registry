@@ -144,14 +144,22 @@ A `Match` is the only thing the registry shows as a fact. `lez-registry verify <
 3. Rebuild the guest in the pinned builder container, with no network, a read-only source mount and a non-root user.
 4. Compare image IDs.
 
-The five verdicts are `Match`, `Mismatch`, `Stale` (the entry names an image the live header no longer holds),
+The five verdicts of a `verify` run are `Match`, `Mismatch`, `Stale` (the entry names an image the live header no longer holds),
 `BuildFailed` and `SourceUnavailable`. A `Match` is printed with what it does not prove: the source is not
 declared safe, build scripts and proc macros are listed because they run during the build, and the IDL is checked
 against its hash, not against the code.
 
-A successful verify writes a **local mark** on the user's machine. It stores a hash over the image ID, the commit,
+`verify` writes the result of each run to a file on the user's machine, `verified.json`: `Match`, `Mismatch`,
+`BuildFailed` and `SourceUnavailable`. `Stale` is not written, because it is a live fact. One record is kept
+per entry, and a third-party entry has its own record. A record stores a hash over the image ID, the commit,
 the archive hash and the build settings. It counts only while the live entry and header give the same values
 (ADR-19). A mark keyed by image ID alone would survive an update that points to different source.
+A failed build or an unavailable source also lapses when the entry is updated, because it concludes nothing.
+
+The SDK turns the record and the live header into one of six trust states: `match`, `mismatch`, `stale`,
+`build-failed`, `source-unavailable` and `unverified` (ADR-26). Only `match` is "verified". A failure is never
+shown or stored in a way that reads as a match, and an older client that reads the file sees "no mark".
+The result is a fact about this machine. It is never written to the chain. See [verify.md](verify.md).
 
 For the image ID to be reproducible, the guest is its own Cargo workspace with its own lockfile (ADR-25). We found
 that adding host crates to a shared lockfile had moved the guest's dependency versions and its image ID. `rebuild`
@@ -203,7 +211,7 @@ More threats and their mitigations:
 - A fake deployer entry fails the `is_authorized` check on `P`. The end-to-end test and demo include an
   unauthorised attempt that must fail.
 - A forged internal message fails the root-only rule. Every record starts with a tag byte, so records cannot be confused.
-- A header repointed after verification makes the status `stale`, and the local mark stops counting.
+- A header repointed after verification makes the status `stale`, and the local record stops counting.
 - `stats` groups by image ID, so one binary at many addresses does not inflate counts.
 - Look-alike names are not arbitrated. Program ID and kind are always shown, and entries with no program go last.
 - Spam costs a fee per entry. There is no delisting. Clients filter locally.
@@ -217,7 +225,7 @@ builder image registry are contacted only when the user allows it, each with an 
 Reads degrade, they do not fail. With no sequencer, reads use the local index and say how old it is, and writes
 fail with a clear message. With no storage node, lookup and search still work and the IDL shows as unavailable.
 An address with no loader header shows as `not_a_program`. A refused transaction is mapped to a short reason.
-`BuildFailed` keeps the log path and writes no mark. `SourceUnavailable` keeps the entry. A cache from before a
+`BuildFailed` keeps the log path (printed to the person who ran `verify`, never stored). Both it and `SourceUnavailable` are recorded as results. `SourceUnavailable` keeps the entry. A cache from before a
 network restart is dropped and rebuilt (ADR-21).
 
 ## 9. What we chose not to do
@@ -253,7 +261,7 @@ State plainly, so a reader can weigh the work.
 - **CI has not run on a hosted runner.** The workflows in `.github/workflows` exist, but the repository has no remote.
   The checks were run locally, so the two-runner reproducibility check and the Linux module build in CI are
   unconfirmed.
-- **Verify was not exercised on every path.** `Mismatch` and `Stale` are covered by unit tests, not on a live stack.
+- **Verify was not exercised on every path.** `Mismatch` and `Stale`, and the recording of every verdict, are covered by unit tests, not on a live stack.
   The `--allow-git`, `--allow-crates-io`, `--allow-image-pull` and `--builder-local` paths were not run with real
   inputs. See the end of [verify.md](verify.md).
 - **SPEL is client side only.** On the 0.4 branch there is no SPEL guest framework, and `deploy` and `send` do not

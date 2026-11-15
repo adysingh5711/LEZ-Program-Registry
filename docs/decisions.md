@@ -5,9 +5,9 @@ Final decisions only.
 ## G0: gate before the on-chain program (2026-11-14)
 
 Evidence comes from our own spikes on a local standalone sequencer at LEZ
-`v0.4.0-rc3`. All ADR-01 to ADR-25 are in this file. This gate resolves ADR-01,
+`v0.4.0-rc3`. All ADR-01 to ADR-26 are in this file. This gate resolves ADR-01,
 keeps ADR-02 and ADR-05, and adds ADR-15 to ADR-24. ADR-14 and ADR-25 come
-from later build work and sit at the end.
+from later build work and sit at the end, and so does ADR-26.
 
 ### ADR-01 Framework and IDL (resolved): actor guest on `lee_core`, IDL from stock SPEL
 
@@ -336,6 +336,7 @@ what they depend on.
 - How: the mark stores `claim = sha256(image_id, source_commit, source_sha256, build config)`.
   It counts only while the live entry gives the same hash and the live loader
   header has the same image id.
+- Extended by ADR-26: the file keeps every verify result, not only a match.
 
 ### ADR-20 Look-alike defence with facts only
 
@@ -395,7 +396,7 @@ what they depend on.
 - Our rationale: five independent UIs must show the same facts in the same words.
 - How: the `resolveProgram` reply carries `label { text, kind, freshness, verified }`.
   It is a field, not a second method. The module declaration step checks
-  method names against the C++ keyword list.
+  method names against the C++ keyword list. ADR-26 adds `verdict` to it.
 
 ### Prior-art ideas considered and not adopted
 
@@ -633,6 +634,7 @@ Decision:
   or a mismatch. A match without `--elf` does not replace "the deployed
   bytes differ". Without these, an author who takes the source offline turns
   a recorded mismatch into a neutral state.
+- Chain text in a record (`commit`, `builder`) is cut to 128 characters.
 - State order: stale (live), then the record that counts, then not verified.
   One SDK function gives the state. No client computes it again.
 - Replies. `resolveProgram` gains `label.verdict` (six names) and
@@ -660,4 +662,11 @@ Consequences:
 - Known limit: `build-failed` has no reason code yet. The build step returns
   free text, and free text is not stored.
 - Not changed: `setLocalMark` still writes a match on the word of the
-  caller. The UI does not call it.
+  caller. The UI does not call it. One difference: it returns an error when
+  an `elf-differs` mismatch for the same claim is on file, because a match
+  without `--elf` must not replace it.
+- Tested: unit tests in `sdk` (record format, old files, key, lapse and
+  write rules, label, `verify`), `ffi` (all six states through
+  `resolveProgram` and `localMark`) and `cli` (the `verify` and `show`
+  lines). Not run: the six states on a live stack, and a read of a failure
+  record by the Core Module inside Basecamp.

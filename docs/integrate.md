@@ -47,7 +47,7 @@ From a shell: `logoscore call lez_registry resolveProgram '{"program":"<id>"}'`.
 ### 3. Show the reply
 
 The sample is [`examples/qml-resolve/Resolve.qml`](../examples/qml-resolve/Resolve.qml). Set its `program` property.
-It shows the name and version, the kind, the freshness, the local mark, and "IDL unavailable (reason)".
+It shows the name and version, the kind, the freshness, whether it is verified on this machine, and "IDL unavailable (reason)".
 
 A complete, buildable module is in [`examples/integration-module`](../examples/integration-module): `metadata.json`,
 `flake.nix`, and a `qml/Main.qml` with a text field that feeds `Resolve.qml`. Copy it as a starting point. Keep
@@ -97,8 +97,10 @@ Field values below are made up. The field names come from `resolved_json` and `e
     "text": "counter 1.0.0 by alice | deployer | fresh | not verified on this machine",
     "kind": "deployer",
     "freshness": "fresh",
-    "verified": false
-  }
+    "verified": false,
+    "verdict": "unverified"
+  },
+  "local_result": null
 }
 ```
 
@@ -113,7 +115,70 @@ Field values below are made up. The field names come from `resolved_json` and `e
 | `unsupported_layout` | `null`, or a number: the registry holds a newer record layout than this module reads. `entry` is `null` then. |
 | `idl` | The IDL status. See below. |
 | `source` | `"live"`, or `{ "cache_age_secs": N }` if the answer came from the local index. |
-| `label` | One line of facts. `verified` is `true` only for a fresh entry with a local verify mark on this machine. |
+| `label` | One line of facts, and `verdict`, one of six names (see [Local verdict](#local-verdict)). `verified` is `true` only when `verdict` is `match`. |
+| `local_result` | The record of the last local `verify` run for this entry, or `null`. See [Local verdict](#local-verdict). |
+
+### Local verdict
+
+`label.verdict` tells what `lez-registry verify` found on this machine. The Core Module reads it from
+`verified.json` and the live loader header. Do not compute it again in your app. It is one of six names:
+
+| `label.verdict` | `label.verified` | `local_result` | Meaning |
+|---|---|---|---|
+| `match` | `true` | object | The last rebuild gave the entry's image id. |
+| `mismatch` | `false` | object (`reason` is `image-id-differs` or `elf-differs`) | The last rebuild gave another image id, or other deployed bytes. |
+| `stale` | `false` | `null` | The loader header no longer holds the entry's image id. `freshness` is `stale` too. |
+| `build-failed` | `false` | object (`reason` is `null`) | The last rebuild did not finish. Nothing is concluded about the program. |
+| `source-unavailable` | `false` | object (`rebuilt_image_id` is `null`) | The source could not be fetched. Nothing is concluded about the program. |
+| `unverified` | `false` | `null` | No result on this machine, or an old one that no longer counts. |
+
+`label.text` ends with a matching phrase: `verified on this machine`, `rebuild did not match on this machine`,
+`rebuild failed on this machine`, `source not available on this machine`, or `not verified on this machine`
+(for `stale` and `unverified`).
+
+A non-null `local_result` has the same `verdict` as the label. It always has these nine keys, and a key that
+does not apply is `null`:
+
+| Key | Value |
+|---|---|
+| `verdict` | `match`, `mismatch`, `build-failed` or `source-unavailable` |
+| `at_ms` | Local time of the run, in milliseconds |
+| `image_id` | 64 hex characters: the entry's image id at the time of the run |
+| `commit` | The entry's `source_commit` at the time of the run (chain text) |
+| `builder` | The entry's builder at the time of the run (chain text) |
+| `rebuilt_image_id` | 64 hex characters, set when the rebuild finished |
+| `elf` | `true` if the run also compared the deployed bytes |
+| `reason` | A code (see [verify.md](verify.md#reason-codes)), or `null` |
+| `reason_text` | A fixed sentence from the module for that code, or `null` |
+
+Rules for your app:
+
+- A local verdict is a fact about this machine, not about the program and not about the chain. Do not present it as a
+  property of the program. Say "on this machine".
+- Show a failure as a failure. Never show `mismatch`, `build-failed` or `source-unavailable` as verified, and never
+  hide it as "not verified".
+- If `label.verdict` is missing, the core is older. Use `label.verdict = label.verified ? "match" : "unverified"`.
+- If `label.verdict` holds a name your app does not know, show `unverified`. Never map an unknown value to `match`.
+- Show the run time (`at_ms`) next to a result. A result has no expiry by age.
+- A cache answer (`source` is `{ "cache_age_secs": N }`) gives the state as of the local index. Show the age.
+
+`localMark` returns the same facts for one program. Its request is `{"program": "<base58>"}`, plus an optional
+`"author": "<base58>"` to read the third-party entry by that author. Its reply is:
+
+```json
+{ "mark": null, "verdict": "mismatch", "result": { "verdict": "mismatch", "at_ms": 1763200300000, "image_id": "...",
+  "commit": "...", "builder": "...", "rebuilt_image_id": "...", "elf": false,
+  "reason": "image-id-differs", "reason_text": "The rebuilt image ID differs from the one on chain." } }
+```
+
+- `mark` keeps its old meaning. It is `{ "image_id", "commit", "builder", "at_ms" }` for a current match, and `null` in
+  every other case.
+- `verdict` is one of the six names. `result` is the `local_result` object, or `null`.
+- With `author`, the module reads that third-party entry and the loader header live. There is no cache fallback. If
+  there is no such entry, the reply is `{"mark": null, "verdict": "unverified", "result": null}`.
+
+`setLocalMark` is unchanged. It writes a `match` for the program on the word of the caller, with no rebuild.
+Call it only after a verify run returned `Match`.
 
 ### Freshness
 
@@ -149,8 +214,10 @@ local index to fall back on. Show the text as it is, and let the user retry.
 
 ## Untrusted text
 
-`name`, `version`, `author_label`, `description`, `tags`, `source_url`, `label.text` and every `reason` come from the chain
-or from a file the chain points to. Anyone can register a program. Treat all of it as hostile input.
+`name`, `version`, `author_label`, `description`, `tags`, `source_url`, `label.text`, every `reason` and
+`local_result.commit` and `local_result.builder` come from the chain or from a file the chain points to.
+Anyone can register a program. Treat all of it as hostile input.
+`local_result.reason_text` is different: it is a fixed sentence from the module, not chain text. Set it to plain text too.
 
 - QML `Text` defaults to `Text.AutoText`, which turns HTML-like text into rich text. Set `textFormat: Text.PlainText` on every
   `Text` that shows registry data. The sample does, and `check.qml` fails if a visible `Text` is not plain.
@@ -184,6 +251,8 @@ Tested:
   of each and that every visible `Text` is `PlainText`. It also covers a JSON reply that is encoded twice.
 - The method names, argument keys and reply fields on this page were read from `modules/lez_registry/lez_registry.lidl`
   and `ffi/src/lib.rs`. The unit tests in `ffi/src/lib.rs` cover `resolveProgram` on an in-memory chain.
+  One of them drives all six `label.verdict` states through `resolveProgram` and `localMark`, including `localMark`
+  with `author`, and checks the nine keys of `local_result`.
 - `examples/integration-module`: `nix build .#lgx` and `.#lgx-portable` succeed, and `scripts/check-lgx-manifest.py` passes on the
   portable bundle, which contains `Main.qml` and `Resolve.qml`. `examples/integration-module/check.qml` (run by
   `scripts/ui-shots.sh`) types an ID into `Main.qml` and checks the mocked answer on screen.
@@ -197,6 +266,11 @@ Tested:
 
 Not tested:
 
+- The six verdicts against a live stack, or in Basecamp. No Basecamp run has read a failure record, and the
+  Core Module is assumed to read the same `verified.json` folder as the CLI. The mocked core in `check.qml` has not
+  been given the new `label.verdict` and `local_result` fields.
+- `Resolve.qml` does not show `label.verdict` yet. It still reads `label.verified` and shows a line only for a match, so a failure
+  shows no line at all. Follow the rules in [Local verdict](#local-verdict) in your own app.
 - `examples/integration-module` against a running stack and the real `lez_registry` module in Basecamp or `logoscore`.
 - `Resolve.qml` against the real `lez_registry` module, in Basecamp or `logoscore`. The mock is written from the Rust
   code, so a mismatch with the real bridge would not show up. `lez_registry_ui` uses the same `logos.callModule`

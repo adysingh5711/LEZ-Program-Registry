@@ -1,6 +1,6 @@
 ---
 name: lez-registry
-description: Add a "what does the LEZ program registry say about this program ID?" lookup to a Logos UI module or app. Covers declaring the lez_registry dependency, calling resolveProgram, reading the JSON reply, and showing freshness, the local verify mark and "IDL unavailable". Use when code needs to name, label or check a LEZ program by its ID.
+description: Add a "what does the LEZ program registry say about this program ID?" lookup to a Logos UI module or app. Covers declaring the lez_registry dependency, calling resolveProgram, reading the JSON reply, and showing freshness, the local verify verdict and "IDL unavailable". Use when code needs to name, label or check a LEZ program by its ID.
 ---
 
 # Resolve a program through the LEZ registry
@@ -39,7 +39,8 @@ The reply is JSON text (the bridge may encode it twice, so decode until it is an
   "freshness": "fresh",
   "idl": { "status": "available", "idl": { "name": "counter", "instructions": [] } },
   "source": "live",
-  "label": { "text": "counter 1.0.0 by alice | deployer | fresh | not verified on this machine", "verified": false }
+  "label": { "text": "counter 1.0.0 by alice | deployer | fresh | not verified on this machine", "verified": false, "verdict": "unverified" },
+  "local_result": null
 }
 ```
 
@@ -47,8 +48,22 @@ The reply is JSON text (the bridge may encode it twice, so decode until it is an
 - `freshness`: `fresh`, `stale` (the program changed after the entry was written), `no-program`, `unknown`. Show it next
   to the name, and never render `stale` like `fresh`.
 - `source`: `"live"`, or `{ "cache_age_secs": N }` when the local index answered. Show the age.
-- `label.verified` is true only for a fresh entry that has a verify mark on this machine. Do not call anything else
-  "verified".
+- `label.verified` is true only when `label.verdict` is `match`. Do not call anything else "verified".
+
+## The local verdict
+
+`label.verdict` is what `lez-registry verify` found on this machine. It is one of six names:
+`match`, `mismatch`, `stale`, `build-failed`, `source-unavailable`, `unverified`.
+
+- `local_result` is `null` for `stale` and `unverified`. For the other four it is an object with `verdict`,
+  `at_ms`, `image_id`, `commit`, `builder`, `rebuilt_image_id`, `elf`, `reason` and `reason_text`. A key that does not
+  apply is `null`.
+- Show a failure as a failure. `mismatch`, `build-failed` and `source-unavailable` are not "not verified", and never
+  "verified". Say "on this machine": the verdict is a fact about this computer, not about the program or the chain.
+- If `label.verdict` is missing (an older core), use `label.verified ? "match" : "unverified"`.
+- If `label.verdict` is a name you do not know, show `unverified`. Never map an unknown value to `match`.
+- `localMark` takes `{"program": "<base58>"}` and an optional `"author"` for a third-party entry. It returns
+  `{ "mark", "verdict", "result" }`. `mark` is set only for a current match.
 
 ## Showing "IDL unavailable"
 
@@ -65,6 +80,8 @@ module withholds it. Do not fetch the file yourself to work around that.
 ## Untrusted text
 
 Every string in the reply comes from the chain or a file the chain points to, and anyone can register a program.
+That includes `local_result.commit` and `local_result.builder`. `local_result.reason_text` is a fixed sentence from the
+module, but show it as plain text too.
 In QML set `textFormat: Text.PlainText` on every `Text` that shows registry data, set a width and a wrap mode, and
 never put the text into HTML, a shell command or a file path. Show a `source_url` to the user before making it a link.
 

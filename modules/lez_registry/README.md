@@ -7,22 +7,35 @@ The module writes nothing to the chain.
 
 | Method | Arguments | Reply |
 |---|---|---|
-| `resolveProgram` | `{"program": "<base58 id>"}` | `registered`, `entry`, `kind`, `freshness`, `third_party_count`, `header_immutable`, `idl`, `source`, `label` |
+| `resolveProgram` | `{"program": "<base58 id>"}` | `registered`, `entry`, `kind`, `freshness`, `third_party_count`, `header_immutable`, `idl`, `source`, `label`, `local_result` |
 | `getIdl` | `{"program": "<base58 id>"}` | `{"idl": {"status", ...}, "source"}` |
 | `listEntries` | `{}` or `{"full": true}` | `{"source", "count", "entries": [...]}` |
 | `searchEntries` | `{"name"?, "author"?, "tag"?}` (at least one) | same shape as `listEntries` |
 | `entriesByAuthor` | `{"author": "<base58 id>"}` | `{"count", "entries": [...]}` |
 | `thirdPartyEntries` | `{"program": "<base58 id>"}` | `{"count", "entries": [...]}` |
-| `localMark` | `{"program": "<base58 id>"}` | `{"mark": null}` or `{"mark": {"image_id", "commit", "builder", "at_ms"}}` |
+| `localMark` | `{"program": "<base58 id>", "author"?: "<base58 id>"}` | `{"mark", "verdict", "result"}` (see below) |
 | `setLocalMark` | `{"program": "<base58 id>"}` | `{"mark": {...}}` |
 | `getConfig` | `{}` | `{"config": {...}, "config_path"}` |
 | `setConfig` | any subset of the config keys | `{"config": {...}, "config_path"}` |
 
 `resolveProgram` carries a ready label (ADR-24):
-`"label": {"text": "counter 1.0.0 by alice | deployer | fresh | not verified on this machine", "kind": "deployer", "freshness": "fresh", "verified": false}`.
-`verified` is true only for a fresh entry with a local verify mark on this machine. Facts only, no score.
+`"label": {"text": "counter 1.0.0 by alice | deployer | fresh | not verified on this machine", "kind": "deployer", "freshness": "fresh", "verified": false, "verdict": "unverified"}`.
+`label.verdict` is one of six names: `match`, `mismatch`, `stale`, `build-failed`, `source-unavailable`, `unverified`.
+`verified` is true only when `verdict` is `match`. Facts only, no score. A verdict is a fact about this machine.
+A client that finds no `label.verdict` uses `label.verified`. A name it does not know is `unverified`.
 
-`setLocalMark` writes a mark without running a verify. Call it only after a verify run returned `Match`.
+`resolveProgram` also returns `local_result`: the record of the last local `verify` run for the entry, or `null`
+(always `null` for `stale` and `unverified`). The object has nine keys: `verdict`, `at_ms`, `image_id`, `commit`,
+`builder`, `rebuilt_image_id`, `elf`, `reason`, `reason_text`. A key that does not apply is `null`.
+
+`localMark` reply: `{"mark": ..., "verdict": "<name>", "result": {...} | null}`. `mark` is
+`{"image_id", "commit", "builder", "at_ms"}` for a current match and `null` in every other case. `result` is the
+same object as `local_result`. Without `author` it reads the deployer entry like `resolveProgram`. With `author`
+it reads the third-party entry by that author, live (no cache). No such entry gives
+`{"mark": null, "verdict": "unverified", "result": null}`.
+
+`setLocalMark` writes a match without running a verify. Call it only after a verify run returned `Match`.
+Details: [docs/integrate.md](../../docs/integrate.md#local-verdict).
 
 ## Examples
 
@@ -34,6 +47,7 @@ searchEntries     {"name": "counter", "tag": "demo"}
 entriesByAuthor   {"author": "11111111111111111111111111111111"}
 thirdPartyEntries {"program": "11111111111111111111111111111111"}
 localMark         {"program": "11111111111111111111111111111111"}
+localMark         {"program": "11111111111111111111111111111111", "author": "11111111111111111111111111111111"}
 setLocalMark      {"program": "11111111111111111111111111111111"}
 getConfig         {}
 setConfig         {"sequencer_url": "http://127.0.0.1:3040"}

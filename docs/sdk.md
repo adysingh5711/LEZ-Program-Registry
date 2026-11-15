@@ -78,8 +78,9 @@ example runs without a node. `MemChain` is behind the `test-util` feature.
 | `unsupported_layout` | `Some(n)` if the registry holds a layout newer than this client reads. `entry` is then `None`. Update the SDK. |
 | `idl` | `IdlStatus`. `NotConfigured` if there is no entry. |
 
-`Resolved::label(verified)` returns a `Label`: one line of facts (`text`, `kind`, `freshness`, `verified`) a UI can
-show as is. Pass `true` for `verified` if `local_mark` found a mark. It counts only for a fresh entry.
+`Resolved::label(result)` returns a `Label`: one line of facts (`text`, `kind`, `freshness`, `verdict`, `verified`) a
+UI can show as is. `result` is an `Option<&Mark>`: pass what `result_for` returned. `verdict` is one of the six
+trust-state names. `verified` is `true` only when `verdict` is `match`.
 
 ## `Freshness`
 
@@ -121,7 +122,11 @@ Show the metadata in every case. "IDL unavailable" is not a trust failure.
 | `fetch_idl(blobs, &entry)` | The IDL step of `resolve` on its own. |
 | `stats(&index, &exclude, verified)` | Counts: total, authors, image IDs, deployer and third-party, per month, verified. |
 | `stats_with_marks(&index, cfg, &exclude)` | `stats` using the local marks on this machine. |
-| `local_mark(cfg, &entry, live_image_id)` | The local mark for an entry that matched a rebuild, if it still holds. |
+| `local_mark(cfg, &entry, live_image_id)` | The local mark for an entry that matched a rebuild, if it still holds. A match only. |
+| `local_result(cfg, &entry, live_image_id)` | The local record of the last `verify` run for an entry, whatever its verdict, if it still counts. |
+| `result_for(cfg, &resolved)` | `local_result` for the entry of a `Resolved`. `None` unless the entry is fresh. |
+| `trust_state(freshness, result)` | The one function that gives a `TrustState`. `stale` wins, then the verdict of a record that counts, else `unverified`. |
+| `result_json(&mark)` | The JSON of a record with nine keys, as `local_result` in the FFI reply (see [integrate.md](integrate.md#local-verdict)). |
 
 `search` orders hits by fact, not by score: programs with a loader header first, then deployer before third-party,
 then newest first.
@@ -136,11 +141,45 @@ These need a wallet (`Wallet::open(cfg, author)`, with `LEE_WALLET_HOME_DIR` set
 | `register(chain, cfg, sub, &RegisterArgs)`, `update(chain, cfg, sub, &UpdateArgs)` | Send, then read the entry back. Returns a `Receipt { tx, effect }`. |
 | `publish_idl(blobs, bytes)` | Upload the canonical IDL. Returns `(Cid, sha256)`. |
 | `upload_archive(blobs, bytes)` | Upload a source archive as is. |
-| `verify(cfg, chain, blobs, program, &Opts)` | Rebuild from source and compare. Returns a `Report` with a `Verdict`. |
+| `verify(cfg, chain, blobs, program, &Opts)` | Rebuild from source and compare. Returns a `Report` with a `Verdict`. It records the result (see below). |
+| `set_result(cfg, &entry, &Outcome, at_ms)` | Record one result in `verified.json`. Returns `Ok(None)` when the record on file was kept. |
 
 A transaction hash proves nothing on rc3. Read `Receipt::effect`: `Applied`, `NotApplied` or `Unknown`.
 `Verdict` is `Match`, `Mismatch`, `Stale`, `BuildFailed` or `SourceUnavailable`.
 `Match` means the bytecode was built from this source with this builder. It does not mean the source is safe.
+
+### Local results
+
+`verify` records every verdict except `Stale` in `verified.json` (see [verify.md](verify.md)). `Report` has two
+fields for it: `reason: Option<Reason>` (set for a `Mismatch` and for `SourceUnavailable`) and
+`mark: Option<Mark>`, the record this run wrote. `mark` is `None` for `Stale`, and when the record on file was
+kept. `VerifyError` is a struct with `reason: Reason` and `detail: String`. `detail` is free text for the person
+running the command and is never stored.
+
+| Item | What it is |
+|---|---|
+| `TrustState` | `Match`, `Mismatch`, `Stale`, `BuildFailed`, `SourceUnavailable`, `Unverified`. `name()` gives the wire name (`match`, `mismatch`, `stale`, `build-failed`, `source-unavailable`, `unverified`). Unknown text reads as `Unverified`. |
+| `Reason` | A closed list of reason codes (`ImageIdDiffers`, `ElfDiffers`, `NoStorageNode`, `ArchiveNotFound`, `ArchiveHashDiffers`, `ArchiveInvalid`, `GitOff`, `NoSource`, `GitFailed`, `CommitDiffers`, `LocalError`, `Other`). `name()` gives the code, `text()` gives a fixed sentence. `Reason::ALL` lists them. Unknown text reads as `Other`. |
+| `Outcome` | What a run concluded, for `set_result`: `verdict`, `reason`, `rebuilt_image_id`, `elf`. `Outcome::matched(rebuilt)` is a plain match. |
+| `Mark` | One record: `image_id`, `commit`, `builder`, `at_ms`, `claim`, `verdict`, `subject`, `reason`, `rebuilt_image_id`, `elf`, `revision`. |
+| `key(&entry)` | The slot of an entry in the file: `hex(program)`, or `hex(program):hex(author)` for a third-party entry. |
+
+Fields of `Mark`:
+
+| Field | Meaning |
+|---|---|
+| `claim` | Hex of the claim hash for a `match`. Empty for every other verdict, so a client that knows only this field reads "no mark". |
+| `subject` | Hex of the claim hash the run was about. Empty in old files, which means "use `claim`". |
+| `verdict` | A `TrustState`. Old files have none, and read as `Match`. |
+| `reason` | A `Reason`, or absent. |
+| `rebuilt_image_id` | Hex, or absent. Set when the rebuild finished. |
+| `elf` | `true` if the run also compared the deployed bytes. |
+| `revision` | The entry's `revision` at the time of the run. A `build-failed` or `source-unavailable` record lapses when it moves. |
+| `commit`, `builder` | Chain text, cut to 128 characters when written. |
+
+`set_mark` and `local_mark` still exist. `set_mark` records a match and returns an error if a stricter
+`elf-differs` result for the same claim is on file. `local_mark` is `local_result` filtered to a match.
+`stats_with_marks` counts matches, third-party entries included.
 
 ## Errors
 
