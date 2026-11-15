@@ -4,7 +4,7 @@ use super::{id_arg, kind_name, load_config};
 use crate::{NetFlags, Network};
 use clap::Args;
 use registry_sdk::{
-    CtlBlobs, MATCH_MEANS, Opts, Report, RpcChain, Sandbox, SourceOrigin, Verdict, verify,
+    CtlBlobs, MATCH_MEANS, Mark, Opts, Report, RpcChain, Sandbox, SourceOrigin, Verdict, verify,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -56,6 +56,20 @@ fn rerun(c: &Cmd, network: Network, flags: &NetFlags) -> String {
     s
 }
 
+/// Only a match is a "local mark"; any other recorded verdict is a plain result. A record from an
+/// old reader has an empty `claim` for non-matches, so nothing here slices it unchecked.
+fn mark_line(verdict: &Verdict, mark: Option<&Mark>) -> String {
+    match (verdict, mark) {
+        (Verdict::Match, Some(m)) => format!(
+            "local mark    written (claim {})",
+            m.claim.get(..16).unwrap_or(&m.claim)
+        ),
+        (Verdict::Match, None) => "local mark    not written (a stricter result is on file)".into(),
+        (v, Some(_)) => format!("local result  recorded: {}", v.word()),
+        (_, None) => "local result  not recorded".into(),
+    }
+}
+
 fn print(r: &Report, c: &Cmd, network: Network, net: &NetFlags) {
     let e = &r.entry;
     println!("{}", r.verdict.word());
@@ -98,13 +112,7 @@ fn print(r: &Report, c: &Cmd, network: Network, net: &NetFlags) {
     };
     println!("build scripts {}", list(&r.scan.build_scripts));
     println!("proc macros   {}", list(&r.scan.proc_macros));
-    match &r.mark {
-        Some(m) => println!("local mark    written (claim {})", &m.claim[..16]),
-        None if r.verdict == Verdict::Match => {
-            println!("local mark    not written (third-party entry)")
-        }
-        None => println!("local mark    not written"),
-    }
+    println!("{}", mark_line(&r.verdict, r.mark.as_ref()));
     println!("re-run        {}", rerun(c, network, net));
     println!("\n{MATCH_MEANS}");
 }
@@ -146,7 +154,7 @@ pub fn run(c: Cmd, network: Network, as_json: bool, net: &NetFlags) -> Result<Ex
                 "rebuilt_image_id": r.rebuilt_image_id.as_ref().map(hex32), "live_image_id": hex32(&r.live_image_id),
                 "entry_image_id": hex32(&r.entry.image_id), "elf_equal": r.elf_equal,
                 "build_scripts": paths(&r.scan.build_scripts), "proc_macros": paths(&r.scan.proc_macros),
-                "mark_written": r.mark.is_some(), "rerun": rerun(&c, network, net), "note": MATCH_MEANS,
+                "mark_written": r.verdict == Verdict::Match && r.mark.is_some(), "rerun": rerun(&c, network, net), "note": MATCH_MEANS,
             })
         );
     } else {
@@ -157,4 +165,31 @@ pub fn run(c: Cmd, network: Network, as_json: bool, net: &NetFlags) -> Result<Ex
     } else {
         ExitCode::from(1)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mark(verdict: &str, claim: &str) -> Mark {
+        serde_json::from_value(json!({
+            "image_id": "", "commit": "", "builder": "", "at_ms": 0, "claim": claim, "verdict": verdict,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_non_match_record_does_not_panic_the_mark_line() {
+        let m = mark("mismatch", "");
+        let l = mark_line(&Verdict::Mismatch, Some(&m));
+        assert!(
+            l.contains("recorded: Mismatch") && !l.contains("claim"),
+            "{l}"
+        );
+        assert!(mark_line(&Verdict::Stale, None).contains("not recorded"));
+        // a match with a short or empty claim still cannot panic
+        assert!(mark_line(&Verdict::Match, Some(&mark("match", ""))).contains("written"));
+        let full = "ab".repeat(32);
+        assert!(mark_line(&Verdict::Match, Some(&mark("match", &full))).contains(&full[..16]));
+    }
 }
