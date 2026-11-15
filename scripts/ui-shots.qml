@@ -1,5 +1,9 @@
 // Loads the UI view against a mocked core (Main.qml's `mock` hook), walks every screen and state and renders PNGs.
 //   scripts/ui-shots.sh [out dir]
+// Mock ids: pA is a match; "v-<verdict>" gives one of the six verdicts; "v-oldcore" and "v-oldcore-unverified" have no
+// `verdict` and no `local_result` (older core); "v-quantum" has a verdict name this UI does not know; "v-match-cache" is a
+// cache answer; "hostile" is a match with markup in every chain text. List rows: the default list mixes rows with and without
+// the `verdict` key and one unknown name; searching "nokey" returns rows from an older core (no key at all).
 import QtQuick
 
 Item {
@@ -10,6 +14,7 @@ Item {
     property string out: args[2]
     property string tag: args[3]
     property string docs: args[4]
+    property string mode: args[5] || "full"   // full: every screen. matrix: the list and six verdicts, for the narrow widths
 
     readonly property string pA: "7Xb9kQe2mWvRt4Yp8LdN3sHcZu5JfGaVxTq6BkMr1ZkA"
     readonly property string pB: "3RcDf8LmQw2YtHn6VxKp9ZsBe4JaGuTq5MrNb7WkXvEh"
@@ -32,6 +37,7 @@ Item {
             rebuilt_image_id: v === "match" || v === "mismatch" ? hex : null, elf: false, reason: null, reason_text: null }
         if (v === "mismatch") { r.reason = "image-id-differs"; r.reason_text = "The rebuilt image ID differs from the one on chain." }
         if (v === "source-unavailable") { r.reason = "archive-not-found"; r.reason_text = "The storage node did not return the source archive." }
+        if (program === "hostile") { r.commit = "<b>0123456789ab</b><img src='http://127.0.0.1:9/x.png'/>"; r.builder = "<i>builder</i> " + "x".repeat(80) }
         return r
     }
     function mock(method, args, done) {
@@ -39,6 +45,9 @@ Item {
         if (method === "listEntries" || method === "searchEntries") {
             var es = [entry("deployer", pA, "counter", "Alice"), entry("deployer", pB, "guestbook with a long program name", "Bob Labs"), entry("third-party", pB, "guestbook notes", "Carol")]
             es[2].no_program = false
+            var verdicts = ["match", "build-failed", undefined, "quantum", "mismatch"]   // undefined: the key is missing. quantum: an unknown name
+            es.push(entry("deployer", pB, "hello-e2e-1794725817", "Dana"), entry("deployer", pA, "ledger", "Eve"))
+            for (var i = 0; i < es.length; i++) if (args.name !== "nokey" && verdicts[i] !== undefined) es[i].verdict = verdicts[i]
             if (args.name === "zzz") es = []
             if (args.name === "boom") { done("error: sequencer unreachable: connection refused"); return }
             done({ source: { cache_age_secs: 42 }, count: es.length, entries: es })
@@ -46,8 +55,9 @@ Item {
             if (args.program === "nothing") { done({ registered: false, entry: null, kind: null, freshness: "no-program", third_party_count: 0, header_immutable: false, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "no-program", verified: false } }); return }
             if (args.program === "bad") { done("error: sequencer unreachable: connection refused"); return }
             if (args.program === "layout") { done({ registered: false, entry: null, kind: null, freshness: "unknown", third_party_count: 0, header_immutable: false, unsupported_layout: 9, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "unknown", verified: false } }); return }
-            var v = verdictOf(args.program)     // pA and the "v-<verdict>" ids carry a verdict; anything else is unverified with a corrupt IDL
-            var good = v !== "unverified" || args.program === "v-unverified"
+            var old = args.program.indexOf("v-oldcore") === 0      // older core: no verdict, no local_result
+            var v = old ? (args.program === "v-oldcore" ? "match" : "unverified") : args.program === "hostile" ? "match" : verdictOf(args.program)
+            var good = v !== "unverified" && args.program !== "hostile" || args.program === "v-unverified"   // good: the IDL is available
             var e = entry("deployer", args.program, "counter", "Alice")
             var fresh = v === "stale" || args.program === "stale" ? "stale" : args.program === "cached" ? "unknown" : "fresh"
             var idl = good || args.program === "plain" ? { status: "available", idl: idlDoc } : args.program === "stale" ? { status: "unresolvable", reason: "storage node has no such content" } : { status: "parse-error", reason: "expected value at line 1 column 1" }
@@ -58,9 +68,11 @@ Item {
                 e.tags = ["<b>x</b>", "a-tag-with-no-breaks-" + "z".repeat(60)]
                 e.build.builder = "<b>builder</b> " + "x".repeat(80)
             }
-            done({ registered: true, entry: e, kind: "deployer", freshness: fresh, third_party_count: 1, header_immutable: false, unsupported_layout: null,
-                idl: idl, source: args.program === "cached" ? { cache_age_secs: 7300 } : "live",
-                label: { text: "counter", kind: "deployer", freshness: fresh, verified: v === "match", verdict: v }, local_result: localResult(v, args.program) })
+            var lab = { text: "counter", kind: "deployer", freshness: fresh, verified: v === "match" }
+            var reply = { registered: true, entry: e, kind: "deployer", freshness: fresh, third_party_count: 1, header_immutable: false, unsupported_layout: null,
+                idl: idl, source: args.program === "cached" || args.program === "v-match-cache" ? { cache_age_secs: 7300 } : "live", label: lab }
+            if (!old) { lab.verdict = v; reply.local_result = localResult(v, args.program) }
+            done(reply)
         } else if (method === "thirdPartyEntries")
             done({ count: 1, entries: [entry("third-party", args.program, "counter notes", "Carol")] })
         else if (method === "getConfig")
@@ -97,7 +109,7 @@ Item {
     function search(q) { var t = find(view, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined }); if (t) t.text = q }
     function go(sel, v) { return function () { view.view = v || "registry"; view.selected = sel } }
     readonly property int tall: 1900
-    readonly property var plan: [
+    readonly property var full: [
         ["01-list", 800, "01-search", function () { search(""); go("")() }],
         ["02-list-empty", 800, "", function () { search("zzz") }],
         ["03-list-error", 800, "", function () { search("boom") }],
@@ -110,6 +122,12 @@ Item {
         ["06d-entry-source-unavailable", tall, "", go("v-source-unavailable")],
         ["06e-entry-unverified", tall, "", go("v-unverified")],
         ["06f-entry-stale-verdict", tall, "", go("v-stale")],
+        ["06g-entry-old-core-match", tall, "", go("v-oldcore")],
+        ["06h-entry-old-core-unverified", tall, "", go("v-oldcore-unverified")],
+        ["06i-entry-unknown-verdict", tall, "", go("v-quantum")],
+        ["06j-entry-match-cache", tall, "", go("v-match-cache")],
+        ["06k-entry-fold-600", 600, "", go("v-mismatch")],      // the verdict must be in view with no scrolling
+        ["06l-list-old-core", 800, "", function () { search("nokey"); go("")() }],
         ["07-entry-cached-unknown", tall, "", go("cached")],
         ["08-entry-hostile-text", tall, "", go("hostile")],
         ["09-entry-loading", 800, "", go("slow")],
@@ -119,6 +137,18 @@ Item {
         ["13-settings", 1200, "05-settings", go("", "settings")],
         ["14-about", 1500, "06-about", go("", "about")]
     ]
+    // matrix: the list and the six verdicts, shot at 360, 560, 720 and 1000 px wide (360 only has to not break).
+    readonly property int mtall: width < 600 ? 2700 : 2100
+    readonly property var matrix: [
+        ["list", 900, "", function () { search(""); go("")() }],
+        ["entry-match", mtall, "", go("v-match")],
+        ["entry-mismatch", mtall, "", go("v-mismatch")],
+        ["entry-stale", mtall, "", go("v-stale")],
+        ["entry-build-failed", mtall, "", go("v-build-failed")],
+        ["entry-source-unavailable", mtall, "", go("v-source-unavailable")],
+        ["entry-unverified", mtall, "", go("v-unverified")]
+    ]
+    readonly property var plan: mode === "matrix" ? matrix : full
     property int at: 0
     function shot() {
         var st = plan[at++]
