@@ -23,7 +23,10 @@ pub use disclosure::{DISCLOSURES, announce, host_of};
 pub mod stats;
 pub use stats::{Stats, parse_exclude, stats, stats_with_marks};
 pub mod marks;
-pub use marks::{Mark, is_trusted, local_mark, set_mark};
+pub use marks::{
+    Mark, Outcome, Reason, TrustState, is_trusted, key, local_mark, local_result, result_json,
+    set_mark, set_result, trust_state,
+};
 pub mod storage;
 pub use storage::{
     BlobError, Blobs, Cid, CtlBlobs, MemBlobs, Pinned, canonical_json, idl_sha256, pin_entry,
