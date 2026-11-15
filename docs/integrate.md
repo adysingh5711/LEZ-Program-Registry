@@ -287,18 +287,40 @@ Tested:
   portable bundle, which contains `Main.qml` and `Resolve.qml`. `examples/integration-module/check.qml` (run by
   `scripts/ui-shots.sh`) types an ID into `Main.qml` and checks the mocked answer on screen.
 - `qmllint` 6.9.2 on both QML files reports only style notes. `Resolve.qml` has one: it calls `mock` as a `var` property.
-- Basecamp 0.3.2 (the macOS release app), on the local stack. Both portable `.lgx` files installed through
-  Package Manager, Install Local Package: `lez_registry` first, then `lez_registry_ui`. The app opened the UI and loaded
-  `lez_registry` with it. In the UI: Settings saved the sequencer URL and the registry ID. The list showed every entry
-  from the chain. A name search found its entry. An entry opened with "Current, read live" and "IDL available", and
-  the IDL text came through the app's own `storage_module`. To make that node reach a local storage node, put a
-  `bootstrap-node` entry (the local node's SPR) in `$HOME/.logos_storage/config.json` before you start Basecamp.
+- Basecamp 0.3.2 (the macOS release app), on the local stack, with the `lez_registry` and `lez_registry_ui` builds
+  of 2026-11-15. Both portable `.lgx` files installed through Package Manager, Install Local Package: `lez_registry`
+  first, then `lez_registry_ui`, and later a reinstall of the UI. The app ran in its own `--user-dir` and `HOME`,
+  with its own storage node. Seen in the app:
+  - Settings: the fresh form, unsaved changes, and "Saved". The config file had the values afterwards.
+  - The list read live from the chain, with the trust column. Rows showed four verdicts read from a real
+    `verified.json` (written by `lez-registry verify`): "Verified match", "Does not match" (a third-party entry),
+    "Source unavailable" and "Not verified". "Verified here" was offered and filtered to the match. "Deployer
+    only", "Has IDL", Clear, and a search by name and by tag worked.
+  - Entry pages for a match, a recorded failure (source unavailable, with its reason) and a not-verified entry.
+    "IDL available" with the IDL text read through the app's own `storage_module`. "IDL unavailable" for a CID that
+    no node holds and for a hash mismatch, with the metadata still shown.
+  - A third-party entry opened from "Other descriptions" showed its own verdict ("Does not match"), not the
+    deployer's ("Source unavailable").
+  - An entry whose name, description, author label and tag hold HTML tags showed them as plain text.
+  - With the storage node stopped, the entry kept its metadata and said "IDL unavailable" with the reason.
+  - A wrong sequencer URL: the list fell back to the local index ("Not live", verdicts "on file"), a failed
+    Refresh kept the rows and said so, and with no index the error panel said "Cannot reach the sequencer".
+  - Refresh from the chain, and window sizes from 800 px (the app's minimum) to 1472 px: the single pane with
+    "Back to list" and the split list and entry.
+  - Three defects found there are fixed: the list did not reload after Settings were saved, an entry opened at the
+    old scroll offset, and a filter chip that turned on moved the next chip. The IDL chip is now "Has IDL",
+    because rows carry the CID and not whether the file can be fetched.
+  To make the app's storage node reach a local storage node, put a `bootstrap-node` entry (the local node's SPR) in
+  `$HOME/.logos_storage/config.json` before you start Basecamp.
 
 Not tested:
 
-- The six verdicts against a live stack, or in Basecamp. No Basecamp run has read a failure record, and the
-  Core Module is assumed to read the same `verified.json` folder as the CLI. The mocked core in `check.qml` has not
-  been given the new `label.verdict` and `local_result` fields.
+- Stale and build failed in Basecamp. The other four verdicts were seen there. The Core Module read the
+  `verified.json` in its own config folder (`$XDG_CONFIG_HOME/lez-registry/`), copied there from the CLI run.
+- The compact layout (panel under 560 px) in Basecamp: the app window does not go below 800 px.
+- Keyboard use inside Basecamp. Synthetic key events reached the UI, but Tab order and shortcuts were checked
+  only offscreen (`scripts/ui-keys.qml`).
+- The mocked core in `check.qml` has not been given the new `label.verdict` and `local_result` fields.
 - `Resolve.qml` does not show `label.verdict` yet. It still reads `label.verified` and shows a line only for a match, so a failure
   shows no line at all. Follow the rules in [Local verdict](#local-verdict) in your own app.
 - `examples/integration-module` against a running stack and the real `lez_registry` module in Basecamp or `logoscore`.

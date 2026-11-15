@@ -17,6 +17,10 @@ is the window width minus 96 px (the sidebar and the margins). The module cannot
 | 1600 px, the launch size | about 1504 px |
 | larger or maximised | wider. There is no upper limit |
 
+Seen in Basecamp 0.3.2 on macOS: the window does not go below 800 px, so the panel is never under about 704 px
+there, and the compact layout (under 560 px) appears only in the offscreen harness. The split layout and the
+single-pane layout with "Back to list" were both seen in the app.
+
 Design target: about 700 to 1500 px and wider, with a maximum content width so that lines stay short on
 a large display. The panel is narrower only in a hidden developer grid of Basecamp (two or three
 modules side by side). That is not a normal case: a narrower panel must not break, and it is not a
