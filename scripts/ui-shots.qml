@@ -60,6 +60,7 @@ Item {
         } else if (method === "resolveProgram") {
             if (args.program === "nothing") { done({ registered: false, entry: null, kind: null, freshness: "no-program", third_party_count: 0, header_immutable: false, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "no-program", verified: false } }); return }
             if (args.program === "nourl") { done("error: no sequencer URL is set: set sequencer_url (Settings in the app, `lez-registry config` in the CLI)"); return }
+            if (args.program.indexOf("tponly") === 0) { done({ registered: false, entry: null, kind: null, freshness: "unknown", third_party_count: 2, header_immutable: true, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "unknown", verified: false } }); return }   // third-party entries only
             if (args.program === "bad") { done("error: sequencer unreachable: connection refused"); return }
             if (args.program === "layout") { done({ registered: false, entry: null, kind: null, freshness: "unknown", third_party_count: 0, header_immutable: false, unsupported_layout: 9, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "unknown", verified: false } }); return }
             var old = args.program.indexOf("v-oldcore") === 0      // older core: no verdict, no local_result
@@ -87,8 +88,12 @@ Item {
             var tv = args.program === "v-mismatch" ? "match" : args.program === "v-stale" ? "stale" : "unverified"
             var tr = localResult(tv, args.program)
             done({ mark: tv === "match" ? { image_id: tr.image_id, commit: tr.commit, builder: tr.builder, at_ms: tr.at_ms } : null, verdict: tv, result: tr })
-        } else if (method === "thirdPartyEntries")
-            done({ count: 1, entries: [entry("third-party", args.program, "counter notes", "Carol")] })
+        } else if (method === "thirdPartyEntries") {
+            if (args.program === "tponly-bad") { done("error: sequencer unreachable: connection refused"); return }
+            var tps = [entry("third-party", args.program, "counter notes", "Carol")]
+            if (args.program === "tponly") tps.push(entry("third-party", args.program, "counter docs", "Dave"))
+            done({ count: tps.length, entries: tps })
+        }
         else if (method === "getConfig")
             done({ config: cfgFresh ? freshCfg : cfg, config_path: "/home/user/.config/lez-registry/config.json" })
         else if (method === "setConfig") {
@@ -174,6 +179,8 @@ Item {
         ["10c-entry-idl-hash-mismatch", tall, "", go("idl-hash")],
         ["11-entry-no-entry", 800, "", go("nothing")],
         ["12-entry-unsupported-layout", 800, "", go("layout")],
+        ["11b-entry-third-party-only", tall, "", go("tponly")],   // no deployer entry: Carol's entry opens, banner says so
+        ["11c-entry-third-party-only-unread", 800, "", go("tponly-bad")],   // the third-party entries could not be read
         ["13-settings", 1200, "05-settings", go("", "settings")],
         ["13b-settings-fresh", 1200, "", fresh(true)],     // nothing set: hints in italic plus "Not set" lines
         ["13c-settings-dirty", 1200, "", function () { fresh(false)(); typeInto("Sequencer URL", "http://127.0.0.1:3041") }],   // "Unsaved changes"
@@ -199,6 +206,7 @@ Item {
         ["entry-match-cache", mtall, "", go("v-match-cache")],   // neutral plate: "Match on file, not checked live", no toothed seal
         ["entry-third-party", mtall, "", third("v-match")],
         ["entry-third-party-own", mtall, "", third("v-mismatch")],
+        ["entry-third-party-only", mtall, "", go("tponly")],
         ["entry-third-party-old-core", mtall, "", third("tp-oldcore")],
         ["settings-fresh", 1500, "", fresh(true)],
         ["settings-dirty", 1500, "", function () { fresh(false)(); typeInto("Sequencer URL", "http://127.0.0.1:3041") }],

@@ -112,7 +112,8 @@ Rectangle {
             }
         }
         Rule {}
-        CopyBlock { theme: pl.theme; width: parent.width; command: "lez-registry verify " + pl.program + (pl.third ? " --third-party " + pl.entry.author : "") }
+        // (resolved.entry, not `entry`, in the command: that binding may lag `third` for one pass)
+        CopyBlock { theme: pl.theme; width: parent.width; command: "lez-registry verify " + pl.program + (pl.third ? " --third-party " + pl.resolved.entry.author : "") }
         Text {
             width: parent.width
             text: "Verification rebuilds the program from its source with the CLI. A match proves the source builds to the image the loader holds. It does not prove the code is safe."

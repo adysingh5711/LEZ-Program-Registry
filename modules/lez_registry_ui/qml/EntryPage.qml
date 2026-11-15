@@ -64,14 +64,20 @@ Item {
             loading = false
             if (typeof r === "string") { error = r; return }
             resolved = r
+            // Only third-party entries describe this program (no deployer entry): the pane stays loading until they are read,
+            // then opens the first, so the list row never leads to a dead end.
+            var only = !r.entry && r.third_party_count > 0 && typeof r.unsupported_layout !== "number"
+            if (only) loading = true
             if (r.third_party_count > 0)
                 core("thirdPartyEntries", { program: program }, function (t) {
-                    if (mine === seq && typeof t !== "string") thirdParty = t.entries || []
+                    if (mine !== seq) return
+                    if (typeof t !== "string") thirdParty = t.entries || []
+                    if (only) { loading = false; if (thirdParty.length > 0) viewing = thirdParty[0] }
                 })
         })
     }
     onProgramChanged: load()
-    Keys.onEscapePressed: if (viewing) viewing = null; else if (showBack) back()
+    Keys.onEscapePressed: if (viewing && resolved && resolved.entry) viewing = null; else if (showBack) back()
 
     // A focused control below the fold scrolls into view (a Flickable does not do this by itself).
     function reveal(item) {
@@ -107,8 +113,10 @@ Item {
         visible: p.program === "" || (!p.loading && p.error === "" && p.resolved !== null && p.entry === null && !p.layoutBad)
         theme: p.theme
         anchors.fill: parent
-        title: p.program === "" ? "Choose a program" : "No registry entry"
+        readonly property int others: p.resolved ? p.resolved.third_party_count : 0   // > 0 here only when they could not be read
+        title: p.program === "" ? "Choose a program" : others > 0 ? "No deployer entry" : "No registry entry"
         line: p.program === "" ? "Its entry, source and build details appear here."
+            : others > 0 ? "No deployer entry exists for this program ID. " + others + " third-party " + (others === 1 ? "entry describes" : "entries describe") + " it, but they could not be read."
             : "Nothing is registered for this program ID. Anyone may add a third-party entry."
     }
 
@@ -172,6 +180,14 @@ Item {
                             wrapMode: Text.Wrap
                             color: theme.text; font.pixelSize: theme.sizeBody
                         }
+                    }
+                    Text {   // no deployer entry: say so, and why this entry is the one open
+                        visible: p.resolved !== null && p.resolved.entry === null
+                        width: bannerCol.width
+                        text: p.resolved && p.resolved.entry === null ? "No deployer entry exists for this program ID. " + p.resolved.third_party_count + " third-party "
+                            + (p.resolved.third_party_count === 1 ? "entry describes" : "entries describe") + " it. This is the first; the others are under Other descriptions." : ""
+                        wrapMode: Text.Wrap
+                        color: theme.textMuted; font.pixelSize: theme.sizeBody
                     }
                     Action {
                         visible: p.resolved !== null && p.resolved.entry !== null

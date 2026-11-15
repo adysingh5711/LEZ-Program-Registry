@@ -25,8 +25,9 @@ Item {
         // Carol's entry has its own record: a mismatch. Never the deployer's match.
         if (method === "localMark") { if (tpFail || args.author === undefined) done(tpFail ? "error: unknown method `localMark`" : { mark: null, verdict: "match", result: null }); else done({ mark: null, verdict: "mismatch", result: null }); win.marks.push(args); return }
         if (method === "getConfig") { done({ config: { sequencer_url: "http://x", storage_ctl: null, storage_ctl_dir: null, registry_id: "r", allow_git: false, allow_crates_io: true, allow_image_pull: false, trusted_publishers: [] }, config_path: "/x" }); return }
+        if (method === "resolveProgram" && args.program === "tponly") { done({ registered: false, entry: null, kind: null, freshness: "unknown", third_party_count: 2, header_immutable: true, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "unknown", verified: false } }); return }
         if (method === "resolveProgram") { done(reply()); return }
-        if (method === "thirdPartyEntries") { done({ count: 1, entries: [entry("third-party", "Carol")] }); return }
+        if (method === "thirdPartyEntries") { done({ count: 2, entries: [entry("third-party", "Carol"), entry("third-party", "Dave")] }); return }
         if (method !== "listEntries" && method !== "searchEntries") { done("error: no"); return }
         if (args.name === "tp") { done({ source: "live", count: 1, entries: [{ kind: "third-party", program: "p0", author: "a", name: "n0 notes", version: "1", author_label: "Carol", idl_cid: "x", verdict: "unverified" }] }); return }
         var es = []
@@ -122,6 +123,22 @@ Item {
             compare(sp.shown.length, 4); compare(sp.selectedRow, 0)
             row = find(sp, function (c) { return c.row !== undefined && c.row.program === "p0" })
             compare(row.verdict, "match")
+        }
+        // A program with third-party entries only (resolve: entry null, third_party_count 2) opens the first, never "Nothing is registered".
+        function test_zzz_third_party_only() {
+            m.selected = "tponly"
+            wait(700)
+            var ep = find(m, function (c) { return c.viewing !== undefined && c.showBack !== undefined })
+            verify(ep.viewing !== null); compare(ep.viewing.author_label, "Carol")
+            compare(ep.entry.author_label, "Carol")
+            var banner = find(ep, function (c) { return c.objectName === "thirdPartyBanner" })
+            verify(banner.visible)
+            var plate = find(ep, function (c) { return c.objectName === "trustPlate" })
+            verify(plate.third); compare(plate.verdict, "mismatch")   // its own localMark, there is no deployer verdict
+            var es = find(ep, function (c) { return c.title !== undefined && c.line !== undefined })
+            verify(!es.visible)
+            keyClick(Qt.Key_Escape)   // no deployer entry to go back to: the third-party entry stays open
+            compare(ep.viewing.author_label, "Carol")
         }
     }
 }

@@ -322,7 +322,7 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
      text dashes and the outline of the plate with "Reading the chain" inside. The detail uses the same x, width
      and top as the real page, so the layout does not jump. No spinner, no shimmer.
    - Empty (`EmptyState`): the lattice with an h1 title and one muted line, no illustration. "No entries yet", "No
-     entry matches", "No entry matches these filters" (with a Clear filters button), "Choose a program", "No registry entry".
+     entry matches", "No entry matches these filters" (with a Clear filters button), "Choose a program", "No registry entry" (a count of 0 third-party entries). A program with third-party entries only has no deployer entry: the first of them opens under the third-party banner, which also says that no deployer entry exists and how many third-party entries describe the program. If those cannot be read, the pane says so ("No deployer entry").
    - Error (`ErrorPanel`): an `info` bar-and-dot mark, a serif title ("Cannot reach the sequencer", "No sequencer
      URL is set", "The registry could not be read"), a plain sentence, then the core's own text second, in the data face
      in a selectable `raised` block. Buttons: Retry and Open Settings (Open Settings is the primary one when no URL is
