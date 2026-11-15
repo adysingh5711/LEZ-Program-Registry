@@ -589,3 +589,75 @@ Effect on work items:
   implements `registry_sdk::Blobs` and is passed to `registry_ffi::dispatch`.
   ADR-15 is unchanged in substance.
 - P4-05 and P5-13: use the funnel above.
+
+## Local verify results (2026-11-15)
+
+### ADR-26 The mark file keeps the last verify result, not only a match
+
+Context: the UI must tell six states apart: match, mismatch, stale, build
+failed, source unavailable and not verified. `verified.json` held a record
+only after a match of a deployer entry (ADR-19). So a mismatch found
+yesterday looked the same as "nobody tried".
+
+| Option | Verdict |
+|---|---|
+| A. Keep matches only | Rejected. A known mismatch shows as "not verified" |
+| B. Rebuild on demand in the UI | Rejected. A rebuild takes minutes and needs Docker. The Core Module is read-only (ADR-12) |
+| C. A second file for failed runs | Rejected. Two files need an order rule, and two writes are not atomic together |
+| D. One record per entry in the same file, with the verdict in it | **Chosen** |
+
+Decision:
+
+- What is kept. `verify` writes one record per entry for `match`,
+  `mismatch`, `build-failed` and `source-unavailable`. `Stale` is not
+  written. It is a live fact: each lookup reads it from the chain.
+- Key. The file stays `{registry: {key: record}}`. The key of a deployer
+  entry is the program id, as before. The key of a third-party entry is
+  `program:author`. A third-party result has its own slot, so a third-party
+  match is now kept too.
+- Old files. A record with no `verdict` field is a match, because the old
+  writer wrote nothing else. There is no migration.
+- Old clients. An older client knows only the `claim` field. A record that
+  is not a match leaves `claim` empty and holds the hash in `subject`. So an
+  older client reads "no mark" and never a match.
+- A record counts by the rule of ADR-19: the live entry gives the same claim
+  hash, and the live loader header has the image id of the entry. An edit of
+  the name, the description, the tags or the IDL keeps the claim, so a match
+  or a mismatch stays.
+- A failed build and an unavailable source conclude nothing. They describe
+  one attempt. They also lapse on any update of the entry (its `revision`),
+  because the author can repair the source location that way.
+- A record that does not count is ignored. It is not deleted.
+- Which run wins. A new run replaces the record. There are two exceptions
+  for the same claim. A run that concludes nothing does not replace a match
+  or a mismatch. A match without `--elf` does not replace "the deployed
+  bytes differ". Without these, an author who takes the source offline turns
+  a recorded mismatch into a neutral state.
+- State order: stale (live), then the record that counts, then not verified.
+  One SDK function gives the state. No client computes it again.
+- Replies. `resolveProgram` gains `label.verdict` (six names) and
+  `local_result` (the details, or `null`). `localMark` gains `verdict` and
+  `result`, and takes an optional `author` for a third-party entry.
+  `label.verified` and the `mark` of `localMark` keep their meaning: set
+  only for a current match. The ten methods and the `.lidl` do not change
+  (ADR-12, ADR-14).
+- Unknown values. A client that finds no `label.verdict` uses
+  `label.verified`. A client that finds a name it does not know shows "not
+  verified". Nothing defaults to a match.
+- Reasons. A record stores a reason as a code from a closed list. The
+  sentence for each code is fixed text in the SDK. No error message, path,
+  URL or log text is stored or sent to the UI. The CLI prints the build log
+  path at run time only.
+- Trust rule. A local verdict is a fact about this machine. It is never
+  written to the chain and never sent anywhere. The seal, `label.verified`
+  and exit code 0 are for a match only.
+
+Consequences:
+
+- A user who found a mismatch sees it again in the UI and in `show`.
+- `verified.json` now holds failed runs too. It holds public chain values, a
+  hash, a code and the local time of the run.
+- Known limit: `build-failed` has no reason code yet. The build step returns
+  free text, and free text is not stored.
+- Not changed: `setLocalMark` still writes a match on the word of the
+  caller. The UI does not call it.
