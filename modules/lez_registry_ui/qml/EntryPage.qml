@@ -18,12 +18,36 @@ Item {
     property string error: ""
     property int seq: 0
     property var viewing: null            // a third-party entry opened from "Other descriptions", or null for the deployer's
-    // The reply the plate and the IDL show: with a third-party entry open, its kind and entry replace the deployer's;
-    // the verdict and freshness are facts about the program, so they stay. The IDL was read for the deployer's entry only.
-    readonly property var shown: !resolved || !viewing ? resolved
-        : Object.assign({}, resolved, { entry: viewing, kind: "third-party", idl: { status: "not-configured", reason: "not read for a third-party entry" } })
+    // The reply the plate and the IDL show. With a third-party entry open nothing of the deployer's reply is kept except the
+    // fact that the program has a header: the verdict comes from `localMark` with the entry's author (ADR-26, key program:author,
+    // read live), the IDL was not read (a third-party entry in `thirdPartyEntries` carries idl_cid and idl_sha256, never a status),
+    // and freshness is only known when the core says the verdict is stale.
+    property var tpMark: null             // localMark reply { mark, verdict, result } for the open third-party entry
+    property bool tpFailed: false         // localMark could not answer (older core, or an error): nothing was checked
+    property int tpSeq: 0
+    function loadMark() {
+        tpMark = null
+        tpFailed = false
+        if (!viewing) return
+        var mine = ++tpSeq
+        core("localMark", { program: viewing.program, author: viewing.author }, function (r) {
+            if (mine !== tpSeq) return
+            if (typeof r === "string" || !r || typeof r.verdict !== "string") tpFailed = true
+            else tpMark = r
+        })
+    }
+    onViewingChanged: loadMark()
+    readonly property var shown: !resolved || !viewing ? resolved : {
+        registered: resolved.registered, entry: viewing, kind: "third-party", source: "live", thirdPartyView: true,
+        checked: tpMark !== null, pending: tpMark === null && !tpFailed,
+        freshness: tpMark !== null && tpMark.verdict === "stale" ? "stale" : "unchecked",
+        idl: { status: "not-checked" },
+        label: tpMark !== null ? { text: "", kind: "third-party", freshness: "unchecked", verified: tpMark.verdict === "match", verdict: tpMark.verdict } : null,
+        local_result: tpMark !== null ? tpMark.result : null }
     readonly property var entry: viewing ? viewing : resolved ? resolved.entry : null
-    readonly property string trust: entry && !loading ? plate.verdict : ""   // the open entry's verdict ("" until it is read)
+    // The deployer's verdict for the list row of the open program ("" until read). A third-party entry has its own verdict on the
+    // plate only: the row of the program keeps its own.
+    readonly property string trust: entry && !loading && !viewing ? plate.verdict : ""
 
     function stamp(ms) { return ms ? new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "" }
     function load() {
@@ -198,7 +222,7 @@ Item {
                 wrapMode: Text.Wrap
             }
 
-            TrustPlate { id: plate; theme: p.theme; width: parent.width; resolved: p.shown; program: p.program }
+            TrustPlate { id: plate; objectName: "trustPlate"; theme: p.theme; width: parent.width; resolved: p.shown; program: p.program }
 
             Text { text: "Interface (IDL)"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
             IdlPanel { theme: p.theme; width: parent.width; idl: p.shown ? p.shown.idl : null }

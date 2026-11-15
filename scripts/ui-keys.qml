@@ -17,9 +17,13 @@ Item {
     function reply() {
         return { registered: true, entry: entry("deployer", "Alice"), kind: "deployer", freshness: "fresh", third_party_count: 1, header_immutable: false,
             unsupported_layout: null, idl: { status: "available", idl: { name: "n0", instructions: [] } }, source: "live",
-            label: { text: "n0", kind: "deployer", freshness: "fresh", verified: false, verdict: "unverified" } }
+            label: { text: "n0", kind: "deployer", freshness: "fresh", verified: true, verdict: "match" } }   // the deployer's verdict: a match
     }
+    property bool tpFail: false
+    property var marks: []
     function mock(method, args, done) {
+        // Carol's entry has its own record: a mismatch. Never the deployer's match.
+        if (method === "localMark") { if (tpFail || args.author === undefined) done(tpFail ? "error: unknown method `localMark`" : { mark: null, verdict: "match", result: null }); else done({ mark: null, verdict: "mismatch", result: null }); win.marks.push(args); return }
         if (method === "getConfig") { done({ config: { sequencer_url: "http://x", storage_ctl: null, storage_ctl_dir: null, registry_id: "r", allow_git: false, allow_crates_io: true, allow_image_pull: false, trusted_publishers: [] }, config_path: "/x" }); return }
         if (method === "resolveProgram") { done(reply()); return }
         if (method === "thirdPartyEntries") { done({ count: 1, entries: [entry("third-party", "Carol")] }); return }
@@ -78,9 +82,25 @@ Item {
             var banner = find(ep, function (c) { return c.objectName === "thirdPartyBanner" })
             verify(banner.visible)
             compare(banner.said, "by Carol, who did not deploy this program")
+            // Trust: the plate shows the verdict of THAT entry (localMark with its author), never the deployer's match.
+            var plate = find(ep, function (c) { return c.objectName === "trustPlate" })
+            var tl = find(plate, function (c) { return c.sentence !== undefined })
+            compare(win.marks[win.marks.length - 1].author, "9QmZx3LdKe7RtVw2YpHn5BsJcUf4GaXq8TrNk6MbWvEs")
+            compare(plate.verdict, "mismatch"); compare(tl.title, "Does not match")
+            verify(plate.third); compare(ep.trust, "")   // the list row of the program keeps its own verdict
+            compare(find(ep, function (c) { return c.unchecked !== undefined && c.expanded !== undefined }).unchecked, true)   // IdlPanel: not checked
             keyClick(Qt.Key_Escape)
             compare(ep.viewing, null)
             verify(!banner.visible)
+            compare(plate.verdict, "match"); verify(!plate.third); compare(ep.trust, "match")
+            // A core that cannot answer for an author: unverified, and the plain sentence that nothing was checked. Never the deployer's match.
+            win.tpFail = true
+            row.forceActiveFocus(); keyClick(Qt.Key_Return)
+            wait(100)
+            compare(plate.verdict, "unverified"); verify(!plate.checked)
+            verify(tl.sentence.indexOf("Nothing was checked for this author's entry") === 0)
+            keyClick(Qt.Key_Escape)
+            win.tpFail = false
         }
     }
 }

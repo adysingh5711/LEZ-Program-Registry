@@ -2,7 +2,7 @@
 //   scripts/ui-shots.sh [out dir]
 // Mock ids: pA is a match; "v-<verdict>" gives one of the six verdicts; "v-oldcore" and "v-oldcore-unverified" have no
 // `verdict` and no `local_result` (older core); "v-quantum" has a verdict name this UI does not know; "v-match-cache" is a
-// cache answer; "hostile" is a match with markup in every chain text. List rows: the default list mixes rows with and without
+// cache answer; "tp-oldcore" is an entry whose third-party view gets no answer from localMark; "hostile" is a match with markup in every chain text. List rows: the default list mixes rows with and without
 // the `verdict` key and one unknown name; searching "nokey" returns rows from an older core (no key at all); searching "cache" returns a cache answer (the other lists are live).
 import QtQuick
 
@@ -75,6 +75,13 @@ Item {
                 idl: idl, source: args.program === "cached" || args.program === "v-match-cache" ? { cache_age_secs: 7300 } : "live", label: lab }
             if (!old) { lab.verdict = v; reply.local_result = localResult(v, args.program) }
             done(reply)
+        } else if (method === "localMark") {   // docs/integrate.md "Local verdict": { mark, verdict, result }, key program:author when `author` is given
+            if (args.author === undefined) { done({ mark: null, verdict: verdictOf(args.program), result: localResult(verdictOf(args.program), args.program) }); return }
+            if (args.program === "tp-oldcore") { done("error: unknown method `localMark`"); return }   // a core that cannot answer for an author
+            // The third-party entry has its own record, never the deployer's: v-match is unverified for Carol, v-mismatch is a match, v-stale is stale
+            var tv = args.program === "v-mismatch" ? "match" : args.program === "v-stale" ? "stale" : "unverified"
+            var tr = localResult(tv, args.program)
+            done({ mark: tv === "match" ? { image_id: tr.image_id, commit: tr.commit, builder: tr.builder, at_ms: tr.at_ms } : null, verdict: tv, result: tr })
         } else if (method === "thirdPartyEntries")
             done({ count: 1, entries: [entry("third-party", args.program, "counter notes", "Carol")] })
         else if (method === "getConfig")
@@ -135,6 +142,9 @@ Item {
         ["06j-entry-match-cache", tall, "", go("v-match-cache")],
         ["06k-entry-fold-600", 600, "", go("v-mismatch")],      // the verdict must be in view with no scrolling
         ["06m-entry-third-party", tall, "", third("v-match")],   // banner "by Carol, who did not deploy this program"
+        ["06n-entry-third-party-own-match", tall, "", third("v-mismatch")],   // deployer: mismatch. Carol's entry: match
+        ["06o-entry-third-party-stale", tall, "", third("v-stale")],         // deployer and entry: stale
+        ["06p-entry-third-party-old-core", tall, "", third("tp-oldcore")],   // localMark cannot answer: unverified, nothing checked
         ["06l-list-old-core", 800, "", function () { search("nokey"); go("")() }],
         ["07-entry-cached-unknown", tall, "", go("cached")],
         ["08-entry-hostile-text", tall, "", go("hostile")],
@@ -161,6 +171,8 @@ Item {
         ["entry-source-unavailable", mtall, "", go("v-source-unavailable")],
         ["entry-unverified", mtall, "", go("v-unverified")],
         ["entry-third-party", mtall, "", third("v-match")],
+        ["entry-third-party-own", mtall, "", third("v-mismatch")],
+        ["entry-third-party-old-core", mtall, "", third("tp-oldcore")],
         ["entry-long-id", mtall, "", go(pA)],   // a real 44-char program ID: verify command and ID fields break evenly
         ["list-focus", 900, "", function () { search(""); go("")(); focusList() }]   // last: keyboard focus ring on the current row
     ]

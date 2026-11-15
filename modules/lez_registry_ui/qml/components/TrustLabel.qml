@@ -11,6 +11,9 @@ Item {
     required property QtObject theme
     property var label: null
     property var result: null
+    property bool third: false              // the entry is a third party's: the sentences say "this author's entry"
+    property bool checked: true             // false: the core could not give a verdict for this entry (nothing was checked)
+    property bool pending: false            // the verdict is still being read
     property bool compact: false            // narrow plate: the sentence moves under the seal
     readonly property string verdict: {
         if (!label) return "unverified"
@@ -22,11 +25,13 @@ Item {
         "match": "Verified match", "mismatch": "Does not match", "stale": "Stale", "build-failed": "Build failed",
         "source-unavailable": "Source unavailable", "unverified": "Not verified on this machine"
     })
-    readonly property string title: titles[verdict]
+    readonly property string title: pending ? "Reading this entry" : titles[verdict]
     readonly property color tone: seal.cur.tone
     readonly property string when: result && result.at_ms ? new Date(result.at_ms).toISOString().slice(0, 16).replace("T", " ") + " UTC" : ""
     readonly property string why: result && result.reason_text ? result.reason_text + " " : ""
     readonly property string sentence: {
+        if (pending) return "Reading the verdict recorded on this machine for this author's entry."
+        if (!checked) return "Nothing was checked for this author's entry: the core gave no verdict for it. Run the command below to check."
         var run = when !== "" ? " on " + when : ""
         switch (verdict) {
         case "match":
@@ -44,7 +49,8 @@ Item {
             return "The source could not be fetched on this machine" + run + ", so nothing is concluded about the program. " + why
                 + "Check Settings, network use, then run the command below again."
         }
-        return "Nobody has rebuilt this program on this machine yet. Run the command below to check."
+        return third ? "Nobody has rebuilt this author's entry on this machine yet. Run the command below to check."
+            : "Nobody has rebuilt this program on this machine yet. Run the command below to check."
     }
     implicitHeight: compact ? sealSlot.height + theme.s3 + words.height : Math.max(sealSlot.height, head.height + theme.s1 + words.height)
     Accessible.role: Accessible.StaticText

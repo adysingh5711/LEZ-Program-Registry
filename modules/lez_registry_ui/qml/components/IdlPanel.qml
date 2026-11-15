@@ -8,11 +8,12 @@ Item {
     property var idl: null
     property bool expanded: false
     readonly property bool available: idl !== null && idl.status === "available"
+    readonly property bool unchecked: idl !== null && idl.status === "not-checked"   // a third-party entry: its IDL was not read
     readonly property string reason: !idl ? "no reply" : idl.reason ? idl.reason : idl.status
     readonly property int collapsedMax: 320
     implicitHeight: available ? view.height : gone.height
     Accessible.role: Accessible.StaticText
-    Accessible.name: available ? "IDL" : "IDL unavailable (" + reason + ")"
+    Accessible.name: available ? "IDL" : unchecked ? "IDL not checked for this entry" : "IDL unavailable (" + reason + ")"
 
     // Available: formatted JSON as plain text, collapsed past collapsedMax with an explicit control.
     Column {
@@ -69,7 +70,7 @@ Item {
         id: gone
         visible: !ip.available
         width: parent.width
-        height: 128
+        height: Math.max(128, goneCol.height + 2 * theme.s4)
         radius: theme.radius
         color: theme.raised
         border.width: 1
@@ -77,6 +78,7 @@ Item {
         clip: true
         Image { anchors.fill: parent; source: ip.theme.patternLattice; fillMode: Image.Tile; opacity: ip.theme.patternEmpty }
         Column {
+            id: goneCol
             anchors.centerIn: parent
             width: parent.width - 2 * theme.s5
             spacing: theme.s2
@@ -84,16 +86,16 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: theme.s2
                 Mark { theme: ip.theme; variant: "dash"; tone: theme.info; size: 18; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: "IDL unavailable"; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
+                Text { text: ip.unchecked ? "Not checked for this entry" : "IDL unavailable"; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
             }
             Text {
                 width: parent.width
-                text: "(" + ip.reason + ")"
+                text: ip.unchecked ? "The interface file of an author's entry is not read here. Its CID and hash are under Source and build." : "(" + ip.reason + ")"
                 color: theme.textMuted
                 font.pixelSize: theme.sizeBody
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
-                maximumLineCount: 2
+                maximumLineCount: ip.unchecked ? 6 : 2
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
             }

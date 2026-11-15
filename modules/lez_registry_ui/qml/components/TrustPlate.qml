@@ -15,7 +15,10 @@ Rectangle {
     readonly property bool compact: width < theme.compactWidth
     readonly property int pad: compact ? theme.s4 : theme.s5
     readonly property bool deployer: entry && entry.kind === "deployer"
+    readonly property bool third: resolved !== null && resolved.thirdPartyView === true   // a third-party entry is open: facts about that entry only
+    readonly property bool checked: !third || resolved.checked
     readonly property bool idlOk: resolved && resolved.idl && resolved.idl.status === "available"
+    readonly property bool idlUnchecked: resolved && resolved.idl && resolved.idl.status === "not-checked"
     readonly property bool cached: resolved && resolved.source !== null && typeof resolved.source === "object"
     function age(s) { return s < 90 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : Math.round(s / 3600) + " h" }
     readonly property string freshNote: {
@@ -63,6 +66,9 @@ Rectangle {
             compact: pl.compact
             label: pl.resolved ? pl.resolved.label : null
             result: pl.resolved ? pl.resolved.local_result : null
+            third: pl.third
+            checked: pl.checked
+            pending: pl.third && pl.resolved.pending
         }
         Rule {}
         Meta {
@@ -88,21 +94,25 @@ Rectangle {
         }
         Meta {
             label: "Freshness"
-            FreshnessBadge { theme: pl.theme; freshness: pl.resolved ? pl.resolved.freshness : "unknown"; source: pl.resolved ? pl.resolved.source : "live" }
+            Badge {
+                visible: pl.third && pl.resolved.freshness === "unchecked"
+                theme: pl.theme; label: "Not checked for this entry"; variant: "dash"; tone: theme.textMuted
+            }
+            FreshnessBadge { visible: !(pl.third && pl.resolved.freshness === "unchecked"); theme: pl.theme; freshness: pl.resolved ? pl.resolved.freshness : "unknown"; source: pl.resolved ? pl.resolved.source : "live" }
             Text { visible: pl.freshNote !== ""; width: parent.width; text: pl.freshNote; color: theme.textMuted; font.pixelSize: theme.sizeBody; wrapMode: Text.Wrap }
         }
         Meta {
             label: "Interface"
             Badge {
                 theme: pl.theme
-                label: pl.idlOk ? "IDL available" : "IDL unavailable"
+                label: pl.idlOk ? "IDL available" : pl.idlUnchecked ? "Not checked for this entry" : "IDL unavailable"
                 variant: pl.idlOk ? "open" : "dash"
-                tone: pl.idlOk ? theme.textMuted : theme.info
-                wash: pl.idlOk ? Qt.alpha(theme.textMuted, 0.14) : theme.infoWash
+                tone: pl.idlOk || pl.idlUnchecked ? theme.textMuted : theme.info
+                wash: pl.idlOk || pl.idlUnchecked ? Qt.alpha(theme.textMuted, 0.14) : theme.infoWash
             }
         }
         Rule {}
-        CopyBlock { theme: pl.theme; width: parent.width; command: "lez-registry verify " + pl.program }
+        CopyBlock { theme: pl.theme; width: parent.width; command: "lez-registry verify " + pl.program + (pl.third ? " --third-party " + pl.entry.author : "") }
         Text {
             width: parent.width
             text: "Verification rebuilds the program from its source with the CLI. A match proves the source builds to the image the loader holds. It does not prove the code is safe."
