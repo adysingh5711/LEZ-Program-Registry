@@ -69,6 +69,7 @@ Item {
             font.family: theme.display
             font.pixelSize: theme.sizeH2
             font.weight: Font.DemiBold
+            font.features: ["lnum"]   // lining figures: the display face's old-style digits read as letters in names like hello-e2e-1794725817
         }
         Text {
             id: ver

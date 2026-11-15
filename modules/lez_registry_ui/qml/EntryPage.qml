@@ -195,6 +195,7 @@ Item {
                     font.family: theme.display
                     font.pixelSize: theme.sizeH1
                     font.weight: Font.DemiBold
+                    font.features: ["lnum"]   // lining figures, as in EntryRow
                 }
                 Text {
                     id: ver
@@ -295,6 +296,7 @@ Item {
                             textFormat: Text.PlainText
                             text: tp.modelData.name
                             color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold
+                            font.features: ["lnum"]
                         }
                         Text {
                             id: tpv
