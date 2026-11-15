@@ -5,9 +5,9 @@ Final decisions only.
 ## G0: gate before the on-chain program (2026-11-14)
 
 Evidence comes from our own spikes on a local standalone sequencer at LEZ
-`v0.4.0-rc3`. All ADR-01 to ADR-28 are in this file. This gate resolves ADR-01,
+`v0.4.0-rc3`. All ADR-01 to ADR-30 are in this file. This gate resolves ADR-01,
 keeps ADR-02 and ADR-05, and adds ADR-15 to ADR-24. ADR-14 and ADR-25 come
-from later build work and sit at the end, and so do ADR-26 to ADR-28.
+from later build work and sit at the end, and so do ADR-26 to ADR-30.
 
 ### ADR-01 Framework and IDL (resolved): actor guest on `lee_core`, IDL from stock SPEL
 
@@ -715,6 +715,9 @@ Consequences:
 - Not tested: the width on Linux and Windows at run time, and a later
   Basecamp layout. One screenshot on macOS agrees with the formula.
 
+Amended by ADR-30: the band is drawn at 22%, with a token of its own, and
+the pattern rule names a sixth place, the program mark.
+
 ### ADR-28 List rows carry the local verdict, and the core checks it live
 
 Context: the list needs a trust mark in each row and a "Verified here"
@@ -789,3 +792,182 @@ Consequences:
   row. A row with a record is as fresh as the last live list call that
   returned it.
 - The CLI output does not change.
+
+## Store model and listing manifest (2026-11-15)
+
+Status of both records: decided, not built yet. ADR-29 changes the entry
+format, so it is built before the header freeze (ADR-13). The freeze waits
+for it.
+
+### ADR-29 A listing pointer on the entry, a manifest on Logos Storage
+
+Context: an entry has no picture. When the author supplies a logo, that
+logo is the right icon for the program. Screenshots, a longer description
+and links are the next requests of the same kind. The user decided: yes,
+through one optional pointer to a hash-checked manifest on Logos Storage. The registry is
+permissionless, so an icon can copy the logo of another project.
+
+| Option | Verdict |
+|---|---|
+| A. Two fields on the entry, `listing_cid` and `listing_sha256`, like the IDL pair | **Chosen** |
+| B. A separate listing record at its own PDA, written by a new message | Rejected. A list needs the pointer of every row, so a sync reads two accounts for each entry. It also adds a message, a hop and a seed. Its one gain is that old entries keep their layout, and no public entry exists yet |
+| C. One optional struct field | Rejected. Clearing it through a patch needs an option inside an option, a type that stock SPEL has not been shown to describe. Option A uses only types the IDL already has |
+| D. The icon inside the source archive or the IDL | Rejected. An archive can be megabytes, and a grid of icons fetches one for each card. The IDL is SPEL output that we do not edit |
+| E. An icon CID inside a tag | Rejected. A tag is 24 bytes, and a tag is not a pointer |
+| F. An image URL (a forge avatar, a website) | Rejected. It puts a web service on the read path, and it has no hash |
+
+Decision, on chain:
+
+- `Entry` and `EntryFields` gain `listing_cid` (text, up to 128 bytes) and
+  `listing_sha256` (32 bytes). An empty `listing_cid` means "no listing".
+  The hash is then ignored. This is how the IDL pair says "no IDL".
+- `Patch` gains both as optional fields. `None` leaves a field alone. An
+  empty `listing_cid` clears the listing, so an author can take an icon back.
+- The chain checks the length only. It cannot read storage (ADR-03).
+- The listing is not part of the claim hash (ADR-19). A new icon keeps a
+  local match or mismatch. It bumps `revision` like any update.
+- This breaks the record format. The layout byte becomes 2. No public
+  deployment exists, so there is no migration: a local chain is reset. The
+  image id, the artifacts, the IDL, the test vectors, the cycle table and
+  the id built into the SDK are regenerated once.
+- Size: 36 bytes more for an entry with no listing, 164 bytes more at the
+  limit. The largest entry grows from 2,176 to 2,340 bytes. The build item
+  measures the cycle table again.
+- SPEL check: stock SPEL at the pinned commit generated the IDL for a copy
+  of `registry_core` with these fields. The types are `string`, a 32-byte
+  array and their options. All four are already in `idl/registry.json`.
+
+Decision, the manifest:
+
+- One canonical JSON file of at most 16 KiB. `listing_sha256` is the
+  SHA-256 of those bytes. Keys: `v` (1), and optional `icon`, `description`,
+  `links` and `screenshots`.
+- `icon` is `{cid, sha256, type}`. The only type is `image/png`. The file is
+  at most 64 KiB, square, 64 to 256 px a side.
+- `description` is plain text of at most 4,096 bytes. `links` holds at most
+  six `{label, url}` pairs, each URL `https://` and at most 200 bytes.
+  `screenshots` holds at most four PNG references of at most 512 KiB each.
+- A client ignores a key it does not know. A higher `v` is not shown.
+- No category in the manifest. Tags on chain stay the only source, because
+  a shelf must be computed from the local index with no fetch.
+- The hashes chain: the entry names the manifest hash, and the manifest
+  names each blob hash. Every blob is checked before it is parsed or decoded.
+
+Decision, untrusted content:
+
+- PNG only. No SVG, no animation, no second image decoder.
+- The core decodes the icon in Rust under size limits and writes a new PNG
+  into its cache. QML loads only that file. Bytes from the network never
+  reach QML.
+- Text is drawn as plain text. A link is shown with its full URL. It opens
+  only on a click, and the client never fetches it.
+- Fetch rules are the ones of the IDL (ADR-21): the cache keyed by SHA-256
+  first, then the user's node. Caps: 16 KiB and 5 s for the manifest, 64 KiB
+  and 5 s for the icon.
+- A missing, oversized, corrupt or mismatching file never fails a lookup or
+  a list. The entry shows the generated program mark (ADR-30), and the
+  detail page says why in one fixed sentence chosen by a reason code.
+
+Decision, clients:
+
+- The Core Module gains an eleventh read-only method, `getListing`. Its
+  arguments are the pointer, `{cid, sha256}`. It needs no chain read. This
+  amends the count in ADR-12 and ADR-14. The other ten methods keep their
+  names and arguments.
+- The rows of a list and the reply of `resolveProgram` gain `listing_cid`,
+  `listing_sha256` and `icon`. `icon` is the local file, and it is set
+  only for an icon that is already in the cache. A list call never fetches
+  a listing.
+- The UI asks for one listing at a time, for visible cards only.
+- CLI: `--listing <file>` on `register` and `update`, a `[listing]` table
+  for `apply`, and `listing check`, `listing push` and `listing get`. The
+  flag is not `--manifest`: that name is taken by the guest manifest path.
+  `pin` keeps the listing blobs too.
+
+The UI rules for an author icon:
+
+- It never stands alone. The name, the kind word, the author label and the
+  short program id sit beside it.
+- Only the deployer entry gives a program its face. A third-party icon
+  shows only inside that claim's own row or page, never on the program card.
+- It never changes a trust state. It has the same frame in all six
+  verdicts, and no seal or colour is drawn on it.
+- The program mark stays beside the program id as a small identity mark. An
+  author cannot choose it, so two programs with one logo still differ.
+
+Consequences and limits:
+
+- One chain change now covers later additions: a new manifest key needs no
+  new program.
+- The hash proves which bytes the author named. It does not prove whose
+  logo it is. The rules above are the answer, not a check.
+- Qt still decodes one PNG per icon. It is a file that our encoder wrote.
+- Content is served only while a node holds it (ADR-15).
+- One new dependency: a Rust PNG crate, in the SDK and the Core Module.
+- Screenshots are in the format. The first build does not draw them.
+- Not tested yet: whether a QML module in Basecamp can load an image from
+  the cache folder. The fallback is a data URI in the `getListing` reply.
+
+### ADR-30 Store model: cards by program, shelves by rule, a program mark
+
+Context: the front page opened on a search box and a table. A person had to
+know a name before finding anything, and every entry looked the same. The
+user asked for a store-like page, and decided the three points marked below.
+
+| Option | Verdict |
+|---|---|
+| Shelves on the home page, each named by its rule | **Chosen** |
+| A filter rail and a grid as the home page | Rejected as home. It takes width at 704 px and opens on a console. The rail is used inside results from 1000 px |
+| A hero panel or a carousel | Rejected. Both imply an editor who chose, and a carousel hides content from the keyboard |
+| A closed category set on chain | Rejected. It is curation, and it needs program rules |
+| Free tags alone | Rejected. Spelling variants and one-off tags make empty shelves |
+| Popularity, ratings, install counts, "featured" | Rejected. The registry holds none of these, and LP-0023 leaves curation out |
+| A name initial, or a hue per program, as the fallback icon | Rejected. Names are not unique (ADR-10), and colour carries status here |
+
+Decision:
+
+- Two views of the same rows (user decision). Cards group the entries by
+  program: one card for each program. Table keeps one row for each entry,
+  as today. The filters are shared.
+- The face of a card is the deployer entry. A program with no deployer
+  entry shows its newest third-party entry, with the words "Claim by" and
+  the author. A card says how many other descriptions exist. The tags of
+  the face entry place the card in a category.
+- A shelf is a rule that anyone can recompute from chain data or from this
+  machine: recently registered, verified on this machine, with an
+  interface, source archived on Logos Storage, and by tag. The rule is
+  printed under the title. Sort orders are named the same way.
+- Words the UI never uses for a shelf, a sort or a badge: featured,
+  popular, top, trending, official, trusted, recommended, rating.
+- Categories are tags plus a small map shipped in the UI module. Known
+  tags: `token`, `defi`, `governance`, `identity`, `wallet`,
+  `infrastructure`, `example`. "Other" is every program with none of them.
+  The map folds spelling variants. It is listed in the About screen. It is
+  not on chain, and a tile says "tagged by their authors".
+- The signals are facts only: the local verdict, the entry kind, the
+  dates, the revision count, the number of other descriptions, IDL set,
+  source archived, and "no program on chain". The module replies do not
+  change for grouping. It runs in the UI.
+- Icon (user decision). A deployer entry with a valid author icon
+  (ADR-29) shows that icon. Every other card shows the program
+  mark: a small symmetric figure of lozenges drawn from the 32 bytes of
+  the program id, in gold only. It is the same on every machine.
+
+Amendment of ADR-27 (the user approved both points):
+
+- The lattice band in the trust plate is drawn at 22%, up from 12%. It gets
+  a token of its own, because an empty state keeps 12% under its text. The
+  band is the same for all six verdicts, so it still says nothing about the
+  state. Worst mark contrast on the band at 22% is 4.4:1 (3:1 is needed).
+- The pattern rule names a sixth place: the program mark. It is allowed as
+  the fallback icon of a card or a detail page, and as a small identity
+  mark beside a program id. Both limits stay. It is never behind text and
+  never in a dense row, so Table rows draw no mark and no icon.
+
+Consequences:
+
+- A person can browse before knowing a name. A developer keeps the table.
+- The same program can sit on several shelves. A shelf is a view, not a
+  rank.
+- A program with no known tag is found under "Other" and by search.
+- Not built yet. The UI design note carries the band and the sixth place.

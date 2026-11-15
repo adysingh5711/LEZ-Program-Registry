@@ -1,7 +1,7 @@
 # LEZ Program Registry UI: design direction
 
 Royal minimalism. A deep ink surface, one muted gold accent, ivory type, hairlines, and a small set of
-heraldic geometric patterns that appear in only five named places. The UI is an Operate surface (a person
+heraldic geometric patterns that appear in only six named places. The UI is an Operate surface (a person
 looks up a program and checks facts), so the style serves scanning first. The royalty lives in
 restraint, type and a few precise details.
 
@@ -81,6 +81,10 @@ AA needs 4.5:1 for text under 24 px and 3:1 for large text and for non-text boun
 cell passes. `rowHover` is `raised` at 55% over the surface under the row (page or panel). The plate band is
 the panel with the lattice at 12% over it, the worst case behind a mark.
 
+Decided in ADR-30, not in the code yet: the plate band moves to 22% (`patternBand`). The same formula
+gives these mark ratios on the band at 22%: gold 4.9, ok 5.8, caution 4.7, danger 4.4, info 5.1, unknown 5.4.
+All pass 3.0. The script and the band column below change together with the token.
+
 **Text on each surface (needs 4.5)**
 
 | Foreground | page | panel | raised | rowHover on page | rowHover on panel |
@@ -150,7 +154,8 @@ the panel with the lattice at 12% over it, the worst case behind a mark.
 | `motionSeal` | 260 | the one authored settle, in ms |
 | `motionFast` | 120 | the toggle knob, in ms |
 | `patternHeader` | 0.16 | opacity of the chevrons behind the wordmark |
-| `patternEmpty` | 0.12 | opacity of the lattice |
+| `patternEmpty` | 0.12 | opacity of the lattice in an empty state and an "IDL unavailable" panel. Today also the plate band |
+| `patternBand` | 0.22 | decided in ADR-30, not in the code yet: opacity of the lattice in the plate band, the same for all six verdicts |
 | `verdictNames` | match, mismatch, stale, build-failed, source-unavailable, unverified | the six verdict names (ADR-26). Any other name draws as unverified |
 
 ### Type
@@ -199,26 +204,34 @@ QML rectangles (a 6 px square turned 45 degrees, about 8 px point to point).
 |---|---|---|---|
 | `chevrons.svg` | stacked heraldic chevrons, tiled | the header band, behind the title | `patternHeader` 0.16 |
 | `guilloche.svg` | fine rosette of looped lines | right edge of the header on wide panels, bleeding out of frame, and the crest column of the About screen | 0.8 as drawn, clip it |
-| `lozenge-lattice.svg` | damask lozenge lattice, tiled | the background of an empty state or "IDL unavailable" panel, and the band behind the state mark in the trust plate | `patternEmpty` 0.12 |
+| `lozenge-lattice.svg` | damask lozenge lattice, tiled | the background of an empty state or "IDL unavailable" panel, and the band behind the state mark in the trust plate | `patternEmpty` 0.12. The plate band moves to `patternBand` 0.22 (ADR-30) |
+| none (drawn) | the program mark: a small symmetric figure of lozenges drawn from the 32 bytes of the program ID | the fallback icon of a card and of the entry page, and a small identity mark beside a program ID (ADR-30, not built yet) | gold lines and fills on `panel`, no opacity token |
 | none (drawn) | a 1 px hairline with one 8 px lozenge at its centre | the rule above a major section title | the hairline is the usual `edge` line, the lozenge is a gold outline, no fill pattern |
 | `seal.svg` | toothed seal, guilloche ring, lozenge, check | the match mark at 56 px in the plate, the about screen, the app icon | full |
 
 Rules:
 
-1. Patterns appear in exactly five places (ADR-27): the header, empty states, the verified seal, the
-   band behind the state mark in the trust plate, and the lozenge ornament in a section rule. Never
-   in dense rows: not on list rows, definition rows, forms, the IDL viewer, settings or buttons.
+1. Patterns appear in exactly six places (ADR-27, ADR-30): the header, empty states, the verified seal, the
+   band behind the state mark in the trust plate, the lozenge ornament in a section rule, and the
+   program mark. Never in dense rows: not on list rows, definition rows, forms, the IDL viewer,
+   settings or buttons. So a Table row draws no program mark and no author icon.
 2. A pattern container sets `clip: true`. Tiles use `Image.Tile`, rasterised by Qt SVG at the
    tile's own size.
 3. Never put a pattern behind text. Two older places keep one exception each: the header wordmark
    sits on the chevrons, and an empty state shows its title and one line at `textMuted` on the
-   lattice. The two newer places have no exception. The trust-plate band holds the state mark only:
-   the verdict and its sentence sit beside the band, on the plain panel. The ornament sits above a
-   section title, never under it.
+   lattice. The newer places have no exception. The trust-plate band holds the state mark only:
+   the verdict and its sentence sit beside the band, on the plain panel. The band is the same for
+   all six verdicts, so its strength says nothing about the state. The ornament sits above a
+   section title, never under it. The program mark sits in its own tile, with no text on it.
 4. The toothed seal means one thing: the verdict is `match` (the local record exists and its image ID equals the
    live one). It is never a decoration on a screen of data, and never on any other verdict. The About screen shows it
    as the module's crest, apart from any verdict.
-5. Gold lines and fills only. No second hue in a pattern.
+5. Gold lines and fills only. No second hue in a pattern. The program mark has no hue of its own for each
+   program: colour carries status in this UI.
+6. The program mark is an identity mark, not a trust mark. The program ID alone decides its shape, so the same
+   program draws the same mark on every machine and an author cannot choose it. It is the icon of a card
+   with no valid author icon. Beside an author icon it stays as a small mark next to the program ID (ADR-29).
+   An author icon has the same frame in all six verdicts. No seal and no state colour is drawn on it.
 
 ## Trust label rendering
 
