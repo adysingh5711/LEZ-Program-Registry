@@ -16,6 +16,8 @@ Item {
     property var source: "live"
     property bool loading: false
     property string error: ""
+    property string refreshError: ""      // a Refresh that failed while rows were already listed: they stay, the count line says so
+    property bool refreshing: false       // the running load is a Refresh (full: true)
     readonly property string query: input.text.trim()
     readonly property bool looksLikeId: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(query)
     property int seq: 0                   // drops replies from an older request
@@ -44,16 +46,23 @@ Item {
         else if (ev.key === Qt.Key_Escape && (query !== "" || filtered)) { if (query !== "") input.text = ""; else { deployerOnly = false; idlOnly = false; verifiedOnly = false } ev.accepted = true }
     }
 
-    function load() {
+    // load(true) is Refresh: `full: true` reads every row from the chain (rows with no local record keep the name and version of
+    // the first read otherwise, docs/integrate.md "List rows", ADR-28). A failed Refresh keeps the rows that are already listed.
+    function load(full) {
         var mine = ++seq
+        var keep = full === true && entries.length > 0
         loading = true
+        refreshing = full === true
         error = ""
+        refreshError = ""
         var args = {}
         if (query !== "") args[field] = query
+        if (full === true) args.full = true
         core(query === "" ? "listEntries" : "searchEntries", args, function (r) {
             if (mine !== seq) return
             loading = false
-            if (typeof r === "string") { error = r; entries = []; return }
+            refreshing = false
+            if (typeof r === "string") { if (keep) refreshError = r; else { error = r; entries = [] } return }
             // The core already puts deployer entries first; a stable sort keeps that true for any reply.
             var es = (r.entries || []).map(function (e, i) { return [e, i] })
             es.sort(function (a, b) { return ((a[0].kind === "deployer" ? 0 : 1) - (b[0].kind === "deployer" ? 0 : 1)) || a[1] - b[1] })
@@ -116,16 +125,31 @@ Item {
             FilterChip { visible: p.hasVerdict; theme: p.theme; text: "Verified here"; on: p.verifiedActive; onToggled: p.verifiedOnly = !p.verifiedOnly }
             Action { visible: p.query !== "" || p.filtered; theme: p.theme; text: "Clear"; link: true; bordered: false; implicitHeight: 28; onTriggered: p.clearAll() }
         }
-        Text {
+        Flow {   // count line, then Refresh
             width: parent.width
-            color: p.error !== "" ? theme.danger : theme.textMuted   // a cache age is a known fact, not "could not conclude"
-            font.pixelSize: theme.sizeSmall
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText   // core errors carry remote text
-            text: p.loading ? "Reading the chain"
-                : p.error !== "" ? "The registry could not be read"
-                : (p.filtered ? p.shown.length + " of " + p.entries.length + (p.entries.length === 1 ? " entry" : " entries") : p.entries.length + (p.entries.length === 1 ? " entry" : " entries"))
-                  + (typeof p.source === "object" ? ". Not live: entries and verdicts are from the local index, " + theme.age(p.source.cache_age_secs) + " old." : "")
+            spacing: theme.s2
+            Text {
+                width: Math.min(implicitWidth, parent.width)
+                topPadding: 6
+                color: p.error !== "" || p.refreshError !== "" ? theme.danger : theme.textMuted   // a cache age is a known fact, not "could not conclude"
+                font.pixelSize: theme.sizeSmall
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText   // core errors carry remote text
+                text: p.loading ? (p.refreshing ? "Refreshing from the chain" : "Reading the chain")
+                    : p.error !== "" ? "The registry could not be read"
+                    : p.refreshError !== "" ? "Refresh failed, the earlier list is shown. " + p.refreshError.slice(0, 120)
+                    : (p.filtered ? p.shown.length + " of " + p.entries.length + (p.entries.length === 1 ? " entry" : " entries") : p.entries.length + (p.entries.length === 1 ? " entry" : " entries"))
+                      + (typeof p.source === "object" ? ". Not live: entries and verdicts are from the local index, " + theme.age(p.source.cache_age_secs) + " old." : "")
+            }
+            Action {   // Refresh: the list is read again from the chain. Busy while it runs; the same row of Tab stops as Clear
+                visible: !p.looksLikeId && !(p.error !== "" && p.entries.length === 0)
+                opacity: p.loading ? 0.6 : 1   // busy: it stays focusable (a disabled item would drop the keyboard focus), a second press does nothing
+                theme: p.theme
+                text: p.refreshing ? "Refreshing" : "Refresh from the chain"
+                Accessible.name: p.refreshing ? "Refreshing the list from the chain" : "Refresh the list from the chain"
+                link: true; bordered: false; implicitHeight: 28
+                onTriggered: if (!p.loading) p.load(true)
+            }
         }
     }
 

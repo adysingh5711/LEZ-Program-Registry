@@ -20,6 +20,9 @@ Item {
             label: { text: "n0", kind: "deployer", freshness: "fresh", verified: true, verdict: "match" } }   // the deployer's verdict: a match
     }
     property bool tpFail: false
+    property bool hold: false          // a full:true list call is held until the test answers it
+    property var held: null
+    property var fullCalls: []
     property var marks: []
     function mock(method, args, done) {
         // Carol's entry has its own record: a mismatch. Never the deployer's match.
@@ -29,6 +32,7 @@ Item {
         if (method === "resolveProgram") { done(reply()); return }
         if (method === "thirdPartyEntries") { done({ count: 2, entries: [entry("third-party", "Carol"), entry("third-party", "Dave")] }); return }
         if (method !== "listEntries" && method !== "searchEntries") { done("error: no"); return }
+        if (args.full === true) { win.fullCalls.push(method); if (win.hold) { win.held = done; return } }
         if (args.name === "tp") { done({ source: "live", count: 1, entries: [{ kind: "third-party", program: "p0", author: "a", name: "n0 notes", version: "1", author_label: "Carol", idl_cid: "x", verdict: "unverified" }] }); return }
         var es = []
         for (var i = 0; i < 4; i++) es.push({ kind: i === 3 ? "third-party" : "deployer", program: "p" + i, author: "a", name: "n" + i, version: "1", author_label: "A", idl_cid: i === 1 ? "" : "x", verdict: i === 0 ? "match" : "unverified" })
@@ -166,6 +170,29 @@ Item {
             }
             compare(filled, 1)
             mouseMove(win, 5, 5)
+        }
+        // Refresh: a link in the count line, reachable by keyboard, calls the list with full:true; busy while it runs; a failure keeps the rows.
+        function test_zzzzz_refresh() {
+            var sp = find(m, function (c) { return c.deployerOnly !== undefined })
+            sp.clearAll(); wait(700)
+            var btn = find(sp, function (c) { return c.text === "Refresh from the chain" })
+            verify(btn); verify(btn.visible); verify(btn.activeFocusOnTab); compare(btn.Accessible.name, "Refresh the list from the chain")
+            win.fullCalls = []; win.hold = true
+            btn.forceActiveFocus(); keyClick(Qt.Key_Return)
+            compare(win.fullCalls, ["listEntries"])
+            verify(sp.loading); verify(sp.refreshing); compare(btn.text, "Refreshing"); verify(btn.activeFocus)   // busy state, focus kept
+            keyClick(Qt.Key_Return); compare(win.fullCalls.length, 1)                                           // a second press while busy does nothing
+            compare(sp.shown.length, 4)                                                                         // rows stay while it runs
+            var held = win.held; win.hold = false
+            held("error: sequencer unreachable: connection refused"); wait(50)
+            verify(!sp.loading); compare(sp.shown.length, 4); verify(sp.refreshError.indexOf("unreachable") >= 0); compare(sp.error, "")
+            compare(btn.text, "Refresh from the chain")
+            keyClick(Qt.Key_Return); wait(50)                                                                   // retry: answered
+            compare(win.fullCalls.length, 2); compare(sp.refreshError, ""); verify(!sp.loading)
+            var inp = find(sp, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined })
+            inp.text = "tp"; wait(700); btn.forceActiveFocus(); keyClick(Qt.Key_Space); wait(50)
+            compare(win.fullCalls[2], "searchEntries")                                                          // a search is refreshed with the same query
+            sp.clearAll(); wait(700)
         }
     }
 }

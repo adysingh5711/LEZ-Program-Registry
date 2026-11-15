@@ -287,7 +287,12 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
    then Clear when a query or filter is on. A chip is 28 px and outlined; on, it takes `text` colour, a solid
    diamond and a small cross. Filters work on the loaded rows with no core call. The count line reads "5 entries" or
    "3 of 5 entries", plus ". Not live: entries and verdicts are from the local index, 2 h old." for a cache answer (the age format
-   of the plate: s, min, h, d). "/" focuses the field. Esc clears
+   of the plate: s, min, h, d). After the count line sits a "Refresh from the chain" link (`Action`, link style, a Tab stop after Clear). It calls
+   `listEntries` or `searchEntries` again with `full: true`, the one call that re-reads every row from the chain (rows with no
+   local record otherwise keep the name and version of the first read, ADR-28). While it runs the count line says "Refreshing
+   from the chain", the link reads "Refreshing" at 60% opacity and keeps keyboard focus, and the rows stay. A failed refresh keeps the
+   earlier rows and puts a danger-coloured sentence with the first 120 characters of the error (PlainText) in the count line; the
+   link is then the retry. With no rows at all, the error panel and its Retry stand in. "/" focuses the field. Esc clears
    the query, then the filters. Down moves to the list.
    A row is two lines: name (h2) and version, then a kind diamond (solid: deployer, outlined: third party), author
    and short program ID. A fixed trust column on the right holds the mark and word of the row's `verdict`. No `verdict` key

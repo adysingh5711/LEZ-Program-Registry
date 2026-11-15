@@ -3,7 +3,7 @@
 // Mock ids: pA is a match; "v-<verdict>" gives one of the six verdicts; "v-oldcore" and "v-oldcore-unverified" have no
 // `verdict` and no `local_result` (older core); "v-quantum" has a verdict name this UI does not know; "v-match-cache" is a
 // cache answer; "tp-oldcore" is an entry whose third-party view gets no answer from localMark; "hostile" is a match with markup in every chain text. List rows: the default list mixes rows with and without
-// the `verdict` key and one unknown name; searching "nokey" returns rows from an older core (no key at all); searching "cache" returns a cache answer (the other lists are live).
+// the `verdict` key and one unknown name; searching "nokey" returns rows from an older core (no key at all); searching "cache" returns a cache answer (the other lists are live); "cacheslow", "cachefail" and "cache" then answer a Refresh with nothing, an error and a live list.
 import QtQuick
 
 Item {
@@ -67,7 +67,11 @@ Item {
             if (args.name === "boom") { done("error: sequencer unreachable: connection refused"); return }
             if (args.name === "nourl") { done("error: no sequencer URL is set: set sequencer_url (Settings in the app, `lez-registry config` in the CLI)"); return }
             if (args.name === "weird") { done("error: <b>registry</b> reply could not be decoded: " + "x".repeat(90)); return }
-            done({ source: args.name === "cache" ? { cache_age_secs: 7300 } : "live", count: es.length, entries: es })
+            // "cache*" names answer from the local index until the list is refreshed (`full: true`): "cacheslow" never answers a refresh
+            // (the busy state), "cachefail" answers it with an error, "cache" with a live list.
+            if (args.full === true && args.name === "cacheslow") return
+            if (args.full === true && args.name === "cachefail") { done("error: sequencer unreachable: connection refused"); return }
+            done({ source: /^cache/.test(args.name || "") && args.full !== true ? { cache_age_secs: 7300 } : "live", count: es.length, entries: es })
         } else if (method === "resolveProgram") {
             if (args.program === "nothing") { done({ registered: false, entry: null, kind: null, freshness: "no-program", third_party_count: 0, header_immutable: false, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "no-program", verified: false } }); return }
             if (args.program === "nourl") { done("error: no sequencer URL is set: set sequencer_url (Settings in the app, `lez-registry config` in the CLI)"); return }
@@ -149,6 +153,9 @@ Item {
     function search(q) { filt(false, false, false); var t = find(view, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined }); if (t) t.text = q }
     function focusList() { var l = find(view, function (c) { return c.keyNavigationEnabled !== undefined && c.model !== undefined }); if (l) l.forceActiveFocus() }
     // Opens the first third-party row of the open entry once its list has loaded (the list answers async).
+    // Presses Refresh on the list once the cache answer has loaded.
+    Timer { id: refresher; interval: 450; onTriggered: { var l = find(view, function (c) { return c.refreshing !== undefined && c.deployerOnly !== undefined }); if (l) l.load(true) } }
+    function refresh(q) { return function () { search(q); go("")(); refresher.restart() } }
     Timer { id: opener; interval: 500; onTriggered: { var r = find(view, function (c) { return c.objectName === "thirdPartyRow" }); if (r) r.openIt() } }
     function settings() { return find(view, function (c) { return c.dirty !== undefined && c.savedDraft !== undefined }) }
     function fresh(on) { return function () { cfgFresh = on; go("", "settings")(); settings().load() } }
@@ -205,6 +212,9 @@ Item {
         ["list", 900, "", function () { search(""); go("")() }],
         ["list-selected", 900, "", function () { search(""); go(pB)() }],             // open entry: split layouts only. Detail verdict wins on its row
         ["list-cache", 900, "", function () { search("cache"); go("")() }],
+        ["list-cache-refreshing", 900, "", refresh("cacheslow")],   // Refresh pressed, no answer yet: "Refreshing from the chain", the link says "Refreshing", rows stay
+        ["list-cache-refresh-failed", 900, "", refresh("cachefail")],   // the earlier rows stay, a red line says the refresh failed
+        ["list-cache-refreshed", 900, "", refresh("cache")],   // live again: the plain count line
         ["list-old-core", 900, "", function () { search("nokey"); go("")() }],   // no verdict key: no trust column, no "Verified here" chip
         ["list-author-search", 900, "", function () { search("carol"); go("v-match")() }],   // Carol's row selected, own verdict "Not verified" beside the deployer's match
         ["list-filtered", 900, "", function () { search(""); go("")(); filt(false, true, true) }],   // two active chips, the count line says "of"
