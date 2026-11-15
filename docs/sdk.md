@@ -156,12 +156,31 @@ These need a wallet (`Wallet::open(cfg, author)`, with `LEE_WALLET_HOME_DIR` set
 | `register(chain, cfg, sub, &RegisterArgs)`, `update(chain, cfg, sub, &UpdateArgs)` | Send, then read the entry back. Returns a `Receipt { tx, effect }`. |
 | `publish_idl(blobs, bytes)` | Upload the canonical IDL. Returns `(Cid, sha256)`. |
 | `upload_archive(blobs, bytes)` | Upload a source archive as is. |
+| `publish_listing(blobs, &ListingSource, base)` | Check, then upload the icon, the screenshots and the canonical manifest. Returns `(Cid, sha256)`. See [Listings](#listings-author-side). |
 | `verify(cfg, chain, blobs, program, &Opts)` | Rebuild from source and compare. Returns a `Report` with a `Verdict`. It records the result (see below). |
 | `set_result(cfg, &entry, &Outcome, at_ms)` | Record one result in `verified.json`. Returns `Ok(None)` when the record on file was kept. |
 
 A transaction hash proves nothing on rc3. Read `Receipt::effect`: `Applied`, `NotApplied` or `Unknown`.
 `Verdict` is `Match`, `Mismatch`, `Stale`, `BuildFailed` or `SourceUnavailable`.
 `Match` means the bytecode was built from this source with this builder. It does not mean the source is safe.
+
+### Listings (author side)
+
+The reader side is `fetch_listing`. The author side is in `registry_sdk::author`. The full guide for authors is
+[listing.md](listing.md).
+
+| Call | Does |
+|---|---|
+| `ListingSource::load(path)` | Reads a TOML file, or a folder with `listing.toml` or `lez-registry.toml`. Returns the source and the folder its paths are relative to. |
+| `check_listing(&src, base)` | Offline. Reads the files and applies every limit and the icon check. `Err(SdkError::Config)` holds one line per problem, each starting `listing: `. `Ok` is a `Checked` with the sizes. |
+| `check_manifest(bytes)` | Offline. Checks a finished manifest as a reader would. |
+| `publish_listing(blobs, &src, base)` | `check_listing`, then uploads. A bad icon fails before the first upload. Returns the pair for the entry. |
+| `plan_listing(blobs, &src, base, current, cache, dry)` | The `ListingChange` that `apply` wants. It compares by hash and reuses the CID of a file the current manifest already names. With `dry` it uploads nothing and returns a placeholder CID. |
+
+`ListingChange` is `Leave`, `Set(cid, sha256)` or `Clear`. `change.on_patch(&mut patch)` puts it on an `update` patch.
+`change.for_register()` gives the pair for `EntryFields`. A `Manifest` (the `lez-registry.toml` file) has an optional
+`listing: Option<ListingSource>`, and `plan(..., &ListingChange)` turns it into the transaction that is still missing:
+a `Set` with the same hash as the entry is no change, and `Clear` on an entry with no listing is no change.
 
 ### Local results
 

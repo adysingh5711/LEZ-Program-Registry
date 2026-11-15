@@ -60,6 +60,7 @@ lez-registry apply --author <your account>
 
 Or give the fields directly: `lez-registry register --program <id> --author <account> --name <name> --version <v> --author-label <label> --description <text>`.
 Change an entry you authored with `lez-registry update`. `lez-registry idl push` uploads an IDL to Logos Storage.
+Add an icon, a description and links with `--listing`, see [docs/listing.md](docs/listing.md).
 
 Resolve a program:
 
