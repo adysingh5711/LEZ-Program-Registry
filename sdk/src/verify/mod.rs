@@ -15,7 +15,7 @@ use crate::chain::Chain;
 use crate::config::{Config, Id};
 use crate::error::SdkError;
 use crate::loader::{read_deployed_elf, read_header};
-use crate::marks::{Mark, set_mark, set_mark_at};
+use crate::marks::{Mark, Outcome, Reason, TrustState, set_result, set_result_at};
 use crate::storage::Blobs;
 use crate::write::find_entry;
 use registry_core::{BuildConfig, Entry, Kind};
@@ -58,7 +58,7 @@ pub struct Opts {
     /// Where the build output goes (also named by `BuildFailed`).
     pub log: PathBuf,
     pub now_ms: u64,
-    /// `verified.json` to write on Match; `None` is the user's default path.
+    /// `verified.json` to write the result to; `None` is the user's default path.
     pub marks_path: Option<PathBuf>,
 }
 
@@ -74,6 +74,10 @@ pub struct Report {
     /// `None` when `--elf` was not asked or nothing was rebuilt.
     pub elf_equal: Option<bool>,
     pub scan: Scan,
+    /// Why, for a `Mismatch` and for `SourceUnavailable`; `None` otherwise.
+    pub reason: Option<Reason>,
+    /// The record this run wrote, for any verdict but `Stale`. `None` for `Stale` and when the
+    /// record already on file was kept (an inconclusive run never replaces a match or mismatch).
     pub mark: Option<Mark>,
 }
 
@@ -129,6 +133,7 @@ pub fn verify_with(
         rebuilt_image_id: None,
         elf_equal: None,
         scan: Scan::default(),
+        reason: None,
         mark: None,
     };
     if r.entry.image_id != live {
@@ -144,6 +149,8 @@ pub fn verify_with(
         Ok(o) => Some(o),
         Err(e) => {
             r.verdict = Verdict::SourceUnavailable(e.to_string());
+            r.reason = Some(e.reason);
+            record(cfg, &mut r, opts, false)?;
             return Ok(r);
         }
     };
@@ -159,6 +166,7 @@ pub fn verify_with(
         Ok(b) => b,
         Err(e) => {
             r.verdict = rebuild_error(e, &opts.log);
+            record(cfg, &mut r, opts, false)?;
             return Ok(r);
         }
     };
@@ -171,34 +179,66 @@ pub fn verify_with(
     r.verdict = if rebuilt == live && r.elf_equal != Some(false) {
         Verdict::Match
     } else {
+        r.reason = Some(if rebuilt == live {
+            Reason::ElfDiffers
+        } else {
+            Reason::ImageIdDiffers
+        });
         Verdict::Mismatch
     };
-    // ponytail: a mark is keyed by program only, so just the deployer entry's claim is stored; a third-party
-    // Match is reported but would overwrite the deployer's mark.
-    if r.verdict == Verdict::Match && kind == Kind::Deployer {
-        r.mark = Some(match &opts.marks_path {
-            Some(p) => set_mark_at(cfg, &r.entry, opts.now_ms, p)?,
-            None => set_mark(cfg, &r.entry, opts.now_ms)?,
-        });
-    }
+    record(cfg, &mut r, opts, opts.elf)?;
     Ok(r)
 }
 
-/// Why `verify` could not reach a verdict from the source side.
+/// Write the run to `verified.json` (deployer and third-party entries each have their own slot).
+fn record(cfg: &Config, r: &mut Report, opts: &Opts, elf: bool) -> Result<(), SdkError> {
+    let verdict = match r.verdict {
+        Verdict::Match => TrustState::Match,
+        Verdict::Mismatch => TrustState::Mismatch,
+        Verdict::BuildFailed(_) => TrustState::BuildFailed,
+        Verdict::SourceUnavailable(_) => TrustState::SourceUnavailable,
+        Verdict::Stale => return Ok(()), // a live chain fact, never stored
+    };
+    let out = Outcome {
+        verdict,
+        reason: r.reason,
+        rebuilt_image_id: r.rebuilt_image_id,
+        elf,
+    };
+    r.mark = match &opts.marks_path {
+        Some(p) => set_result_at(cfg, &r.entry, &out, opts.now_ms, p)?,
+        None => set_result(cfg, &r.entry, &out, opts.now_ms)?,
+    };
+    Ok(())
+}
+
+/// Why `verify` could not get the source: a closed `reason` code plus free `detail` for the person
+/// running the command (never stored).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum VerifyError {
-    /// No source could be obtained (no archive, git off, node down, git failed).
-    SourceUnavailable(String),
-    /// A source was obtained but is not what the entry says (hash or commit differs, bad archive).
-    SourceMismatch(String),
+pub struct VerifyError {
+    pub reason: Reason,
+    pub detail: String,
+}
+
+impl VerifyError {
+    pub fn new(reason: Reason, detail: impl Into<String>) -> Self {
+        Self {
+            reason,
+            detail: detail.into(),
+        }
+    }
 }
 
 impl std::fmt::Display for VerifyError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::SourceUnavailable(r) => write!(f, "source unavailable: {r}"),
-            Self::SourceMismatch(r) => write!(f, "source does not match the entry: {r}"),
-        }
+        // a source that was obtained but is not what the entry says, versus none obtained
+        let prefix = match self.reason {
+            Reason::ArchiveHashDiffers | Reason::ArchiveInvalid | Reason::CommitDiffers => {
+                "source does not match the entry"
+            }
+            _ => "source unavailable",
+        };
+        write!(f, "{prefix}: {}", self.detail)
     }
 }
 impl std::error::Error for VerifyError {}
@@ -349,45 +389,123 @@ mod tests {
     }
 
     #[test]
-    fn verify_mismatch_writes_no_mark() {
+    fn verify_mismatch_records_a_mismatch_not_a_mark() {
         // entry and header agree on an id the source does not rebuild to
         let (r, d) = run([1; 32], [1; 32], good_build);
         assert_eq!(
-            (r.verdict, r.rebuilt_image_id),
-            (Verdict::Mismatch, Some(good_id()))
+            (&r.verdict, r.rebuilt_image_id, r.reason),
+            (
+                &Verdict::Mismatch,
+                Some(good_id()),
+                Some(Reason::ImageIdDiffers)
+            )
         );
-        assert!(r.mark.is_none() && !d.path().join("verified.json").exists());
+        let path = d.path().join("verified.json");
+        let m = crate::marks::local_result_at(&cfg(), &r.entry, [1; 32], &path)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (m.verdict, m.reason, m.rebuilt_image_id.clone()),
+            (
+                TrustState::Mismatch,
+                Some(Reason::ImageIdDiffers),
+                Some(hex::encode(good_id()))
+            )
+        );
+        assert_eq!(r.mark, Some(m));
+        // a mismatch is never a match
+        let lm = crate::marks::local_mark_at(&cfg(), &r.entry, [1; 32], &path).unwrap();
+        assert!(lm.is_none());
+    }
+
+    #[test]
+    fn verify_elf_differs_is_recorded_with_its_reason() {
+        let id = good_id();
+        let (c, blobs, d) = (
+            MemChain::default(),
+            MemBlobs::default(),
+            tempfile::tempdir().unwrap(),
+        );
+        plant(&c, entry(&blobs, id), id);
+        // the deployed bytes (one segment of junk, at the header's first_segment) differ from the rebuild
+        let mut seg = vec![1u8];
+        seg.extend(4u32.to_le_bytes());
+        seg.extend(b"junk");
+        seg.push(0);
+        c.set_state([1; 32], LOADER_ID, seg);
+        let o = Opts {
+            elf: true,
+            ..opts(d.path())
+        };
+        let r = verify_with(&cfg(), &c, &blobs, P, &o, good_build).unwrap();
+        assert_eq!(
+            (&r.verdict, r.reason),
+            (&Verdict::Mismatch, Some(Reason::ElfDiffers))
+        );
+        let m = r.mark.unwrap();
+        assert_eq!((m.verdict, m.elf), (TrustState::Mismatch, true));
+        // a later plain match must not replace it
+        let r = verify_with(&cfg(), &c, &blobs, P, &opts(d.path()), good_build).unwrap();
+        assert!(r.verdict == Verdict::Match && r.mark.is_none());
+        let path = d.path().join("verified.json");
+        let kept = crate::marks::local_result_at(&cfg(), &r.entry, id, &path).unwrap();
+        assert_eq!(kept, Some(m));
     }
 
     #[test]
     fn verify_stale_when_header_moved() {
         let id = good_id();
-        let (r, _d) = run([1; 32], id, |_, _, _, _| {
+        let (r, d) = run([1; 32], id, |_, _, _, _| {
             panic!("a stale entry is not rebuilt")
         });
         assert_eq!(
             (r.verdict, r.rebuilt_image_id, r.live_image_id),
             (Verdict::Stale, None, id)
         );
+        assert!(r.reason.is_none() && r.mark.is_none());
+        assert!(
+            !d.path().join("verified.json").exists(),
+            "stale is never stored"
+        );
     }
 
-    #[test]
-    fn verify_source_unavailable_and_build_failed() {
-        let (c, blobs, d) = (
-            MemChain::default(),
-            MemBlobs::default(),
-            tempfile::tempdir().unwrap(),
-        );
+    /// An entry with no archive and the given URL, planted with matching header.
+    fn run_no_archive(url: &str, d: &Path) -> Report {
+        let (c, blobs) = (MemChain::default(), MemBlobs::default());
         let mut e = entry(&blobs, [1; 32]);
         e.source_cid = None;
         e.source_sha256 = None;
+        e.source_url = url.into();
         plant(&c, e, [1; 32]);
-        let r = verify_with(&cfg(), &c, &blobs, P, &opts(d.path()), good_build).unwrap();
+        verify_with(&cfg(), &c, &blobs, P, &opts(d), good_build).unwrap()
+    }
+
+    #[test]
+    fn verify_source_unavailable_is_recorded_with_its_code() {
+        let d = tempfile::tempdir().unwrap();
+        let r = run_no_archive("", d.path());
         assert_eq!(
             r.verdict,
-            Verdict::SourceUnavailable("source unavailable: no archive and git disabled".into())
+            Verdict::SourceUnavailable("source unavailable: no archive and no source_url".into())
         );
+        assert_eq!(r.reason, Some(Reason::NoSource));
+        let m = r.mark.unwrap();
+        assert_eq!(
+            (m.verdict, m.reason),
+            (TrustState::SourceUnavailable, Some(Reason::NoSource))
+        );
+        // the detail text is not stored
+        let file = std::fs::read_to_string(d.path().join("verified.json")).unwrap();
+        assert!(!file.contains("no archive"), "{file}");
 
+        let d = tempfile::tempdir().unwrap();
+        let r = run_no_archive("https://example.invalid/r.git", d.path());
+        assert_eq!(r.reason, Some(Reason::GitOff));
+        assert_eq!(r.mark.unwrap().reason, Some(Reason::GitOff));
+    }
+
+    #[test]
+    fn verify_build_failed_is_recorded() {
         let (r, d) = run([1; 32], [1; 32], |_, _, _, sb| {
             std::fs::write(sb.log.as_ref().unwrap(), "container output\n").unwrap();
             Err(SdkError::Build("cargo risczero build failed".into()))
@@ -400,6 +518,91 @@ mod tests {
         assert!(
             text.contains("container output") && text.contains("cargo risczero build failed"),
             "{text}"
+        );
+        assert!(r.reason.is_none());
+        let m = r.mark.unwrap();
+        assert_eq!((m.verdict, m.reason), (TrustState::BuildFailed, None));
+        let file = std::fs::read_to_string(d.path().join("verified.json")).unwrap();
+        assert!(
+            !file.contains("risczero") && !file.contains("v.log"),
+            "{file}"
+        );
+    }
+
+    #[test]
+    fn verify_failed_run_keeps_an_earlier_match() {
+        let id = good_id();
+        let (c, blobs, d) = (
+            MemChain::default(),
+            MemBlobs::default(),
+            tempfile::tempdir().unwrap(),
+        );
+        plant(&c, entry(&blobs, id), id);
+        let o = opts(d.path());
+        let m = verify_with(&cfg(), &c, &blobs, P, &o, good_build)
+            .unwrap()
+            .mark
+            .unwrap();
+        let r = verify_with(&cfg(), &c, &blobs, P, &o, |_, _, _, _| {
+            Err(SdkError::Build("boom".into()))
+        })
+        .unwrap();
+        assert!(matches!(r.verdict, Verdict::BuildFailed(_)));
+        assert!(r.mark.is_none(), "the record on file was kept");
+        let kept =
+            crate::marks::local_mark_at(&cfg(), &r.entry, id, &d.path().join("verified.json"))
+                .unwrap();
+        assert_eq!(kept, Some(m));
+    }
+
+    #[test]
+    fn verify_third_party_match_has_its_own_slot() {
+        let id = good_id();
+        let (c, blobs, d) = (
+            MemChain::default(),
+            MemBlobs::default(),
+            tempfile::tempdir().unwrap(),
+        );
+        let dep = entry(&blobs, id);
+        let author: Id = [8; 32];
+        plant(&c, dep.clone(), id);
+        let o = opts(d.path());
+        let path = d.path().join("verified.json");
+        let dm = verify_with(&cfg(), &c, &blobs, P, &o, good_build)
+            .unwrap()
+            .mark
+            .unwrap();
+
+        let mut tp = dep;
+        tp.kind = Kind::ThirdParty;
+        tp.author = registry_core::AccountId(author);
+        let addr = registry_core::entry_addr(
+            &registry_core::AccountId(REG),
+            Kind::ThirdParty,
+            &registry_core::AccountId(P),
+            &registry_core::AccountId(author),
+        );
+        c.set_state(addr.0, REG, encode_record(&State::ThirdParty(tp.clone())));
+        let o = Opts {
+            third_party_author: Some(author),
+            now_ms: 9,
+            ..opts(d.path())
+        };
+        let r = verify_with(&cfg(), &c, &blobs, P, &o, good_build).unwrap();
+        assert_eq!(r.verdict, Verdict::Match);
+        let tm = r.mark.unwrap();
+        assert_eq!((tm.verdict, tm.at_ms), (TrustState::Match, 9));
+        // both records exist; the deployer's did not move
+        let l = |e: &Entry| crate::marks::local_result_at(&cfg(), e, id, &path).unwrap();
+        assert_eq!(l(&tp), Some(tm));
+        let dep_now = find_entry(&c, &cfg(), Kind::Deployer, P, P)
+            .unwrap()
+            .unwrap();
+        assert_eq!(l(&dep_now), Some(dm));
+        let file = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            file.contains(&format!("{}:{}", hex::encode(P), hex::encode(author))),
+            "{file}"
         );
     }
 
