@@ -125,7 +125,7 @@ Item {
             text: p.loading ? "Reading the chain"
                 : p.error !== "" ? "The registry could not be read"
                 : (p.filtered ? p.shown.length + " of " + p.entries.length + (p.entries.length === 1 ? " entry" : " entries") : p.entries.length + (p.entries.length === 1 ? " entry" : " entries"))
-                  + (typeof p.source === "object" ? ", from the local index (" + p.source.cache_age_secs + " s old)" : "")
+                  + (typeof p.source === "object" ? ". Not live: entries and verdicts are from the local index, " + theme.age(p.source.cache_age_secs) + " old." : "")
         }
     }
 
@@ -152,7 +152,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         Keys.onReturnPressed: if (currentItem) p.opened(p.shown[currentIndex].program)
         Accessible.role: Accessible.List
-        Accessible.name: "Registry entries"
+        Accessible.name: "Registry entries" + (typeof p.source === "object" ? ", from the local index, not live" : "")
 
         delegate: EntryRow {
             required property var modelData

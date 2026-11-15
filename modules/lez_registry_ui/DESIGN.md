@@ -253,7 +253,9 @@ Rules:
 
 - The toothed seal is for a match only and only at 56 px (pattern rule 4). The other five verdicts never wear it.
 - `info` means "an attempt failed, nothing was concluded". `unknown` is neutral and means nothing was tried.
-- A row that carries a cache answer draws its mark and word in `unknown`, with no state colour: it is as of the index.
+- A row that carries a cache answer draws its mark in `unknown`, with no state colour, and its word says "on file": "Match on file",
+  "Mismatch on file", "Stale on file", "Build failed on file", "Unavailable on file". "Not verified" stays (nothing is on file). The
+  accessible name adds "from the local index, not live". Colour is never the only cue: the word changes too.
 - Mark shapes (`Mark.qml`) are drawn with `QtQuick.Canvas` in one stroke, 1.5 px at small sizes, so they stay sharp. No
   Unicode glyphs or emoji as icons.
 
@@ -284,7 +286,8 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
    filter chips (`FilterChip`: Deployer only, IDL available, and Verified here only when rows carry a `verdict`),
    then Clear when a query or filter is on. A chip is 28 px and outlined; on, it takes `text` colour, a solid
    diamond and a small cross. Filters work on the loaded rows with no core call. The count line reads "5 entries" or
-   "3 of 5 entries", plus ", from the local index (42 s old)" for a cache answer. "/" focuses the field. Esc clears
+   "3 of 5 entries", plus ". Not live: entries and verdicts are from the local index, 2 h old." for a cache answer (the age format
+   of the plate: s, min, h, d). "/" focuses the field. Esc clears
    the query, then the filters. Down moves to the list.
    A row is two lines: name (h2) and version, then a kind diamond (solid: deployer, outlined: third party), author
    and short program ID. A fixed trust column on the right holds the mark and word of the row's `verdict`. No `verdict` key

@@ -19,11 +19,10 @@ Rectangle {
     readonly property bool idlOk: resolved && resolved.idl && resolved.idl.status === "available"
     readonly property bool idlUnchecked: resolved && resolved.idl && resolved.idl.status === "not-checked"
     readonly property bool cached: resolved && resolved.source !== null && typeof resolved.source === "object"
-    function age(s) { return s < 90 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : Math.round(s / 3600) + " h" }
     readonly property string freshNote: {
         if (!resolved) return ""
         var f = resolved.freshness
-        if (cached) return "Answered from the local index, " + age(resolved.source.cache_age_secs) + " old. The verdict above is as of that index, not a live check."
+        if (cached) return "Answered from the local index, " + theme.age(resolved.source.cache_age_secs) + " old. The verdict above is as of that index, not a live check."
         if (f === "stale") return "The program on chain changed after this entry was written."
         if (f === "no-program") return "No program on chain at this ID."
         if (f === "unknown") return "The chain could not be read for this entry."
@@ -68,7 +67,7 @@ Rectangle {
             third: pl.third
             checked: pl.checked
             pending: pl.third && pl.resolved.pending
-            cacheAge: pl.cached ? pl.age(pl.resolved.source.cache_age_secs) + " old" : ""
+            cacheAge: pl.cached ? pl.theme.age(pl.resolved.source.cache_age_secs) + " old" : ""
         }
         Rule {}
         Meta {

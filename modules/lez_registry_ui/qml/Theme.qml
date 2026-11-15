@@ -93,6 +93,9 @@ QtObject {
     readonly property int sealMd: 24
     readonly property int sealLg: 56               // the seal in the trust plate
 
+    // Age of a cache answer, one format everywhere: "42 s", "5 min", "2 h", "3 d" (callers add "old").
+    function age(s) { return s < 90 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : s < 172800 ? Math.round(s / 3600) + " h" : Math.round(s / 86400) + " d" }
+
     // Motion: one authored moment (the seal settling), the rest instant.
     readonly property int motionSeal: 260
     readonly property int motionFast: 120

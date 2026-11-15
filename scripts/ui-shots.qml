@@ -67,7 +67,7 @@ Item {
             if (args.name === "boom") { done("error: sequencer unreachable: connection refused"); return }
             if (args.name === "nourl") { done("error: no sequencer URL is set: set sequencer_url (Settings in the app, `lez-registry config` in the CLI)"); return }
             if (args.name === "weird") { done("error: <b>registry</b> reply could not be decoded: " + "x".repeat(90)); return }
-            done({ source: args.name === "cache" ? { cache_age_secs: 42 } : "live", count: es.length, entries: es })
+            done({ source: args.name === "cache" ? { cache_age_secs: 7300 } : "live", count: es.length, entries: es })
         } else if (method === "resolveProgram") {
             if (args.program === "nothing") { done({ registered: false, entry: null, kind: null, freshness: "no-program", third_party_count: 0, header_immutable: false, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "no-program", verified: false } }); return }
             if (args.program === "nourl") { done("error: no sequencer URL is set: set sequencer_url (Settings in the app, `lez-registry config` in the CLI)"); return }

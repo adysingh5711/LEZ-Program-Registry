@@ -2,7 +2,7 @@
 // name and version, then author, short ID and a kind diamond (solid: deployer, outlined: third party; not a grade, C-7).
 // Right: a fixed trust column that reads `row.verdict` (ADR-28):
 //   - no `verdict` key (older core): no mark. A name this UI does not know: drawn as unverified, never as a match;
-//   - a cache answer (`fromCache`): the mark and word in the neutral colour, no state colour;
+//   - a cache answer (`fromCache`): the mark in the neutral colour, no state colour, and the word says "on file" ("Match on file");
 //   - the open entry's own verdict (`detailVerdict`, from the detail pane) wins for the selected row, but only on a deployer
 //     row: the detail pane shows the deployer's entry, so a third-party row never takes its verdict (ADR-26).
 // States stay apart: selected = rowSelected fill + gold lozenge; hover = no fill, an outline lozenge in textMuted where the gold one
@@ -33,14 +33,19 @@ Item {
         "match": "Verified match", "mismatch": "Does not match", "stale": "Stale", "build-failed": "Build failed",
         "source-unavailable": "Source unavailable", "unverified": "Not verified"
     })
-    readonly property string verdictWord: verdict === "" ? "" : words[verdict]
+    // A cache answer is a record, not a read: the word says "on file" (nothing on file for an unverified row, so that stays).
+    readonly property var wordsOnFile: ({
+        "match": "Match on file", "mismatch": "Mismatch on file", "stale": "Stale on file", "build-failed": "Build failed on file",
+        "source-unavailable": "Unavailable on file", "unverified": "Not verified"
+    })
+    readonly property string verdictWord: verdict === "" ? "" : (fromCache ? wordsOnFile : words)[verdict]
     readonly property string kindWord: row.kind === "deployer" ? "deployer entry" : "third-party entry"
-    readonly property int trustWidth: !trustColumn ? 0 : compact ? theme.sealSm : 132
+    readonly property int trustWidth: !trustColumn ? 0 : compact ? theme.sealSm : fromCache ? 168 : 132
 
     height: theme.rowHeight
     Accessible.role: Accessible.ListItem
     Accessible.name: row.name + " " + row.version + " by " + row.author_label + ", " + kindWord
-        + (verdictWord !== "" ? ", " + verdictWord + (fromCache ? " (local index)" : "") : "")
+        + (verdictWord !== "" ? ", " + verdictWord + (fromCache ? ", from the local index, not live" : "") : "")
         + (row.no_program === true ? ", no program on chain" : "")
     Accessible.onPressAction: activated()
 
