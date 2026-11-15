@@ -68,6 +68,7 @@ Rectangle {
             third: pl.third
             checked: pl.checked
             pending: pl.third && pl.resolved.pending
+            cacheAge: pl.cached ? pl.age(pl.resolved.source.cache_age_secs) + " old" : ""
         }
         Rule {}
         Meta {

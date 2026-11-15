@@ -24,7 +24,7 @@ Item {
     readonly property var cur: look[verdict] || look["unverified"]
     property bool neutral: false             // a cache answer: mark and word without a state colour (ADR-28)
     readonly property color tone: neutral ? theme.unknown : cur.tone
-    readonly property bool toothed: verdict === "match" && size >= theme.sealLg
+    readonly property bool toothed: verdict === "match" && !neutral && size >= theme.sealLg
     implicitWidth: showLabel ? mark.width + theme.s2 + words.implicitWidth : size
     implicitHeight: size
     Accessible.role: Accessible.StaticText

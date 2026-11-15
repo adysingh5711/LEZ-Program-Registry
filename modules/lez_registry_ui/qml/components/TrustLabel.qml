@@ -14,6 +14,7 @@ Item {
     property bool third: false              // the entry is a third party's: the sentences say "this author's entry"
     property bool checked: true             // false: the core could not give a verdict for this entry (nothing was checked)
     property bool pending: false            // the verdict is still being read
+    property string cacheAge: ""            // e.g. "2 h old" when the reply came from the local index, else "" (ADR-28: as of that index, never live)
     property bool compact: false            // narrow plate: the sentence moves under the seal
     readonly property string verdict: {
         if (!label) return "unverified"
@@ -25,11 +26,17 @@ Item {
         "match": "Verified match", "mismatch": "Does not match", "stale": "Stale", "build-failed": "Build failed",
         "source-unavailable": "Source unavailable", "unverified": "Not verified on this machine"
     })
-    readonly property string title: pending ? "Reading this entry" : titles[verdict]
-    readonly property color tone: seal.cur.tone
+    readonly property bool cached: cacheAge !== ""
+    readonly property bool cachedMatch: cached && verdict === "match" && !pending && checked   // the one state that would claim a live read
+    readonly property string title: pending ? "Reading this entry" : cachedMatch ? "Match on file, not checked live" : titles[verdict]
+    readonly property color tone: seal.tone
     readonly property string when: result && result.at_ms ? new Date(result.at_ms).toISOString().slice(0, 16).replace("T", " ") + " UTC" : ""
     readonly property string why: result && result.reason_text ? result.reason_text + " " : ""
     readonly property string sentence: {
+        var s = base
+        return cached && !cachedMatch && !pending && checked ? s + " This is as of the local index, " + cacheAge + ". The chain was not read now." : s
+    }
+    readonly property string base: {
         if (pending) return "Reading the verdict recorded on this machine for this author's entry."
         if (!checked) return "Nothing was checked for this author's entry: the core gave no verdict for it. Run the command below to check."
         var run = when !== "" ? " on " + when : ""
@@ -37,7 +44,8 @@ Item {
         case "match":
             return "Rebuilt on this machine" + (result && result.commit ? " from commit " + result.commit.slice(0, 12) : "")
                 + (result && result.builder ? " with " + result.builder : "") + run
-                + ". The image ID equals the one on chain now. This does not mean the source is safe."
+                + (cachedMatch ? ". The image ID equalled the one in the local index, " + cacheAge + ". The chain was not read now."
+                               : ". The image ID equals the one on chain now.") + " This does not mean the source is safe."
         case "mismatch":
             return "A rebuild on this machine" + run + " did not match. " + why
                 + "The entry's source or settings may be wrong, or the deployed code was built from something else. This does not say which."
@@ -75,7 +83,7 @@ Item {
             opacity: theme.patternEmpty
         }
         Rectangle { anchors.fill: parent; color: "transparent"; radius: theme.radius; border.width: theme.hairline; border.color: theme.edge }
-        TrustSeal { id: seal; anchors.centerIn: parent; theme: t.theme; verdict: t.verdict; size: t.theme.sealLg; label: t.title }
+        TrustSeal { id: seal; anchors.centerIn: parent; theme: t.theme; verdict: t.verdict; neutral: t.cachedMatch; size: t.theme.sealLg; label: t.title }
     }
     Text {
         id: head

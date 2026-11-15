@@ -301,7 +301,11 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
      with a 1 px `edgeStrong` border and no shadow. Inside it: the verdict block (`TrustLabel`: the seal on a lattice
      band, the title in the state colour, the sentence); a rule; "Described by" (author, kind badge, one sentence on
      what a deployer entry or a third-party entry is); "Freshness" (badge and, where it applies, a note such as "Answered
-     from the local index, 2 h old. The verdict above is as of that index, not a live check."); "Interface" (IDL
+     from the local index, 2 h old. The verdict above is as of that index, not a live check."). A cache answer never
+     claims a live match (ADR-26, ADR-28): `match` from the index draws the neutral colour and the plain lozenge mark (no
+     toothed seal), the title "Match on file, not checked live" and "The image ID equalled the one in the local index,
+     2 h old. The chain was not read now."; every other recorded verdict keeps its mark and colour and its sentence
+     ends "This is as of the local index, 2 h old. The chain was not read now."; "Interface" (IDL
      badge); a rule; the `lez-registry verify <program>` command block with a copy button; one line on what
      verification proves and does not prove.
    - Sections, each opened by an ornament rule and an h2 title (`SectionTitle`): Interface (IDL), Source and build,

@@ -28,7 +28,7 @@ Item {
             registered_at_ms: 1760000000000, updated_at_ms: 1761000000000, revision: 3, seq: 4 }
     }
     // The six verdicts of docs/integrate.md "Local verdict": ids "v-<verdict>" (and pA, a match) map to a verdict name.
-    function verdictOf(program) { return program === pA ? "match" : program.indexOf("v-") === 0 ? program.slice(2) : "unverified" }
+    function verdictOf(program) { return program === pA ? "match" : program.indexOf("v-") === 0 ? program.slice(2).replace(/-cache$/, "") : "unverified" }   // "v-match-cache": a match answered from the cache
     function localResult(v, program) {   // the nine keys, or null for stale and unverified
         if (v === "stale" || v === "unverified" || v === "quantum") return null
         var hex = "cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34"
@@ -193,6 +193,7 @@ Item {
         ["entry-build-failed", mtall, "", go("v-build-failed")],
         ["entry-source-unavailable", mtall, "", go("v-source-unavailable")],
         ["entry-unverified", mtall, "", go("v-unverified")],
+        ["entry-match-cache", mtall, "", go("v-match-cache")],   // neutral plate: "Match on file, not checked live", no toothed seal
         ["entry-third-party", mtall, "", third("v-match")],
         ["entry-third-party-own", mtall, "", third("v-mismatch")],
         ["entry-third-party-old-core", mtall, "", third("tp-oldcore")],
