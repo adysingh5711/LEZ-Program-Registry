@@ -862,4 +862,39 @@ mod tests {
         ));
         assert!(f.sent.borrow().is_empty());
     }
+
+    #[test]
+    fn write_listing_pair_reaches_the_message_for_set_and_clear() {
+        let c = MemChain::default();
+        let mut f = fake(&c, vec![true]);
+        let mut args = reg_args(Kind::Deployer);
+        args.fields.listing_cid = "lcid".into();
+        args.fields.listing_sha256 = [6; 32];
+        register_with(&c, &cfg(), &mut f, &args, Duration::ZERO, ticking()).unwrap();
+        let Msg::Register { fields, .. } = borsh::from_slice(&f.sent.borrow()[0].msg).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(
+            (fields.listing_cid.as_str(), fields.listing_sha256),
+            ("lcid", [6; 32])
+        );
+        // An update that clears: the pair is in the patch, the rest is not.
+        let mut f = fake(&c, vec![true]);
+        let mut patch = Patch::default();
+        crate::ListingChange::Clear.on_patch(&mut patch);
+        let upd = UpdateArgs {
+            kind: Kind::Deployer,
+            program: P,
+            patch,
+        };
+        update_with(&c, &cfg(), &mut f, &upd, Duration::ZERO, ticking()).unwrap();
+        let Msg::Update { patch, .. } = borsh::from_slice(&f.sent.borrow()[0].msg).unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            (patch.listing_cid.as_deref(), patch.version),
+            (Some(""), None)
+        );
+    }
 }

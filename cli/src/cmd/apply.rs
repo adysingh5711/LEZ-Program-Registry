@@ -83,8 +83,16 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
                 .0
         }
     };
-    let action =
-        plan(&m, author, current.as_ref(), &cid, sha, image_id).map_err(|e| e.to_string())?;
+    let action = plan(
+        &m,
+        author,
+        current.as_ref(),
+        &cid,
+        sha,
+        image_id,
+        &registry_sdk::ListingChange::Leave,
+    )
+    .map_err(|e| e.to_string())?;
 
     let (name, fields) = match &action {
         Action::Register(_) => ("register", vec![]),

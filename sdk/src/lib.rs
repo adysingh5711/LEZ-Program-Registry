@@ -7,6 +7,11 @@ pub mod chain;
 pub use chain::{Chain, ChainError, RpcChain, TxStatus};
 pub mod error;
 pub use error::{SdkError, layout_reason, tx_reason};
+pub mod author;
+pub use author::{
+    Checked, ListingChange, ListingSource, check_listing, check_manifest, plan_listing,
+    publish_listing,
+};
 pub mod idl;
 pub mod listing;
 pub use listing::{
