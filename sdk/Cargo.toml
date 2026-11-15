@@ -23,6 +23,8 @@ sequencer_service_protocol = { git = "https://github.com/logos-blockchain/logos-
 # In-process image id, the loader's own computation (P3-07). Same versions as the LEZ workspace.
 risc0-binfmt = "3.0.2"
 risc0-zkos-v1compat = "=2.2.2"
+# Keeps the guest panic text off stderr during a simulation (QuietStderr). Already in the tree.
+libc = "0.2"
 tokio = { version = "1", features = ["rt", "time"] }
 # The LEZ wallet crate is the only send path (ADR-17): it simulates, measures the fee, signs and co-signs the payer.
 wallet = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3" }

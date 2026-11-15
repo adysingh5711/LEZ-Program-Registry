@@ -403,6 +403,7 @@ impl Wallet {
         let reg = lee_core::account::AccountId::new(plan.registry);
         let accounts: Vec<AccountMention> = plan.mentions.iter().map(|m| mention(m, reg)).collect();
         let payer = lee_core::account::AccountId::new(plan.payer);
+        let _quiet = QuietStderr::new();
         self.core.set_dry_run(dry);
         let r = self.rt.block_on(self.core.send_pub_tx_paid_by(
             accounts,
@@ -412,6 +413,37 @@ impl Wallet {
         ));
         self.core.set_dry_run(false);
         r
+    }
+}
+
+/// The registry refuses by panicking in the guest, and the simulator prints that panic to the process
+/// stderr. The refusal comes back typed (`SdkError::Tx`), so keep the raw panic text off the terminal
+/// while a send or simulation runs. ponytail: fd 2 is process-wide, so other stderr writes during the
+/// call are lost too (wallet log lines); capture and filter only if those are ever needed.
+struct QuietStderr(Option<std::os::fd::OwnedFd>);
+
+impl QuietStderr {
+    fn new() -> Self {
+        use std::os::fd::{AsFd, AsRawFd};
+        let saved = std::io::stderr().as_fd().try_clone_to_owned().ok();
+        if let (Some(_), Ok(null)) = (
+            &saved,
+            std::fs::OpenOptions::new().write(true).open("/dev/null"),
+        ) {
+            // SAFETY: both descriptors are open; fd 2 is restored in Drop.
+            unsafe { libc::dup2(null.as_raw_fd(), 2) };
+        }
+        Self(saved)
+    }
+}
+
+impl Drop for QuietStderr {
+    fn drop(&mut self) {
+        use std::os::fd::AsRawFd;
+        if let Some(fd) = &self.0 {
+            // SAFETY: `fd` is the saved copy of the original stderr.
+            unsafe { libc::dup2(fd.as_raw_fd(), 2) };
+        }
     }
 }
 

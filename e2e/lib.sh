@@ -7,6 +7,7 @@
 #   assert_eq what want got
 #   assert_fails what cmd...   passes when cmd exits non-zero; its output is left in $E2E_OUT
 #   assert_match what regex text
+#   assert_no_match what regex text
 #   e2e_cleanup() defined by the caller runs at exit, before the table.
 set -eEuo pipefail
 E2E_ROWS=() E2E_CUR= E2E_REQ= E2E_STATE= E2E_OUT=
@@ -20,6 +21,7 @@ skip() { E2E_STATE=SKIP; echo "SKIP: $*"; }
 bad() { E2E_STATE=FAIL; echo "FAIL: $*" >&2; exit 1; }
 assert_eq() { [ "$2" = "$3" ] || bad "$1: want '$2', got '$3'"; echo "ok   $1: $3"; }
 assert_match() { printf '%s' "$3" | grep -Eq -- "$2" || bad "$1: '$2' not in: $3"; echo "ok   $1"; }
+assert_no_match() { ! printf '%s' "$3" | grep -Eq -- "$2" || bad "$1: '$2' found in: $3"; echo "ok   $1"; }
 assert_fails() {
   local what=$1; shift
   local rc=0

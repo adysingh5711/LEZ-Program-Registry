@@ -154,7 +154,9 @@ assert_eq "F after update" "$FNAME 0.2.0 deployer 1" "$(echo "$S" | j "d['name']
 step "the second account cannot update F's deployer entry (NotAuthor)" 8,5
 # The SDK stops this at the wallet simulation (ADR-17): nothing is sent, the CLI prints the reason and exits non-zero.
 assert_fails "second account updates F's deployer entry" "$CLI" update --program "$P" --author "$SECOND" --version 9.9.9
-assert_match "refusal reason" 'NotAuthor|Unauthorized' "$E2E_OUT"
+assert_match "refusal reason" "only the entry's author can apply this" "$E2E_OUT"
+# The guest's refusal is a panic inside the simulator: its text must not reach the terminal, only the clean error.
+assert_no_match "no panic text in a refusal" 'panicked' "$E2E_OUT"
 assert_eq "F entry unchanged" "0.2.0 1" "$("$CLI" --json show "$P" | j "d['version']+' '+str(d['revision'])")"
 
 step "discovery: list and search" 11,17
