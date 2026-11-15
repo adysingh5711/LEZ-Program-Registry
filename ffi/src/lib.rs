@@ -5,12 +5,13 @@
 //! `error: `. Nothing here writes to the chain: the Core Module of v1 is read-only (D-6). All rules
 //! live in `registry_sdk`; this file parses arguments and renders results.
 
-use registry_core::Entry;
+use registry_core::{Entry, Kind};
 use registry_sdk::config::{Id, config_path, parse_id};
+use registry_sdk::loader::read_header;
 use registry_sdk::{
     Blobs, Chain, Config, CtlBlobs, Freshness, IdlStatus, Mark, Query, Resolved, RpcChain, Source,
-    by_author, freshness_name, kind_name, list, local_mark, resolve_or_cache, search, set_mark,
-    third_party,
+    TrustState, by_author, find_entry, freshness_name, kind_name, list, local_result,
+    resolve_or_cache, result_for, result_json, search, set_mark, third_party, trust_state,
 };
 use serde_json::{Map, Value, json};
 use std::ffi::{CStr, CString, c_char};
@@ -123,13 +124,8 @@ pub fn dispatch(
     match method {
         "resolveProgram" => {
             let (r, src) = resolve(chain, blobs, cfg, args)?;
-            let mark = match &r.entry {
-                Some(e) if r.freshness == Some(Freshness::Fresh) => {
-                    local_mark(cfg, e, e.image_id).map_err(|e| e.to_string())?
-                }
-                _ => None,
-            };
-            Ok(resolved_json(&r, src, mark.as_ref()))
+            let result = result_for(cfg, &r).map_err(|e| e.to_string())?;
+            Ok(resolved_json(&r, src, result.as_ref()))
         }
         "getIdl" => {
             let (r, src) = resolve(chain, blobs, cfg, args)?;
@@ -162,17 +158,41 @@ pub fn dispatch(
             Ok(entries_json(&es))
         }
         "localMark" => {
-            let (r, _) = resolve(chain, blobs, cfg, args)?;
-            let mark = match &r.entry {
-                // A mark counts only while the loader still holds the entry's image.
-                Some(e) if r.freshness == Some(Freshness::Fresh) => {
-                    local_mark(cfg, e, e.image_id).map_err(|e| e.to_string())?
+            let (freshness, result) = match text(args, "author")? {
+                // A third-party entry is read live: it has no cache fallback.
+                Some(_) => {
+                    let author = id(args, "author")?;
+                    let program = id(args, "program")?;
+                    let e = find_entry(chain, cfg, Kind::ThirdParty, program, author)
+                        .map_err(|e| e.to_string())?;
+                    let header = read_header(chain, program).map_err(|e| e.to_string())?;
+                    match (e, header) {
+                        (Some(e), Some(h)) => {
+                            let f = if h.image_id == e.image_id {
+                                Freshness::Fresh
+                            } else {
+                                Freshness::Stale
+                            };
+                            let m = local_result(cfg, &e, h.image_id).map_err(|e| e.to_string())?;
+                            (Some(f), m)
+                        }
+                        _ => (None, None),
+                    }
                 }
-                _ => None,
+                None => {
+                    let (r, _) = resolve(chain, blobs, cfg, args)?;
+                    let m = result_for(cfg, &r).map_err(|e| e.to_string())?;
+                    (r.freshness, m)
+                }
             };
-            Ok(
-                json!({"mark": mark.map(|m| json!({"image_id": m.image_id, "commit": m.commit, "builder": m.builder, "at_ms": m.at_ms}))}),
-            )
+            let state = trust_state(freshness, result.as_ref());
+            // `mark` keeps its meaning: a current match only.
+            let mark = result.as_ref().filter(|m| m.verdict == TrustState::Match);
+            Ok(json!({
+                "mark": mark.map(|m| json!({"image_id": m.image_id, "commit": m.commit, "builder": m.builder, "at_ms": m.at_ms})),
+                "verdict": state.name(),
+                "result": result.as_ref().map(result_json),
+            }))
         }
         "setLocalMark" => {
             // The caller asserts a `verify` run matched. The mark is local to this machine (ADR-19).
@@ -301,7 +321,7 @@ fn hits_json(hits: &[registry_sdk::Hit], src: Source) -> Value {
     json!({"source": source_json(src), "count": rows.len(), "entries": rows})
 }
 
-fn resolved_json(r: &Resolved, src: Source, mark: Option<&Mark>) -> Value {
+fn resolved_json(r: &Resolved, src: Source, result: Option<&Mark>) -> Value {
     let mut o = Map::new();
     o.insert("registered".into(), r.entry.is_some().into());
     o.insert(
@@ -321,7 +341,11 @@ fn resolved_json(r: &Resolved, src: Source, mark: Option<&Mark>) -> Value {
     );
     o.insert("idl".into(), idl_json(&r.idl));
     o.insert("source".into(), source_json(src));
-    o.insert("label".into(), json!(r.label(mark)));
+    o.insert("label".into(), json!(r.label(result)));
+    o.insert(
+        "local_result".into(),
+        result.map_or(Value::Null, result_json),
+    );
     Value::Object(o)
 }
 
@@ -335,7 +359,10 @@ mod tests {
     use registry_sdk::chain::MemChain;
     use registry_sdk::loader::LOADER_ID;
     use registry_sdk::storage::MemBlobs;
-    use std::sync::Once;
+    use std::sync::{Mutex, Once};
+
+    /// The marks file is one shared file: tests that write it take turns.
+    static MARKS: Mutex<()> = Mutex::new(());
 
     const REG: Id = [9; 32];
     const P: Id = [5; 32];
@@ -398,6 +425,10 @@ mod tests {
 
     /// One registered program `P` by author `A`, fresh loader header, a root with one entry.
     fn plant(c: &MemChain, e: Entry) {
+        plant_in(c, REG, e);
+    }
+
+    fn plant_in(c: &MemChain, reg: Id, e: Entry) {
         let acct = AccountRecord {
             layout: LAYOUT,
             canonical: Some(e),
@@ -406,7 +437,7 @@ mod tests {
             author_head: None,
             author_count: 0,
         };
-        c.set_state(P, REG, encode_record(&State::Account(acct)));
+        c.set_state(P, reg, encode_record(&State::Account(acct)));
         // loader header: tag 0, image id, first segment, immutable flag
         c.set_state(
             P,
@@ -421,15 +452,15 @@ mod tests {
             author_head: Some(AccountId(P)),
             author_count: 1,
         };
-        c.set_state(A, REG, encode_record(&State::Account(author)));
+        c.set_state(A, reg, encode_record(&State::Account(author)));
         let root = Root {
             layout: LAYOUT,
             head: Some(AccountId(P)),
             count: 1,
         };
         c.set_state(
-            root_addr(&AccountId(REG)).0,
-            REG,
+            root_addr(&AccountId(reg)).0,
+            reg,
             encode_record(&State::Root(root)),
         );
     }
@@ -440,6 +471,7 @@ mod tests {
 
     #[test]
     fn every_read_method_answers_from_a_memchain() {
+        let _g = MARKS.lock().unwrap_or_else(|e| e.into_inner());
         env();
         let idl = b"{\"name\":\"counter\"}";
         let blobs = MemBlobs::default();
@@ -521,6 +553,190 @@ mod tests {
         );
         let r = run(&c, Some(&blobs), "resolveProgram", json!({"program": p}));
         assert_eq!(r["label"]["verified"], true);
+    }
+
+    const NINE: [&str; 9] = [
+        "verdict",
+        "at_ms",
+        "image_id",
+        "commit",
+        "builder",
+        "rebuilt_image_id",
+        "elf",
+        "reason",
+        "reason_text",
+    ];
+
+    #[test]
+    fn the_reply_carries_the_six_trust_states() {
+        let _g = MARKS.lock().unwrap_or_else(|e| e.into_inner());
+        use registry_sdk::marks::{Outcome, Reason, TrustState as T, set_result};
+        env();
+        let reg: Id = [0x77; 32];
+        let cfg = Config {
+            registry_id: reg,
+            ..Config::default()
+        };
+        let c = MemChain::default();
+        let e = entry("", [0; 32]);
+        plant_in(&c, reg, e.clone());
+        let p = bs58::encode(P).into_string();
+        let args = json!({"program": p});
+        let get = |m: &str| dispatch(&c, None, &cfg, m, &args).unwrap();
+        let outcome = |verdict, reason, rebuilt: Option<[u8; 32]>| Outcome {
+            verdict,
+            reason,
+            rebuilt_image_id: rebuilt,
+            elf: false,
+        };
+        let img = hex::encode(e.image_id);
+        let result = |verdict: &str, at: u64, rebuilt: Value, reason: Value, text: Value| {
+            json!({"verdict": verdict, "at_ms": at, "image_id": img, "commit": "abc", "builder": "b",
+                   "rebuilt_image_id": rebuilt, "elf": false, "reason": reason, "reason_text": text})
+        };
+        let rebuilt = hex::encode([4u8; 32]);
+        let check = |verdict: &str, verified: bool, local: Value| {
+            let r = get("resolveProgram");
+            assert_eq!(r["label"]["verdict"], verdict, "{r}");
+            assert_eq!(r["label"]["verified"], verified, "{r}");
+            assert_eq!(r["local_result"], local, "{r}");
+            let m = get("localMark");
+            let mark = if verified {
+                json!({"image_id": img, "commit": "abc", "builder": "b", "at_ms": 5})
+            } else {
+                Value::Null
+            };
+            assert_eq!(
+                m,
+                json!({"mark": mark, "verdict": verdict, "result": local}),
+                "{m}"
+            );
+        };
+
+        check("unverified", false, Value::Null);
+
+        let su = outcome(T::SourceUnavailable, Some(Reason::NoStorageNode), None);
+        set_result(&cfg, &e, &su, 1).unwrap().unwrap();
+        check(
+            "source-unavailable",
+            false,
+            result(
+                "source-unavailable",
+                1,
+                Value::Null,
+                json!("no-storage-node"),
+                json!(Reason::NoStorageNode.text()),
+            ),
+        );
+
+        set_result(&cfg, &e, &outcome(T::BuildFailed, None, None), 2)
+            .unwrap()
+            .unwrap();
+        check(
+            "build-failed",
+            false,
+            result("build-failed", 2, Value::Null, Value::Null, Value::Null),
+        );
+
+        let mm = outcome(T::Mismatch, Some(Reason::ImageIdDiffers), Some([4; 32]));
+        set_result(&cfg, &e, &mm, 3).unwrap().unwrap();
+        check(
+            "mismatch",
+            false,
+            result(
+                "mismatch",
+                3,
+                json!(rebuilt),
+                json!("image-id-differs"),
+                json!(Reason::ImageIdDiffers.text()),
+            ),
+        );
+
+        set_result(&cfg, &e, &Outcome::matched(Some([2; 32])), 5)
+            .unwrap()
+            .unwrap();
+        let ok = result(
+            "match",
+            5,
+            json!(hex::encode([2u8; 32])),
+            Value::Null,
+            Value::Null,
+        );
+        check("match", true, ok.clone());
+        for k in NINE {
+            assert!(ok.get(k).is_some(), "{k}");
+        }
+        assert_eq!(
+            get("resolveProgram")["local_result"]
+                .as_object()
+                .unwrap()
+                .len(),
+            9
+        );
+
+        // The chain moves on: the match record is about an image the loader no longer runs.
+        c.set_state(
+            P,
+            LOADER_ID,
+            [&[0u8][..], &[3; 32], &[1; 32], &[1]].concat(),
+        );
+        let r = get("resolveProgram");
+        assert_eq!(r["freshness"], "stale");
+        check("stale", false, Value::Null);
+    }
+
+    #[test]
+    fn local_mark_with_author_reads_the_third_party_entry() {
+        let _g = MARKS.lock().unwrap_or_else(|e| e.into_inner());
+        use registry_core::entry_addr;
+        use registry_sdk::marks::{Outcome, Reason, TrustState as T, set_result};
+        env();
+        let reg: Id = [0x78; 32];
+        let cfg = Config {
+            registry_id: reg,
+            ..Config::default()
+        };
+        let c = MemChain::default();
+        let mut e = entry("", [0; 32]);
+        e.kind = Kind::ThirdParty;
+        let addr = entry_addr(
+            &AccountId(reg),
+            Kind::ThirdParty,
+            &AccountId(P),
+            &AccountId(A),
+        );
+        c.set_state(addr.0, reg, encode_record(&State::ThirdParty(e.clone())));
+        c.set_state(
+            P,
+            LOADER_ID,
+            [&[0u8][..], &[2; 32], &[1; 32], &[1]].concat(),
+        );
+        let args = json!({"program": bs58::encode(P).into_string(), "author": bs58::encode(A).into_string()});
+        let local = || dispatch(&c, None, &cfg, "localMark", &args).unwrap();
+        assert_eq!(
+            local(),
+            json!({"mark": null, "verdict": "unverified", "result": null})
+        );
+        let mm = Outcome {
+            verdict: T::Mismatch,
+            reason: Some(Reason::ElfDiffers),
+            rebuilt_image_id: Some([2; 32]),
+            elf: true,
+        };
+        set_result(&cfg, &e, &mm, 7).unwrap().unwrap();
+        let r = local();
+        assert_eq!(
+            (r["mark"].clone(), r["verdict"].clone()),
+            (Value::Null, json!("mismatch"))
+        );
+        assert_eq!(r["result"]["reason"], "elf-differs");
+        assert_eq!(r["result"].as_object().unwrap().len(), 9);
+        // no such entry: unverified, no cache fallback
+        let none = json!({"program": bs58::encode(P).into_string(), "author": bs58::encode([1u8; 32]).into_string()});
+        assert_eq!(
+            dispatch(&c, None, &cfg, "localMark", &none).unwrap(),
+            json!({"mark": null, "verdict": "unverified", "result": null})
+        );
     }
 
     #[test]
