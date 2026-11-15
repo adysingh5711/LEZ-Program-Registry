@@ -1,4 +1,5 @@
 // A single-line text field: raised fill, edgeStrong border, 2 px goldBright ring on focus (DESIGN.md).
+// The placeholder is a hint, set italic in textHint; a value is upright in text. Pages that show a default say so in words too.
 import QtQuick
 
 Rectangle {
@@ -35,7 +36,8 @@ Rectangle {
         verticalAlignment: Text.AlignVCenter
         visible: field.text === ""
         text: i.placeholder
-        color: theme.textFaint
+        color: theme.textHint            // italic: a hint is never mistaken for a typed value (which is upright ivory)
+        font.italic: true
         font.pixelSize: theme.sizeBody
         elide: Text.ElideRight
     }

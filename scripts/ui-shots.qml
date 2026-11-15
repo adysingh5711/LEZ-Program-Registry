@@ -85,12 +85,15 @@ Item {
         } else if (method === "thirdPartyEntries")
             done({ count: 1, entries: [entry("third-party", args.program, "counter notes", "Carol")] })
         else if (method === "getConfig")
-            done({ config: cfg, config_path: "/home/user/.config/lez-registry/config.json" })
+            done({ config: cfgFresh ? freshCfg : cfg, config_path: "/home/user/.config/lez-registry/config.json" })
         else if (method === "setConfig") {
             if (args.registry_id === "bad") { done("error: registry_id: invalid base58"); return }
-            cfg = args; done({ config: cfg, config_path: "/home/user/.config/lez-registry/config.json" })
+            cfg = args; cfgFresh = false; done({ config: cfg, config_path: "/home/user/.config/lez-registry/config.json" })
         } else done("error: mock has no " + method)
     }
+    property bool cfgFresh: false   // getConfig answers like a fresh install: no sequencer URL, no registry ID, nothing set
+    readonly property var freshCfg: ({ sequencer_url: "", storage_ctl: null, storage_ctl_dir: null, registry_id: "",
+        allow_git: false, allow_crates_io: false, allow_image_pull: false, trusted_publishers: [] })
     property var cfg: ({ sequencer_url: "http://127.0.0.1:3040", storage_ctl: null, storage_ctl_dir: null, registry_id: pA,
         allow_git: false, allow_crates_io: true, allow_image_pull: false, trusted_publishers: [pB, "9QmZx3LdKe7RtVw2YpHn5BsJcUf4GaXq8TrNk6MbWvEs"] })
     readonly property var idlDoc: { var ins = []; for (var i = 0; i < 6; i++) ins.push({ name: "increment_" + i, accounts: [{ name: "counter", writable: true }, { name: "owner", signer: true }], args: [{ name: "by", type: "u64" }] })
@@ -120,6 +123,9 @@ Item {
     function focusList() { var l = find(view, function (c) { return c.keyNavigationEnabled !== undefined && c.model !== undefined }); if (l) l.forceActiveFocus() }
     // Opens the first third-party row of the open entry once its list has loaded (the list answers async).
     Timer { id: opener; interval: 500; onTriggered: { var r = find(view, function (c) { return c.objectName === "thirdPartyRow" }); if (r) r.openIt() } }
+    function settings() { return find(view, function (c) { return c.dirty !== undefined && c.savedDraft !== undefined }) }
+    function fresh(on) { return function () { cfgFresh = on; go("", "settings")(); settings().load() } }
+    function typeInto(name, text) { var t = find(view, function (c) { return c.name === name && c.placeholder !== undefined }); if (t) t.text = text }
     function third(sel) { return function () { go(sel)(); opener.restart() } }
     function go(sel, v) { return function () { view.view = v || "registry"; view.selected = sel } }
     readonly property int tall: 1900
@@ -153,6 +159,9 @@ Item {
         ["11-entry-no-entry", 800, "", go("nothing")],
         ["12-entry-unsupported-layout", 800, "", go("layout")],
         ["13-settings", 1200, "05-settings", go("", "settings")],
+        ["13b-settings-fresh", 1200, "", fresh(true)],     // nothing set: hints in italic plus "Not set" lines
+        ["13c-settings-dirty", 1200, "", function () { fresh(false)(); typeInto("Sequencer URL", "http://127.0.0.1:3041") }],   // "Unsaved changes"
+        ["13d-settings-saved", 1200, "", function () { settings().save() }],   // "Saved" for 2 s
         ["14-about", 1500, "06-about", go("", "about")]
     ]
     // matrix: the list and the six verdicts, shot at 360, 560, 720 and 1000 px wide (360 only has to not break).
@@ -173,6 +182,8 @@ Item {
         ["entry-third-party", mtall, "", third("v-match")],
         ["entry-third-party-own", mtall, "", third("v-mismatch")],
         ["entry-third-party-old-core", mtall, "", third("tp-oldcore")],
+        ["settings-fresh", 1500, "", fresh(true)],
+        ["settings-dirty", 1500, "", function () { fresh(false)(); typeInto("Sequencer URL", "http://127.0.0.1:3041") }],
         ["entry-long-id", mtall, "", go(pA)],   // a real 44-char program ID: verify command and ID fields break evenly
         ["list-focus", 900, "", function () { search(""); go("")(); focusList() }]   // last: keyboard focus ring on the current row
     ]

@@ -13,6 +13,10 @@ Item {
     property var publishers: []          // draft list of base58 account IDs; written on Save
     property string addError: ""
     property bool loaded: false
+    property string savedDraft: ""         // the draft as last read from the core; a difference means unsaved changes
+    readonly property string draft: JSON.stringify([sequencer.text.trim(), ctl.text.trim(), ctlDir.text.trim(), registry.text.trim(),
+        git.checked, crates.checked, image.checked, publishers])
+    readonly property bool dirty: loaded && draft !== savedDraft
     readonly property var idPattern: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 
     function apply(r) {
@@ -27,6 +31,7 @@ Item {
         publishers = (c.trusted_publishers || []).slice()
         configPath = r.config_path || ""
         loaded = true
+        savedDraft = draft
     }
     function load() {
         error = ""; saved = ""
@@ -45,6 +50,8 @@ Item {
             clear.restart()
         })
     }
+    // A path may break after any "/" (zero-width space), so a long one wraps by segment.
+    function wrapPath(s) { return s.replace(/\//g, "/\u200b") }
     function addPublisher() {
         var id = adder.text.trim()
         if (!idPattern.test(id)) { addError = "That is not an account ID (32 bytes in base58)."; return }
@@ -76,23 +83,29 @@ Item {
             Text {
                 visible: p.configPath !== ""
                 width: parent.width
-                text: "Stored in " + p.configPath
-                color: theme.textFaint
+                text: "Stored in " + p.wrapPath(p.configPath)
+                textFormat: Text.PlainText
+                color: theme.textMuted
                 font.family: theme.mono
                 font.pixelSize: theme.sizeSmall
-                wrapMode: Text.WrapAnywhere
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                Accessible.name: "Settings are stored in " + p.configPath
             }
             Text { text: "Endpoints"; topPadding: theme.s4; bottomPadding: theme.s1; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
             Column {
                 width: parent.width
                 FormRow { theme: p.theme; label: "Sequencer URL"
-                    Input { id: sequencer; theme: p.theme; width: parent.width; name: "Sequencer URL"; placeholder: "http://127.0.0.1:3040"; mono: true; onAccepted: p.save() } }
+                    note: p.loaded && sequencer.text.trim() === "" ? "Not set. The example shown is not saved. Set a URL to read the chain." : ""
+                    Input { id: sequencer; theme: p.theme; width: parent.width; name: "Sequencer URL"; placeholder: "Example: http://127.0.0.1:3040"; mono: true; onAccepted: p.save() } }
                 FormRow { theme: p.theme; label: "Storage client"
-                    Input { id: ctl; theme: p.theme; width: parent.width; name: "Storage client path"; placeholder: "logosctl on your PATH"; mono: true; onAccepted: p.save() } }
+                    note: p.loaded && ctl.text.trim() === "" ? "Not set. Default: logosctl on your PATH." : ""
+                    Input { id: ctl; theme: p.theme; width: parent.width; name: "Storage client path"; placeholder: "Default: logosctl"; mono: true; onAccepted: p.save() } }
                 FormRow { theme: p.theme; label: "Storage config folder"
-                    Input { id: ctlDir; theme: p.theme; width: parent.width; name: "Storage config folder"; placeholder: "the client default"; mono: true; onAccepted: p.save() } }
+                    note: p.loaded && ctlDir.text.trim() === "" ? "Not set. Default: the storage client's own folder." : ""
+                    Input { id: ctlDir; theme: p.theme; width: parent.width; name: "Storage config folder"; placeholder: "Default: the client's folder"; mono: true; onAccepted: p.save() } }
                 FormRow { theme: p.theme; label: "Registry ID"
-                    Input { id: registry; theme: p.theme; width: parent.width; name: "Registry ID"; placeholder: "base58 account ID of the registry"; mono: true; onAccepted: p.save() } }
+                    note: p.loaded && registry.text.trim() === "" ? "Not set. The registry cannot be read without it." : ""
+                    Input { id: registry; theme: p.theme; width: parent.width; name: "Registry ID"; placeholder: "Example: a base58 account ID"; mono: true; onAccepted: p.save() } }
             }
 
             Text { text: "Optional network use"; topPadding: theme.s5; bottomPadding: theme.s1; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
@@ -165,15 +178,20 @@ Item {
             }
             Text { visible: p.addError !== ""; text: p.addError; textFormat: Text.PlainText; color: theme.danger; font.pixelSize: theme.sizeBody }
 
-            Row {
+            Flow {   // wraps under the buttons on a narrow panel
+                width: parent.width
                 topPadding: theme.s5
                 spacing: theme.s3
                 Action { theme: p.theme; primary: true; text: "Save settings"; onTriggered: p.save() }
                 Action { theme: p.theme; text: "Discard changes"; onTriggered: p.load() }
-                Item {
-                    visible: p.saved !== ""
-                    width: savedText.implicitWidth; height: theme.controlHeight
-                    Text { id: savedText; anchors.verticalCenter: parent.verticalCenter; text: p.saved; color: theme.ok; font.pixelSize: theme.sizeBody }
+                Row {   // one status at a time, always a mark and words: unsaved edits, or the 2 s confirmation after Save
+                    visible: p.dirty || p.saved !== ""
+                    height: theme.controlHeight
+                    spacing: theme.s2
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: p.dirty ? "Unsaved changes" : p.saved
+                    Mark { theme: p.theme; size: 12; variant: p.dirty ? "half" : "solid"; tone: p.dirty ? theme.caution : theme.ok; anchors.verticalCenter: parent.verticalCenter }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: p.dirty ? "Unsaved changes" : p.saved; color: p.dirty ? theme.caution : theme.ok; font.pixelSize: theme.sizeBody }
                 }
             }
             Text { visible: p.error !== ""; width: parent.width; text: p.error; textFormat: Text.PlainText; color: theme.danger; font.pixelSize: theme.sizeBody; wrapMode: Text.Wrap; topPadding: theme.s2 }
