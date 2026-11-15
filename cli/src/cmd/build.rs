@@ -23,7 +23,7 @@ pub struct Cmd {
     /// Cargo features
     #[arg(long, default_value = "")]
     features: String,
-    /// Builder image tag (default: BUILDER_TAG from pins.env)
+    /// Builder image tag (default: BUILDER_TAG from pins.conf)
     #[arg(long)]
     builder: Option<String>,
     /// Checkout to build

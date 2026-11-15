@@ -17157,14 +17157,14 @@
     },
     {
       "id": "pins_env",
-      "label": "pins.env (version pins)",
+      "label": "pins.conf (version pins)",
       "author": null,
       "captured_at": null,
       "community": 53,
       "community_name": "Community 53",
       "contributor": null,
       "file_type": "document",
-      "norm_label": "pins.env (version pins)",
+      "norm_label": "pins.conf (version pins)",
       "source_file": "README.md",
       "source_location": null,
       "source_url": null
@@ -17623,14 +17623,14 @@
     },
     {
       "id": "builder_pins_env",
-      "label": "BUILDER_TAG in pins.env",
+      "label": "BUILDER_TAG in pins.conf",
       "author": null,
       "captured_at": null,
       "community": 69,
       "community_name": "Community 69",
       "contributor": null,
       "file_type": "concept",
-      "norm_label": "builder_tag in pins.env",
+      "norm_label": "builder_tag in pins.conf",
       "source_file": "builder/README.md",
       "source_location": null,
       "source_url": null

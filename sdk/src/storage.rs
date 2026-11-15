@@ -485,8 +485,11 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let mut cfg = Config::local(root);
         cfg.storage_ctl.get_or_insert_with(|| {
-            "/Users/aditya/Dev/Hackathons/logos-works/cairn-catalog-test/logoscore/bin/logosctl"
-                .into()
+            format!(
+                "{}/Dev/Hackathons/logos-works/cairn-catalog-test/logoscore/bin/logosctl",
+                std::env::var("HOME").unwrap_or_default()
+            )
+            .into()
         });
         let b = CtlBlobs::new(&cfg);
         let nonce = tmp_name("t");

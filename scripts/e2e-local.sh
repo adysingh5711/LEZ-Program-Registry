@@ -11,7 +11,7 @@
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$REPO"
-. pins.env
+. pins.conf
 . e2e/lib.sh
 . scripts/local-env.sh
 E2E=$REPO/.lez/e2e

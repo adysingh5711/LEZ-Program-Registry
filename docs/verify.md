@@ -78,7 +78,7 @@ Do this once per program. Examples use the `hello` fixture; replace the paths wi
        git add e2e/fixtures/hello/Cargo.lock
 
 2. **Pin the toolchain.** Commit a `rust-toolchain.toml` with an exact channel. Use the builder tag the
-   registry pins (`BUILDER_TAG` in `pins.env`, today `r0.1.91.1`). Use a tag, not a digest: `cargo risczero`
+   registry pins (`BUILDER_TAG` in `pins.conf`, today `r0.1.91.1`). Use a tag, not a digest: `cargo risczero`
    does not accept digests.
 
 3. **Build with `lez-registry build`, nothing else.** A host `cargo build` or `embed_methods()` gives a

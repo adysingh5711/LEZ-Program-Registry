@@ -470,7 +470,7 @@ Decision:
   the CLI or the root `Cargo.lock` cannot move it.
 - The guest lockfile was cut from the root lockfile, so the versions equal
   the LEZ rc3 set: `risc0-zkvm` 3.0.5 (`RISC0_VERSION`). `scripts/build-guest.sh`
-  refuses to build when that version differs from `pins.env`.
+  refuses to build when that version differs from `pins.conf`.
 - `rebuild` (the one build path, also used by `verify`) first runs
   `cargo metadata --locked` on the manifest. A missing or stale lockfile is an
   error. So the host resolve of `cargo risczero` has nothing to rewrite: a

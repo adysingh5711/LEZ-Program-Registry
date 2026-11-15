@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Run stock SPEL at SPEL_REV (pins.env). Builds it once into .lez/tools. Never patched. Usage: spel.sh <spel args>
+# Run stock SPEL at SPEL_REV (pins.conf). Builds it once into .lez/tools. Never patched. Usage: spel.sh <spel args>
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-. "$REPO/pins.env"
+. "$REPO/pins.conf"
 TOOLS=$REPO/.lez/tools
 BIN=$TOOLS/bin/spel
 STAMP=$TOOLS/spel.rev

@@ -7,7 +7,7 @@
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$REPO"
-. pins.env
+. pins.conf
 . scripts/local-env.sh
 export LEE_WALLET_HOME_DIR=$REPO/.lez/local/wallet LEE_WALLET_PASSWORD=
 export XDG_CONFIG_HOME=$REPO/.lez/smoke/config XDG_CACHE_HOME=$REPO/.lez/smoke/cache
@@ -127,7 +127,7 @@ echo "# team accounts" > "$XDG_CACHE_HOME/exclude.txt"; echo "$AUTHOR  # smoke a
 step "verify: the registry rebuilds to Match, a one-line change gives Mismatch"
 # Our own source, archived (git archive plus vendored guest dependencies) and pointed at by the registry's entry.
 GUEST=(--manifest program/methods/guest/Cargo.toml --bin registry)
-BUILDER=$(. pins.env; echo "$BUILDER_TAG")
+BUILDER=$(. pins.conf; echo "$BUILDER_TAG")
 arch() { "$CLI" --json build --archive --src "$1" --commit HEAD "${GUEST[@]}"; }
 A=$(arch "$REPO"); echo "$A"
 OWNER=$("$CLI" --json show "$REGP" | j "d['author']")

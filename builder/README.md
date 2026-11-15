@@ -1,7 +1,7 @@
 # builder
 
 `lez-registry build` rebuilds a guest in the pinned risc0 builder container (`BUILDER_TAG` in
-`pins.env`) through `cargo risczero build`, and prints the image id.
+`pins.conf`) through `cargo risczero build`, and prints the image id.
 
     lez-registry build --manifest program/methods/guest/Cargo.toml --bin registry
 

@@ -1,7 +1,7 @@
 # Sourced by the local scripts: defaults for LEZ (clone of logos-execution-zone) and LOGOSCTL, so a fresh clone needs no
 # edits. Explicit env wins; then the maintainer's shared checkout if it exists; else LEZ goes under .lez/src (scripts/demo.sh
 # clones it there) and LOGOSCTL is looked up on PATH (CI installs it with nix, see .github/workflows/e2e.yml).
-_LOCAL_LOGOS=/Users/aditya/Dev/Hackathons/logos-works
+_LOCAL_LOGOS=${LOGOS_WORKS:-$HOME/Dev/Hackathons/logos-works}
 _LOCAL_REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 if [ -z "${LEZ:-}" ]; then
   LEZ=$_LOCAL_LOGOS/logos-execution-zone-v0.4

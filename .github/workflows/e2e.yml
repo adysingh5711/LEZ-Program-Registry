@@ -24,7 +24,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   # logosctl of logos-logoscore-cli at this commit reports logos-storage-module 7548f41 (= STORAGE_MODULE_TAG in
-  # pins.env) as bundled in its daemon: `logosctl --version` prints it. Bump together with STORAGE_MODULE_TAG.
+  # pins.conf) as bundled in its daemon: `logosctl --version` prints it. Bump together with STORAGE_MODULE_TAG.
   LOGOSCTL_REV: 66d098d3af1367cf831b69c13a5aa8345edeb682
   CORE_MODULE: ${{ (github.event_name == 'workflow_dispatch' && inputs.core_module) || startsWith(github.ref, 'refs/tags/v') }}
 
@@ -39,9 +39,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Pinned versions (pins.env)
+      - name: Pinned versions (pins.conf)
         run: |
-          . ./pins.env
+          . ./pins.conf
           {
             echo "LEZ_TAG=$LEZ_TAG"
             echo "LEZ_REPO=$LEZ_REPO"
@@ -112,8 +112,8 @@ jobs:
         run: |
           nix build --accept-flake-config "github:logos-co/logos-logoscore-cli/$LOGOSCTL_REV#ctl" --out-link "$RUNNER_TEMP/logosctl" -L
           "$LOGOSCTL" --version | tee "$RUNNER_TEMP/logosctl.version"
-          # The bundled storage_module must be the pinned one (STORAGE_MODULE_TAG in pins.env, clone SHA in its comments).
-          sha=$(sed -n 's/^# logos-storage-module \([0-9a-f]*\)$/\1/p' pins.env)
+          # The bundled storage_module must be the pinned one (STORAGE_MODULE_TAG in pins.conf, clone SHA in its comments).
+          sha=$(sed -n 's/^# logos-storage-module \([0-9a-f]*\)$/\1/p' pins.conf)
           grep -q "logos-storage-module $sha" "$RUNNER_TEMP/logosctl.version" || { echo "bundled storage_module is not $sha" >&2; exit 1; }
 
       - name: End-to-end run (scripts/e2e-local.sh)
@@ -176,7 +176,7 @@ jobs:
       - name: Install risc0 tools at the pinned version
         working-directory: ${{ runner.temp }}/clean
         run: |
-          . ./pins.env
+          . ./pins.conf
           curl -fsSL https://risczero.com/install | bash
           echo "$HOME/.risc0/bin" >> "$GITHUB_PATH"
           "$HOME/.risc0/bin/rzup" install cargo-risczero "$RISC0_VERSION"

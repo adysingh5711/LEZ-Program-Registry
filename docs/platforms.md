@@ -1,7 +1,7 @@
 # Platform support
 
 Basecamp runs on Linux, macOS, Windows and Android. The registry modules are built for the first two.
-The states below are for `logos-module-builder` 0.3.3 (`pins.env`: `MODULE_BUILDER_TAG`). Decision C-10.
+The states below are for `logos-module-builder` 0.3.3 (`pins.conf`: `MODULE_BUILDER_TAG`). Decision C-10.
 
 | Platform | Build state | What works |
 | --- | --- | --- |

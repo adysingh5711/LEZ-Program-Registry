@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Local LEZ standalone sequencer + wallet, pinned tag (pins.env). Usage: lez-local.sh build|start|stop|status|reset
+# Local LEZ standalone sequencer + wallet, pinned tag (pins.conf). Usage: lez-local.sh build|start|stop|status|reset
 # State lives in $REPO/.lez/local (git-ignored): wallet home, sequencer home, pid, log. Never use another wallet home.
 # Sequencer http://127.0.0.1:3040. Env: LEZ (clone), LEZ_BLOCK_TIMEOUT (default 2s).
 # Structure adapted from field-study/scripts/lez-local.sh (v0.3.1).
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-. "$REPO/pins.env"
+. "$REPO/pins.conf"
 . "$REPO/scripts/local-env.sh"
 STATE=$REPO/.lez/local
 HOME_SEQ=$STATE/sequencer_home

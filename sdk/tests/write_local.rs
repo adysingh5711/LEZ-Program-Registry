@@ -134,7 +134,10 @@ fn deployer_third_party_register_update_and_not_author() {
     // Another funded account signing the update: the program says NotAuthor.
     let b = w.new_account().unwrap();
     let lez = std::env::var("LEZ").unwrap_or_else(|_| {
-        "/Users/aditya/Dev/Hackathons/logos-works/logos-execution-zone-v0.4".into()
+        format!(
+            "{}/Dev/Hackathons/logos-works/logos-execution-zone-v0.4",
+            std::env::var("HOME").unwrap_or_default()
+        )
     });
     let fund = Command::new(format!("{lez}/target/release/wallet"))
         .args([

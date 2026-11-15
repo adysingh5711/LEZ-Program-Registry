@@ -109,7 +109,7 @@ fn main() -> Result<()> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let runner = Runner::from_artifact()?;
     let image_id = std::fs::read_to_string(root.join("artifacts/image_id.txt"))?;
-    let pins = std::fs::read_to_string(root.join("pins.env"))?;
+    let pins = std::fs::read_to_string(root.join("pins.conf"))?;
     let tag = pins
         .lines()
         .find_map(|l| l.strip_prefix("LEZ_TAG="))

@@ -17,7 +17,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Input name must equal the dependency name in metadata.json. The typed client is generated from it;
-    # the .lgx of storage_module is installed into Basecamp on its own. STORAGE_MODULE_TAG in pins.env.
+    # the .lgx of storage_module is installed into Basecamp on its own. STORAGE_MODULE_TAG in pins.conf.
     storage_module = {
       url = "github:logos-co/logos-storage-module/v3.0.2";
       inputs.logos-module-builder.follows = "logos-module-builder";
@@ -39,10 +39,10 @@
         cp -r ${../../ffi} $out/rust-lib/repo/ffi
         cp -r ${../../sdk} $out/rust-lib/repo/sdk
         cp -r ${../../program/registry_core} $out/rust-lib/repo/program/registry_core
-        # registry_sdk reads artifacts/image_id.txt and pins.env at compile time (include_str!).
+        # registry_sdk reads artifacts/image_id.txt and pins.conf at compile time (include_str!).
         mkdir -p $out/rust-lib/repo/artifacts
         cp ${../../artifacts/image_id.txt} $out/rust-lib/repo/artifacts/image_id.txt
-        cp ${../../pins.env} $out/rust-lib/repo/pins.env
+        cp ${../../pins.conf} $out/rust-lib/repo/pins.conf
         chmod -R u+w $out
         substituteInPlace $out/rust-lib/Cargo.toml \
           --replace-fail '../../../ffi' 'repo/ffi' \
@@ -89,7 +89,7 @@
         in pkgs.runCommand "rapidsnark-0.0.8" { src = pkgs.fetchzip asset; } "mkdir -p $out && cp $src/lib/* $out/";
       # lee (build_utils::include_artifacts) looks for a folder `artifacts` above its own crate. The Nix
       # vendor folder holds the crate alone, so this setup hook copies the folder from the same git
-      # revision (v0.4.0-rc3, pins.env) into the build directory, above the vendor folder.
+      # revision (v0.4.0-rc3, pins.conf) into the build directory, above the vendor folder.
       artifactsHook = pkgs:
         let
           repo = builtins.fetchGit {

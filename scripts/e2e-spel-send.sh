@@ -5,7 +5,7 @@
 # Needs: scripts/lez-local.sh start, scripts/deploy.sh local. Uses only the wallet in .lez/local.
 set -uo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-. "$REPO/pins.env"
+. "$REPO/pins.conf"
 . "$REPO/scripts/local-env.sh"
 export LEE_WALLET_HOME_DIR=$REPO/.lez/local/wallet LEE_WALLET_PASSWORD=
 W=$LEZ/target/release/wallet

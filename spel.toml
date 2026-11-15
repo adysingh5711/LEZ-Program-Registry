@@ -1,4 +1,4 @@
-# Stock SPEL config (pinned SPEL_REV in pins.env). Key names from spel-cli/src/config.rs.
+# Stock SPEL config (pinned SPEL_REV in pins.conf). Key names from spel-cli/src/config.rs.
 # `address` is the deployed header account. It differs per chain, so it is not committed:
 # scripts/e2e-spel-send.sh builds a copy with the ID from .lez/local/registry_id.
 [program]

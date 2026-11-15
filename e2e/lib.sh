@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Helpers for scripts/e2e-local.sh (source it). Each step names the LP-0023 requirement numbers it proves
-# (docs/ideation/plan.md section 6, ADR-23) and ends as PASS, FAIL or SKIP. A summary table prints at exit,
+# (ADR-23) and ends as PASS, FAIL or SKIP. A summary table prints at exit,
 # and the exit code is 1 when any step failed (or the script died inside a step).
 #   step "name" "26,4" ["story"]   open a numbered step (closes the one before); the optional story is printed under the header
 #   E2E_LABEL=DEMO          word in the final line ("DEMO: PASS"), default E2E

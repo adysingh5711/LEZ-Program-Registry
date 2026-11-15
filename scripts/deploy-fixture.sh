@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build e2e/fixtures/hello (Docker, risc0 builder from pins.env), deploy it through the program loader on the
+# Build e2e/fixtures/hello (Docker, risc0 builder from pins.conf), deploy it through the program loader on the
 # local sequencer, print the program (header) account ID and the image ID read back from the chain.
 # Needs: scripts/lez-local.sh build && start, Docker running. Output last lines: PROGRAM_ID=... IMAGE_ID=...
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-. "$REPO/pins.env"
+. "$REPO/pins.conf"
 . "$REPO/scripts/local-env.sh"
 export LEE_WALLET_HOME_DIR=$REPO/.lez/local/wallet LEE_WALLET_PASSWORD=
 W=$LEZ/target/release/wallet

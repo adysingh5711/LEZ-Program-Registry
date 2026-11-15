@@ -9,7 +9,7 @@ license = "MIT OR Apache-2.0"
 borsh = { version = "1", features = ["derive"] }
 sha2 = "0.10.8"
 
-# Host-only cross-check of our PDA derivation against LEZ's own (tag from pins.env LEZ_TAG).
+# Host-only cross-check of our PDA derivation against LEZ's own (tag from pins.conf LEZ_TAG).
 [dev-dependencies]
 lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3" }
 hex = "0.4"

@@ -5,9 +5,9 @@ name: modules
 on:
   push:
     tags: ["v*"]
-    paths: ["modules/**", "ffi/**", "sdk/**", "program/registry_core/**", "artifacts/image_id.txt", "pins.env", "scripts/*lgx*", ".github/workflows/modules.yml"]
+    paths: ["modules/**", "ffi/**", "sdk/**", "program/registry_core/**", "artifacts/image_id.txt", "pins.conf", "scripts/*lgx*", ".github/workflows/modules.yml"]
   pull_request:
-    paths: ["modules/**", "ffi/**", "sdk/**", "program/registry_core/**", "artifacts/image_id.txt", "pins.env", "scripts/*lgx*", ".github/workflows/modules.yml"]
+    paths: ["modules/**", "ffi/**", "sdk/**", "program/registry_core/**", "artifacts/image_id.txt", "pins.conf", "scripts/*lgx*", ".github/workflows/modules.yml"]
   workflow_dispatch:
 
 jobs:

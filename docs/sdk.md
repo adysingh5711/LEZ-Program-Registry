@@ -17,7 +17,7 @@ registry_sdk = { path = "../lez-program-registry/sdk" }
 After the first tag, use `registry_sdk = { git = "<repository url>", tag = "<tag>" }`. The URL and the tag are not
 fixed yet.
 
-The SDK pins the LEZ crates at `v0.4.0-rc3` (see `pins.env`). Your project must use the same tag, or Cargo will
+The SDK pins the LEZ crates at `v0.4.0-rc3` (see `pins.conf`). Your project must use the same tag, or Cargo will
 resolve two copies of the LEZ types.
 
 ## Quickstart

@@ -335,7 +335,7 @@ Nodes (6): artifacts(), deployed_elf_equals_the_artifact(), image_id_of_the_comm
 
 ### Community 53 - "Community 53"
 Cohesion: 0.29
-Nodes (6): e2e workflow (e2e.yml), pins.env (version pins), risc0 builder image r0.1.91.1, have(), need(), demo.sh script
+Nodes (6): e2e workflow (e2e.yml), pins.conf (version pins), risc0 builder image r0.1.91.1, have(), need(), demo.sh script
 
 ### Community 54 - "Community 54"
 Cohesion: 0.29
@@ -383,7 +383,7 @@ Nodes (5): Program detail pane with IDL available (screenshot 02), Interface (ID
 
 ### Community 69 - "Community 69"
 Cohesion: 0.67
-Nodes (4): Builder Dockerfile template, lez-registry build command, BUILDER_TAG in pins.env, Builder README
+Nodes (4): Builder Dockerfile template, lez-registry build command, BUILDER_TAG in pins.conf, Builder README
 
 ## Knowledge Gaps
 - **231 isolated node(s):** `BASE_FEE`, `ENVELOPE`, `NO_ANALYTICS`, `Show`, `Set` (+226 more)

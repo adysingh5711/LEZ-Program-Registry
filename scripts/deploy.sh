@@ -5,14 +5,14 @@
 # Prints the program account ID and saves it to .lez/local/registry_id. Reruns reuse the saved ID
 # while the chain still holds a header with the committed image id; after a reset they redeploy.
 # SPEL upgrade (ADR-01), after SPEL pins LEZ rc3 or later and scripts/e2e-spel-send.sh prints PASS:
-#   1. bump SPEL_REV in pins.env to that commit (scripts/spel.sh rebuilds the tool).
+#   1. bump SPEL_REV in pins.conf to that commit (scripts/spel.sh rebuilds the tool).
 #   2. switch the deploy line below to `scripts/spel.sh deploy` (spel.toml names the IDL and binary).
 #   3. regenerate the IDL: scripts/check-idl.sh --write, then commit it.
 #   4. update the ADR-01 recheck in docs/decisions.md. Today the deploy behaviour is unchanged.
 set -euo pipefail
 [ "${1:-}" = local ] || { echo "usage: $0 local" >&2; exit 2; }
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-. "$REPO/pins.env"
+. "$REPO/pins.conf"
 . "$REPO/scripts/local-env.sh"
 export LEE_WALLET_HOME_DIR=$REPO/.lez/local/wallet LEE_WALLET_PASSWORD=
 W=$LEZ/target/release/wallet

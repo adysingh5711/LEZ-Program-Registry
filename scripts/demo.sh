@@ -13,7 +13,7 @@
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$REPO"
-. pins.env
+. pins.conf
 . scripts/local-env.sh
 
 TESTNET=

@@ -31,7 +31,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
 
-  # idl/registry.json must equal what stock SPEL (SPEL_REV in pins.env) generates from the program.
+  # idl/registry.json must equal what stock SPEL (SPEL_REV in pins.conf) generates from the program.
   idl:
     runs-on: ubuntu-24.04
     steps:
@@ -39,7 +39,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .lez/tools
-          key: spel-${{ hashFiles('pins.env') }}
+          key: spel-${{ hashFiles('pins.conf') }}
       - run: scripts/check-idl.sh
 
   # Host workspace and the separate guest workspace (ADR-25) both stay MIT / Apache-2.0 compatible.

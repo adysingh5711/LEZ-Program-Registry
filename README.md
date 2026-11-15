@@ -94,7 +94,7 @@ to make your program verifiable. [modules/lez_registry/README.md](modules/lez_re
 
 ## Version pins
 
-From `pins.env`:
+From `pins.conf`:
 
 | Item | Value |
 | --- | --- |
