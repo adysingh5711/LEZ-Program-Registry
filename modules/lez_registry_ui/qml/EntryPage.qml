@@ -17,12 +17,18 @@ Item {
     property bool loading: false
     property string error: ""
     property int seq: 0
-    readonly property var entry: resolved ? resolved.entry : null
+    property var viewing: null            // a third-party entry opened from "Other descriptions", or null for the deployer's
+    // The reply the plate and the IDL show: with a third-party entry open, its kind and entry replace the deployer's;
+    // the verdict and freshness are facts about the program, so they stay. The IDL was read for the deployer's entry only.
+    readonly property var shown: !resolved || !viewing ? resolved
+        : Object.assign({}, resolved, { entry: viewing, kind: "third-party", idl: { status: "not-configured", reason: "not read for a third-party entry" } })
+    readonly property var entry: viewing ? viewing : resolved ? resolved.entry : null
     readonly property string trust: entry && !loading ? plate.verdict : ""   // the open entry's verdict ("" until it is read)
 
     function stamp(ms) { return ms ? new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "" }
     function load() {
         resolved = null
+        viewing = null
         thirdParty = []
         error = ""
         if (program === "") return
@@ -40,7 +46,7 @@ Item {
         })
     }
     onProgramChanged: load()
-    Keys.onEscapePressed: if (showBack) back()
+    Keys.onEscapePressed: if (viewing) viewing = null; else if (showBack) back()
 
     // A focused control below the fold scrolls into view (a Flickable does not do this by itself).
     function reveal(item) {
@@ -112,6 +118,43 @@ Item {
             width: Math.min(theme.contentMax, scroll.width - 2 * theme.s5)
             spacing: theme.s4
 
+            Rectangle {   // a third-party entry is open: whose claim it is, and the way back
+                id: banner
+                objectName: "thirdPartyBanner"
+                visible: p.viewing !== null
+                width: parent.width
+                height: visible ? bannerCol.height + 2 * theme.s3 : 0
+                radius: theme.radius
+                color: theme.raised
+                border.width: theme.hairline
+                border.color: theme.edgeStrong
+                readonly property string said: p.viewing ? "by " + p.viewing.author_label + ", who did not deploy this program" : ""
+                Column {
+                    id: bannerCol
+                    x: theme.s4; y: theme.s3
+                    width: parent.width - 2 * theme.s4
+                    spacing: theme.s1
+                    Row {
+                        spacing: theme.s2
+                        Mark { theme: p.theme; size: 12; variant: "open"; tone: theme.textMuted; y: 3 }
+                        Text {
+                            width: bannerCol.width - 12 - theme.s2
+                            text: "This entry is " + banner.said + "."
+                            textFormat: Text.PlainText   // the author label comes from the chain
+                            wrapMode: Text.Wrap
+                            color: theme.text; font.pixelSize: theme.sizeBody
+                        }
+                    }
+                    Action {
+                        visible: p.resolved !== null && p.resolved.entry !== null
+                        theme: p.theme
+                        text: "Show the deployer's entry"
+                        bordered: false; link: true
+                        onTriggered: p.viewing = null
+                    }
+                }
+            }
+
             Row {
                 spacing: theme.s3
                 Text {
@@ -155,36 +198,36 @@ Item {
                 wrapMode: Text.Wrap
             }
 
-            TrustPlate { id: plate; theme: p.theme; width: parent.width; resolved: p.resolved; program: p.program }
+            TrustPlate { id: plate; theme: p.theme; width: parent.width; resolved: p.shown; program: p.program }
 
             Text { text: "Interface (IDL)"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
-            IdlPanel { theme: p.theme; width: parent.width; idl: p.resolved ? p.resolved.idl : null }
+            IdlPanel { theme: p.theme; width: parent.width; idl: p.shown ? p.shown.idl : null }
 
             Text { text: "Source and build"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
             Column {
                 width: parent.width
-                Field { theme: p.theme; label: "Repository"; value: p.entry ? p.entry.source_url : ""; mono: true }
-                Field { theme: p.theme; label: "Commit"; value: p.entry ? p.entry.source_commit : ""; mono: true }
-                Field { theme: p.theme; label: "Source archive"; value: p.entry && p.entry.source_cid ? p.entry.source_cid : ""; mono: true }
-                Field { theme: p.theme; label: "Archive SHA-256"; value: p.entry && p.entry.source_sha256 ? p.entry.source_sha256 : ""; mono: true }
+                Field { theme: p.theme; label: "Repository"; copyable: true; value: p.entry ? p.entry.source_url : ""; mono: true }
+                Field { theme: p.theme; label: "Commit"; copyable: true; value: p.entry ? p.entry.source_commit : ""; mono: true }
+                Field { theme: p.theme; label: "Source archive"; copyable: true; value: p.entry && p.entry.source_cid ? p.entry.source_cid : ""; mono: true }
+                Field { theme: p.theme; label: "Archive SHA-256"; copyable: true; value: p.entry && p.entry.source_sha256 ? p.entry.source_sha256 : ""; mono: true }
                 Field { theme: p.theme; label: "Builder"; value: p.entry ? p.entry.build.builder : ""; mono: true }
                 Field { theme: p.theme; label: "Manifest path"; value: p.entry ? p.entry.build.manifest_path : ""; mono: true }
                 Field { theme: p.theme; label: "Binary"; value: p.entry ? p.entry.build.bin : ""; mono: true }
                 Field { theme: p.theme; label: "Features"; value: p.entry ? p.entry.build.features : ""; mono: true }
                 Field { theme: p.theme; label: "Locked build"; value: p.entry ? (p.entry.build.locked ? "yes" : "no") : "" }
-                Field { theme: p.theme; label: "IDL CID"; value: p.entry ? p.entry.idl_cid : ""; mono: true }
-                Field { theme: p.theme; label: "IDL SHA-256"; value: p.entry ? p.entry.idl_sha256 : ""; mono: true }
+                Field { theme: p.theme; label: "IDL CID"; copyable: true; value: p.entry ? p.entry.idl_cid : ""; mono: true }
+                Field { theme: p.theme; label: "IDL SHA-256"; copyable: true; value: p.entry ? p.entry.idl_sha256 : ""; mono: true }
             }
 
             Text { text: "Registration details"; topPadding: theme.s4; color: theme.text; font.family: theme.display; font.pixelSize: theme.sizeH2; font.weight: Font.DemiBold }
             Column {
                 width: parent.width
-                Field { theme: p.theme; label: "Author account"; value: p.entry ? p.entry.author : ""; mono: true }
-                Field { theme: p.theme; label: "Program ID"; value: p.entry ? p.entry.program : ""; mono: true }
-                Field { theme: p.theme; label: "Image ID"; value: p.entry ? p.entry.image_id : ""; mono: true }
+                Field { theme: p.theme; label: "Author account"; copyable: true; value: p.entry ? p.entry.author : ""; mono: true }
+                Field { theme: p.theme; label: "Program ID"; copyable: true; value: p.entry ? p.entry.program : ""; mono: true }
+                Field { theme: p.theme; label: "Image ID"; copyable: true; value: p.entry ? p.entry.image_id : ""; mono: true }
                 Field { theme: p.theme; label: "Loader header"; value: p.resolved && p.resolved.header_immutable === true ? "immutable" : "" }
                 Field { theme: p.theme; label: "Registered"; value: p.entry ? p.stamp(p.entry.registered_at_ms) : ""; mono: true }
-                Field { theme: p.theme; label: "Updated"; value: p.entry ? p.stamp(p.entry.updated_at_ms) + "  (revision " + p.entry.revision + ")" : ""; mono: true }
+                Field { theme: p.theme; label: "Updated"; value: p.entry ? p.stamp(p.entry.updated_at_ms) + "  (revision\u00a0" + p.entry.revision + ")" : ""; mono: true }
             }
 
             Row {   // the count is set in the sans: the display face has old-style numerals that read as letters
@@ -210,8 +253,20 @@ Item {
                     delegate: Item {
                         id: tp
                         required property var modelData
+                        objectName: "thirdPartyRow"
+                        readonly property bool open: p.viewing === modelData
                         width: body.width
                         height: theme.rowHeight
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Open " + modelData.name + " " + modelData.version + " by " + modelData.author_label + ", third-party entry"
+                        Accessible.onPressAction: tp.openIt()
+                        Keys.onReturnPressed: tp.openIt()
+                        Keys.onSpacePressed: tp.openIt()
+                        function openIt() { p.viewing = modelData; scroll.contentY = 0 }
+                        Rectangle { anchors.fill: parent; color: tp.open ? theme.rowSelected : rowHover.hovered ? theme.rowHover : "transparent" }
+                        HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: { tp.forceActiveFocus(); tp.openIt() } }
                         Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: theme.edge }
                         Text {
                             id: tpn
@@ -238,6 +293,11 @@ Item {
                             color: theme.textMuted; font.pixelSize: theme.sizeSmall
                         }
                         KindBadge { id: kb; theme: p.theme; kind: tp.modelData.kind; anchors { right: parent.right; verticalCenter: parent.verticalCenter } }
+                        Rectangle {   // keyboard focus ring, inset
+                            visible: tp.activeFocus
+                            anchors.fill: parent; anchors.margins: 2
+                            color: "transparent"; border.width: 2; border.color: theme.goldBright; radius: theme.radius
+                        }
                     }
                 }
             }

@@ -58,6 +58,18 @@ QtObject {
     readonly property int sizeBody: 14
     readonly property int sizeSmall: 12
     readonly property int sizeData: 13
+    // One character of the data face, to break long tokens at predictable points (see fitToken).
+    readonly property TextMetrics monoMetrics: TextMetrics { font.family: t.mono; font.pixelSize: t.sizeData; text: "0000000000" }
+    readonly property real monoChar: monoMetrics.advanceWidth / 10
+    // A long token (hash, ID) that would not fit `width` px in the data face: split into equal lines, so a 64-char hash
+    // becomes 32 + 32 (or 22 + 22 + 20 when narrower), never a ragged break. Short tokens come back unchanged.
+    function fitToken(s, width) {
+        var per = Math.max(8, Math.floor(width / monoChar) - 1)
+        if (s.length <= per) return s
+        var len = Math.ceil(s.length / Math.ceil(s.length / per)), out = []
+        for (var i = 0; i < s.length; i += len) out.push(s.slice(i, i + len))
+        return out.join("\n")
+    }
     readonly property int sizeBrand: 26            // wordmark in the compact header (>= 22: the serif rule holds)
 
     // Space (4 px grid) and shape. Corners are nearly square; royalty comes from hairlines, not roundness.

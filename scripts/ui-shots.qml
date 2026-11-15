@@ -111,6 +111,9 @@ Item {
     function filt(d, i, v) { var f = find(view, function (c) { return c.deployerOnly !== undefined }); if (f) { f.deployerOnly = d; f.idlOnly = i; f.verifiedOnly = v } }
     function search(q) { filt(false, false, false); var t = find(view, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined }); if (t) t.text = q }
     function focusList() { var l = find(view, function (c) { return c.keyNavigationEnabled !== undefined && c.model !== undefined }); if (l) l.forceActiveFocus() }
+    // Opens the first third-party row of the open entry once its list has loaded (the list answers async).
+    Timer { id: opener; interval: 500; onTriggered: { var r = find(view, function (c) { return c.objectName === "thirdPartyRow" }); if (r) r.openIt() } }
+    function third(sel) { return function () { go(sel)(); opener.restart() } }
     function go(sel, v) { return function () { view.view = v || "registry"; view.selected = sel } }
     readonly property int tall: 1900
     readonly property var full: [
@@ -131,6 +134,7 @@ Item {
         ["06i-entry-unknown-verdict", tall, "", go("v-quantum")],
         ["06j-entry-match-cache", tall, "", go("v-match-cache")],
         ["06k-entry-fold-600", 600, "", go("v-mismatch")],      // the verdict must be in view with no scrolling
+        ["06m-entry-third-party", tall, "", third("v-match")],   // banner "by Carol, who did not deploy this program"
         ["06l-list-old-core", 800, "", function () { search("nokey"); go("")() }],
         ["07-entry-cached-unknown", tall, "", go("cached")],
         ["08-entry-hostile-text", tall, "", go("hostile")],
@@ -156,6 +160,8 @@ Item {
         ["entry-build-failed", mtall, "", go("v-build-failed")],
         ["entry-source-unavailable", mtall, "", go("v-source-unavailable")],
         ["entry-unverified", mtall, "", go("v-unverified")],
+        ["entry-third-party", mtall, "", third("v-match")],
+        ["entry-long-id", mtall, "", go(pA)],   // a real 44-char program ID: verify command and ID fields break evenly
         ["list-focus", 900, "", function () { search(""); go("")(); focusList() }]   // last: keyboard focus ring on the current row
     ]
     readonly property var plan: mode === "matrix" ? matrix : full

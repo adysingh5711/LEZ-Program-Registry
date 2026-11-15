@@ -1,4 +1,5 @@
-// Keyboard check of the search page (scripts/ui-shots.sh runs it with qmltestrunner): Tab order, scope arrows, chips, "/" and Esc.
+// Keyboard check of the search page and the entry page (scripts/ui-shots.sh runs it with qmltestrunner): Tab order, scope
+// arrows, chips, "/" and Esc; then the copy buttons (2 s confirm, clipboard text) and a third-party row opening its entry.
 import QtQuick
 import QtTest
 import "../modules/lez_registry_ui/qml"
@@ -6,14 +7,29 @@ import "../modules/lez_registry_ui/qml"
 Item {
     id: win
     width: 700; height: 800
+    readonly property string hash: "00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff"
+    function entry(kind, label) {
+        return { kind: kind, program: "p0", author: "9QmZx3LdKe7RtVw2YpHn5BsJcUf4GaXq8TrNk6MbWvEs", name: "n0", version: "1", author_label: label,
+            description: "d", tags: [], image_id: hash, idl_cid: "cid", idl_sha256: hash, source_url: "https://example.org/x", source_commit: hash,
+            source_cid: null, source_sha256: hash, build: { builder: "b", manifest_path: "m", bin: "n", features: "", locked: true },
+            registered_at_ms: 1760000000000, updated_at_ms: 1761000000000, revision: 3, seq: 1 }
+    }
+    function reply() {
+        return { registered: true, entry: entry("deployer", "Alice"), kind: "deployer", freshness: "fresh", third_party_count: 1, header_immutable: false,
+            unsupported_layout: null, idl: { status: "available", idl: { name: "n0", instructions: [] } }, source: "live",
+            label: { text: "n0", kind: "deployer", freshness: "fresh", verified: false, verdict: "unverified" } }
+    }
     function mock(method, args, done) {
         if (method === "getConfig") { done({ config: { sequencer_url: "http://x", storage_ctl: null, storage_ctl_dir: null, registry_id: "r", allow_git: false, allow_crates_io: true, allow_image_pull: false, trusted_publishers: [] }, config_path: "/x" }); return }
+        if (method === "resolveProgram") { done(reply()); return }
+        if (method === "thirdPartyEntries") { done({ count: 1, entries: [entry("third-party", "Carol")] }); return }
         if (method !== "listEntries" && method !== "searchEntries") { done("error: no"); return }
         var es = []
         for (var i = 0; i < 4; i++) es.push({ kind: i === 3 ? "third-party" : "deployer", program: "p" + i, author: "a", name: "n" + i, version: "1", author_label: "A", idl_cid: i === 1 ? "" : "x", verdict: i === 0 ? "match" : "unverified" })
         done({ source: "live", count: 4, entries: es })
     }
     Main { id: m; anchors.fill: parent; mock: win.mock }
+    TextEdit { id: sink; visible: false }   // pastes the clipboard back
     TestCase {
         name: "keys"; when: windowShown
         function find(it, ok) { for (var k = 0; k < it.children.length; k++) { var c = it.children[k]; if (ok(c)) return c; var d = find(c, ok); if (d) return d } return null }
@@ -40,6 +56,31 @@ Item {
             keyClick(Qt.Key_Tab); keyClick(Qt.Key_Tab); keyClick(Qt.Key_Space)
             compare(sp.deployerOnly, true)
             keyClick(Qt.Key_Slash); verify(inp.activeFocus)   // from a chip
+        }
+        function test_z_entry() {
+            m.selected = "p0"
+            wait(600)
+            var ep = find(m, function (c) { return c.viewing !== undefined && c.showBack !== undefined })
+            // Copy: Enter on the focused button copies the value as one line; the confirm shows, then goes after 2 s.
+            var btn = find(ep, function (c) { return c.what === "Image ID" })
+            verify(btn); btn.forceActiveFocus()
+            verify(!btn.copied)
+            keyClick(Qt.Key_Return)
+            verify(btn.copied)
+            sink.text = ""; sink.paste(); compare(sink.text, win.hash)
+            wait(2300)
+            verify(!btn.copied)
+            // A third-party row opens that entry under a banner; Esc goes back to the deployer's entry.
+            var row = find(ep, function (c) { return c.objectName === "thirdPartyRow" })
+            verify(row); row.forceActiveFocus()
+            keyClick(Qt.Key_Return)
+            compare(ep.viewing.author_label, "Carol")
+            var banner = find(ep, function (c) { return c.objectName === "thirdPartyBanner" })
+            verify(banner.visible)
+            compare(banner.said, "by Carol, who did not deploy this program")
+            keyClick(Qt.Key_Escape)
+            compare(ep.viewing, null)
+            verify(!banner.visible)
         }
     }
 }

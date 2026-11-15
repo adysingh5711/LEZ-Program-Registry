@@ -52,11 +52,15 @@ Item {
                 }
             }
         }
-        Action {
-            visible: json.height + 2 * theme.s3 > ip.collapsedMax
-            theme: ip.theme
-            text: ip.expanded ? "Show less" : "Show the full IDL"
-            onTriggered: ip.expanded = !ip.expanded
+        Row {
+            spacing: theme.s2
+            Action {
+                visible: json.height + 2 * theme.s3 > ip.collapsedMax
+                theme: ip.theme
+                text: ip.expanded ? "Show less" : "Show the full IDL"
+                onTriggered: ip.expanded = !ip.expanded
+            }
+            CopyIconButton { theme: ip.theme; payload: ip.available ? JSON.stringify(ip.idl.idl, null, 2) : ""; what: "IDL"; noteRight: true }
         }
     }
 
