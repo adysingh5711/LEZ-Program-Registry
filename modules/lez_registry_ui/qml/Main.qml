@@ -79,6 +79,8 @@ Item {
         theme: root.tokens
         core: root.call
         visible: root.view === "settings"
+        // A saved config can change the sequencer or the registry: what the registry view shows is then out of date.
+        onSavedChanged: if (saved !== "") { search.load(); if (root.selected !== "") detail.load() }
         anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom }
     }
     AboutPage {
