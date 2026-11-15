@@ -36,7 +36,7 @@ docker info >/dev/null 2>&1 || bad "Docker is not running (fixture build and ver
 [ -x "$LOGOSCTL" ] || bad "logosctl not found: $LOGOSCTL"
 [ -f artifacts/registry.bin ] || bad "missing artifacts/registry.bin: scripts/build-guest.sh"
 
-step "start the stack from a stopped state (sequencer, storage node)" 26,3
+step "start the stack from a stopped state (sequencer, storage node)" 26,3 "A real standalone LEZ sequencer and a real Logos Storage node, both started from scratch on this machine."
 scripts/storage-local.sh stop >/dev/null 2>&1 || true
 scripts/lez-local.sh reset
 rm -rf "$REPO/.lez/storage/data" "$REPO/.lez/storage/ctl" "$E2E"
@@ -46,15 +46,17 @@ scripts/lez-local.sh start
 XDG_CACHE_HOME=$E2E/module-cache scripts/storage-local.sh start
 assert_eq "storage node" running "$(scripts/storage-local.sh status)"
 
-step "build the CLI" 17
+step "build the CLI" 17 "The lez-registry command-line client, built from this checkout."
 cargo build -q -p lez-registry
 CLI=$REPO/target/debug/lez-registry
 "$CLI" --help | grep -q '^  register ' || bad "CLI has no register command"
 
-step "deploy the registry through the program loader" 1,39
+step "deploy the registry through the program loader" 1,39 "The registry is an ordinary LEZ program, deployed with the stock loader (no special chain support). Then doctor checks the setup."
 REGP=$(scripts/deploy.sh local | grep '^PROGRAM_ID=' | tail -1); REGP=${REGP#PROGRAM_ID=}
 [ -n "$REGP" ] || bad "registry deploy printed no PROGRAM_ID"
 echo "registry program $REGP"
+# doctor needs the stack and the registry, so it runs here: after the build, once there is something to check
+[ -z "${E2E_DOCTOR:-}" ] || "$CLI" doctor || echo "(doctor reported problems above; the story goes on)"
 
 step "deploy the fixture program F" 26
 FIX=$(scripts/deploy-fixture.sh | grep '^PROGRAM_ID=' | tail -1); P=${FIX#PROGRAM_ID=}
@@ -67,7 +69,7 @@ AUTHOR=$(wallet account list 2>&1 | grep -o 'Public/[1-9A-HJ-NP-Za-km-z]*' | whi
 [ -n "$AUTHOR" ] || bad "no funded account in the local wallet"
 echo "deployer/author $AUTHOR"
 
-step "registry registers itself: IDL on Logos Storage and a source archive" 1,10,12,25
+step "registry registers itself: IDL on Logos Storage and a source archive" 1,10,12,25 "The registry lists itself: IDL published on Logos Storage, source archive pinned for verification."
 GUEST=(--manifest program/methods/guest/Cargo.toml --bin registry)
 A=$("$CLI" --json build --archive --src "$REPO" --commit HEAD "${GUEST[@]}"); echo "$A"
 ASHA=$(echo "$A" | j "d['sha256']"); ACID=$(echo "$A" | j "d['cid']")
@@ -82,7 +84,7 @@ S=$("$CLI" --json show "$REGP")
 assert_eq "self entry" "lez-registry-e2e deployer available" "$(echo "$S" | j "d['name']+' '+d['kind']+' '+d['idl']['status']")"
 "$CLI" idl check "$REGP" --file idl/registry.json | grep -q '^match' || bad "published IDL does not match its on-chain hash"
 
-step "deployer entry for F, signed by its deployer" 2,4,5,12
+step "deployer entry for F, signed by its deployer" 2,4,5,12 "A program author registers their program F, signing with F's own deployer key."
 FNAME=hello-e2e-$(date +%s)
 OUT=$("$CLI" --json register --program "$P" --author "$AUTHOR" --name "$FNAME" --version 0.1.0 --description "e2e fixture" \
   --author-label e2e --tag fixture --idl e2e/fixtures/hello/idl.json --source-url https://example.invalid/hello --commit 0123abc)
@@ -93,7 +95,7 @@ assert_eq "F entry" "$FNAME 0.1.0 deployer 0" "$(echo "$S" | j "d['name']+' '+d[
 assert_eq "F author" "$AUTHOR" "$(echo "$S" | j "d['author']")"
 assert_eq "F idl" available "$(echo "$S" | j "d['idl']['status']")"
 
-step "a second account registers a third-party entry about F" 4,5
+step "a second account registers a third-party entry about F" 4,5 "Anyone else can add a clearly labelled third-party entry about F; it never replaces the deployer's."
 SECOND=$(wallet account new public --label "e2e-second-$(date +%s)" 2>&1 | grep -o 'Public/[1-9A-HJ-NP-Za-km-z]*' | head -1); SECOND=${SECOND#Public/}
 [ -n "$SECOND" ] || bad "could not create the second account"
 wallet auth-transfer send --from "Public/$AUTHOR" --to "Public/$SECOND" --amount 20000000 >/dev/null
@@ -144,7 +146,7 @@ else
   "$LOGOSCTL" package remove lez_registry -y >/dev/null 2>&1 || true
 fi
 
-step "update by the fixture's author gives revision 1" 8,17
+step "update by the fixture's author gives revision 1" 8,17 "The author patches their entry; the revision counter moves to 1."
 OUT=$("$CLI" --json update --program "$P" --author "$AUTHOR" --version 0.2.0 --description "e2e fixture, updated")
 echo "$OUT"
 assert_eq "update effect" applied "$(echo "$OUT" | j "d['effect']")"
@@ -159,7 +161,7 @@ assert_match "refusal reason" "only the entry's author can apply this" "$E2E_OUT
 assert_no_match "no panic text in a refusal" 'panicked' "$E2E_OUT"
 assert_eq "F entry unchanged" "0.2.0 1" "$("$CLI" --json show "$P" | j "d['version']+' '+str(d['revision'])")"
 
-step "discovery: list and search" 11,17
+step "discovery: list and search" 11,17 "Browse every entry, or search by name and by author."
 "$CLI" sync --full >/dev/null
 assert_eq "list --json entries" 3 "$("$CLI" --json list | j "len(d['entries'])")"
 assert_eq "search --name finds F" 1 \
@@ -167,7 +169,7 @@ assert_eq "search --name finds F" 1 \
 assert_eq "search --author finds the third-party entry" 1 \
   "$("$CLI" --json search --author "$SECOND" | j "sum(1 for e in d['entries'] if e['program']=='$P' and e['kind']=='third-party')")"
 
-step "unauthorised deployer entry is rejected" 7,5
+step "unauthorised deployer entry is rejected" 7,5 "A stranger tries to register as F's deployer without F's key: refused by the CLI, by the wallet simulation, and by the chain itself."
 # Mallory, a third account, claims to be F's deployer without F's key. A reverted transaction is charged its whole fee
 # reserve (~16M) and the SDK sends twice on NotApplied, so she is funded for two forced sends plus her third-party entry.
 MALLORY=$(wallet account new public --label "e2e-mallory-$(date +%s)" 2>&1 | grep -o 'Public/[1-9A-HJ-NP-Za-km-z]*' | head -1); MALLORY=${MALLORY#Public/}
@@ -208,7 +210,7 @@ assert_eq "mallory's entry is third-party" "$FNAME-mallory third-party" \
   "$("$CLI" --json search --author "$MALLORY" | j "' '.join(e['name']+' '+e['kind'] for e in d['entries'] if e['program']=='$P')")"
 assert_eq "F entry still unchanged" "$F_BEFORE" "$(f_entry)"
 
-step "verify: the registry rebuilds to Match" 6,13,17
+step "verify: the registry rebuilds to Match" 6,13,17 "Rebuild the registry from its archived source in the pinned container and compare with the chain."
 # The registry's own entry carries the source archive and builder from the self-registration step.
 V=$("$CLI" --json verify "$REGP" --no-git); echo "$V"
 assert_eq "verify verdict" Match "$(echo "$V" | j "d['verdict']")"
@@ -223,7 +225,7 @@ else
   if [ -x .lez/tools/bin/spel ]; then bad "stock SPEL inspect failed"; else skip "stock SPEL could not be built"; fi
 fi
 
-step "IDL unavailable keeps the metadata visible: missing CID, wrong hash, storage node down" 18
+step "IDL unavailable keeps the metadata visible: missing CID, wrong hash, storage node down" 18 "When the IDL cannot be fetched (unknown CID, wrong hash, node down) the metadata still shows and the IDL status says why."
 # A failed IDL fetch never fails a lookup (ADR-21): show exits 0, prints the entry, and names the IDL status. The CLI
 # words it "idl  unresolvable (<reason>)" and "idl  hash-mismatch (...)". A second copy of F gives a program that is
 # registered by nobody yet; AUTHOR (the genesis-funded deployer) pays, so no fee-reserve lesson applies.
