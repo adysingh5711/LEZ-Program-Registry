@@ -130,17 +130,14 @@ else
   # getIdl: the bytes must come through storage_module (fresh cache, IDL held only by the node).
   rm -rf "$E2E/module-cache/lez-registry/blobs"
   G=$(mcall getIdl "{\"program\":\"$P\"}"); echo "$G" | cut -c1-300
-  ST=$(echo "$G" | j "d['idl']['status'] if isinstance(d['idl'],dict) and 'status' in d['idl'] else 'available'")
-  RS=$(echo "$G" | j "d['idl'].get('reason','') if isinstance(d['idl'],dict) else ''")
-  if [ "$ST" = available ]; then
-    assert_eq "module getIdl content" hello "$(echo "$G" | j "d['idl']['name']")"
-  elif [ "$ST" = unresolvable ] && [ "$RS" = timeout ]; then
-    # Known gap, not a pass: the first call from the module into storage_module (isRunning) gets no answer within
-    # its 10 s budget in logoscore, even with the node up, so the read degrades to `unresolvable` (Req 18 holds).
-    skip "ModuleBlobs -> storage_module call times out inside logoscore; getIdl degraded to unresolvable/timeout"
-  else
-    bad "module getIdl: $G"
-  fi
+  assert_eq "module getIdl status" available "$(echo "$G" | j "d['idl']['status']")"
+  assert_eq "module getIdl content" hello "$(echo "$G" | j "d['idl']['idl']['name']")"
+  # The module writes the bytes it downloaded to its cache only after its hash check. Hash them here, on our own,
+  # against the hash on chain (read by the CLI).
+  WANT=$("$CLI" --json idl get "$P" | j "d['sha256']")
+  F=$E2E/module-cache/lez-registry/blobs/$WANT
+  [ -f "$F" ] || bad "the module cached no IDL at $F"
+  assert_eq "sha256 of the IDL bytes fetched by the module = on-chain idl_sha256" "$WANT" "$(shasum -a 256 "$F" | cut -d' ' -f1)"
   "$LOGOSCTL" module unload lez_registry >/dev/null || true
   "$LOGOSCTL" package remove lez_registry -y >/dev/null 2>&1 || true
 fi

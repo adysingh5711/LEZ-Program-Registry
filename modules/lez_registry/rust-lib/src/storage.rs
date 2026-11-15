@@ -2,72 +2,34 @@
 //! `storage_module` in process through the module host. The UI never talks to storage: it calls us.
 //!
 //! The wire is the one of `CtlBlobs` (same method names, chunk 65536, advertise on, a file named by
-//! its SHA-256), except that results come as the events `storageUploadDone` and `storageDownloadDone`
-//! instead of polling `manifests`. The host calls sit behind the small `Node` trait, so the logic
-//! runs in a unit test against a script. The real `Live` node is built only outside tests: its
-//! `lp_*` symbols exist only in the plugin link.
+//! its SHA-256, and the same waits: poll `manifests` and the file size). It does NOT wait for the
+//! `storageUploadDone` / `storageDownloadDone` events. A method of this module runs on the module
+//! host's event-loop thread, and the host delivers a `storage_module` event on that same thread, so
+//! an event cannot arrive while a method blocks waiting for it: `getIdl` timed out with the file
+//! already on disk. A plain call is fine: the host spins a nested loop for its reply. The host calls
+//! sit behind the small `Node` trait, so the logic runs in a unit test against a script. The real
+//! `Live` node is built only outside tests: its `lp_*` symbols exist only in the plugin link.
 //!
-//! Shape taken from Pukaar's storage bridge (field-study), cut down to read IDLs: no reseed list, no
-//! node data dir of our own. A node that is not running is started with the module's default config,
-//! once per `HOLD`.
+//! A node that is not running is started with the module's default config, once per `HOLD`.
 
 use registry_sdk::storage::{BlobError, Blobs, Cid, CHUNK};
 use serde_json::{json, Value};
-use std::collections::VecDeque;
-use std::sync::{Condvar, Mutex};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// A plain call answers fast or not at all.
 const CALL: Duration = Duration::from_secs(10);
-/// `init`, `start` and the wait for `isRunning` on a cold node.
+/// `init`, `start` and the wait for `isRunning` on a cold node; also the wait for an upload's manifest.
 const START: Duration = Duration::from_secs(60);
 /// After a failed start: do not ask a dead Storage again at every call.
 const HOLD: Duration = Duration::from_secs(30);
-/// Events kept while nobody waits for them (the shared module also emits other callers' events).
-const MAX_EVENTS: usize = 64;
+/// Between two polls of `manifests`.
+const POLL: Duration = Duration::from_millis(100);
 
-/// One call into `storage_module`, and its `...Done` events.
+/// One call into `storage_module`.
 pub trait Node: Send + Sync {
     /// The unwrapped `value` of a call (`{"success","value","error"}` is the shape of a `result` method).
     fn call(&self, method: &str, args: Value, limit: Duration) -> Result<Value, String>;
-    /// The oldest `kind` ("upload" or "download") event, or `Err("timeout")`.
-    fn wait(&self, kind: &str, limit: Duration) -> Result<Value, String>;
-    /// Drop `kind` events that arrived before this transfer started.
-    fn clear(&self, kind: &str);
-}
-
-/// Events by kind, oldest first. `wait` blocks on a condvar.
-#[derive(Default)]
-pub struct Events {
-    queue: Mutex<VecDeque<(&'static str, Value)>>,
-    arrived: Condvar,
-}
-
-impl Events {
-    pub fn push(&self, kind: &'static str, v: Value) {
-        let mut q = self.queue.lock().unwrap();
-        if q.len() >= MAX_EVENTS {
-            q.pop_front();
-        }
-        q.push_back((kind, v));
-        self.arrived.notify_all();
-    }
-
-    pub fn clear(&self, kind: &str) {
-        self.queue.lock().unwrap().retain(|(k, _)| *k != kind);
-    }
-
-    pub fn wait(&self, kind: &str, limit: Duration) -> Result<Value, String> {
-        let end = Instant::now() + limit;
-        let mut q = self.queue.lock().unwrap();
-        loop {
-            if let Some(i) = q.iter().position(|(k, _)| *k == kind) {
-                return Ok(q.remove(i).expect("position found").1);
-            }
-            let left = end.checked_duration_since(Instant::now()).ok_or("timeout")?;
-            q = self.arrived.wait_timeout(q, left).unwrap().0;
-        }
-    }
 }
 
 /// `{"success", "value", "error"}` is the answer of a `result` method. Anything else is the value.
@@ -76,16 +38,6 @@ pub fn value_of(v: Value) -> Result<Value, String> {
         Some(Value::Bool(false)) => Err(v["error"].as_str().unwrap_or("refused").to_string()),
         Some(_) => Ok(v.get("value").cloned().unwrap_or(Value::Null)),
         None => Ok(v),
-    }
-}
-
-/// The payload of a Storage event: one JSON string (the contract says `payload: tstr`), or an object.
-pub fn payload(data: &Value) -> Option<Value> {
-    let first = data.as_array().and_then(|a| a.first()).unwrap_or(data);
-    match first {
-        Value::String(s) => serde_json::from_str(s).ok(),
-        Value::Object(_) => Some(first.clone()),
-        _ => None,
     }
 }
 
@@ -151,12 +103,18 @@ impl<N: Node> ModuleBlobs<N> {
         self.node.call(method, args, CALL).map_err(|e| down(format!("storage {method}: {e}")))
     }
 
-    /// The `...Done` event, or `Unresolvable("timeout")`. A `success: false` event gives its error.
-    fn done(&self, kind: &str, limit: Duration) -> Result<Value, BlobError> {
-        let ev = self.node.wait(kind, limit).map_err(down)?;
-        match ev["success"].as_bool() {
-            Some(false) => Err(down(format!("storage {kind}: {}", ev["error"].as_str().unwrap_or("failed")))),
-            _ => Ok(ev),
+    /// Poll `manifests` until `f` gives an answer, or `Unresolvable("timeout")` after `limit`.
+    fn poll<T>(&self, limit: Duration, f: impl Fn(&[Value]) -> Result<Option<T>, BlobError>) -> Result<T, BlobError> {
+        let end = Instant::now() + limit;
+        loop {
+            let list = self.call("manifests", json!([]))?;
+            if let Some(t) = f(list.as_array().map_or(&[], Vec::as_slice))? {
+                return Ok(t);
+            }
+            if Instant::now() >= end {
+                return Err(down("timeout".into()));
+            }
+            std::thread::sleep(POLL);
         }
     }
 }
@@ -189,26 +147,35 @@ impl<N: Node> Blobs for ModuleBlobs<N> {
     fn put(&self, bytes: &[u8]) -> Result<Cid, BlobError> {
         use sha2::{Digest, Sha256};
         self.ensure_running()?;
-        let f = Scratch::new(&hex::encode(Sha256::digest(bytes)))?;
+        let name = hex::encode(Sha256::digest(bytes));
+        let f = Scratch::new(&name)?;
         std::fs::write(&f.0, bytes).map_err(|e| down(format!("temp file: {e}")))?;
-        self.node.clear("upload");
         self.call("uploadUrl", json!([f.path(), CHUNK, true]))?;
-        let done = self.done("upload", START)?;
-        done["cid"].as_str().map(Into::into).ok_or_else(|| down("storage upload: no CID in the answer".into()))
+        self.poll(START, |ms| {
+            Ok(ms.iter().find(|m| m["filename"] == name.as_str()).and_then(|m| m["cid"].as_str()).map(Into::into))
+        })
     }
 
+    // `downloadToUrl` returns before the file is complete: wait for its size to reach `datasetSize`.
     fn get(&self, cid: &str, max_bytes: usize, timeout: Duration) -> Result<Vec<u8>, BlobError> {
         self.ensure_running()?;
         let f = Scratch::new("blob")?;
-        self.node.clear("download");
         self.call("downloadToUrl", json!([cid, f.path(), false, CHUNK, false, true]))?;
-        self.done("download", timeout)?;
-        // The cap is checked on the file's size before it is read into memory.
-        let len = std::fs::metadata(&f.0).map_err(|e| down(format!("download of {cid}: {e}")))?.len();
-        if len as usize > max_bytes {
-            return Err(down(format!("content is {len} bytes, cap is {max_bytes}")));
+        // The cap is checked on the manifest's size before anything is read into memory.
+        let want = self.poll(timeout, |ms| {
+            let Some(want) = ms.iter().find(|m| m["cid"] == cid).and_then(|m| m["datasetSize"].as_u64()) else {
+                return Ok(None);
+            };
+            if want as usize > max_bytes {
+                return Err(down(format!("content is {want} bytes, cap is {max_bytes}")));
+            }
+            Ok(std::fs::metadata(&f.0).is_ok_and(|md| md.len() == want).then_some(want))
+        })?;
+        let b = std::fs::read(&f.0).map_err(|e| down(format!("download of {cid}: {e}")))?;
+        if b.len() as u64 != want {
+            return Err(down(format!("download of {cid}: {} bytes, manifest says {want}", b.len())));
         }
-        std::fs::read(&f.0).map_err(|e| down(format!("download of {cid}: {e}")))
+        Ok(b)
     }
 
     fn pin(&self, cid: &str) -> Result<(), BlobError> {
@@ -230,54 +197,21 @@ pub use live::Live;
 mod live {
     use super::*;
     use logos_rust_sdk::{LogosModuleSDK, PluginProxy};
-    use std::sync::{Arc, OnceLock};
+    use std::sync::OnceLock;
 
+    /// The proxy, made on the first call.
     #[derive(Default)]
-    pub struct Live(OnceLock<Result<(PluginProxy, Arc<Events>), String>>);
-
-    impl Live {
-        /// The proxy and the events, made on the first call: subscribe to the two `...Done` events,
-        /// one thread each (a subscription is an iterator). A failure is kept and reported by every call.
-        fn ready(&self) -> Result<&(PluginProxy, Arc<Events>), String> {
-            self.0
-                .get_or_init(|| {
-                    let mut proxy = LogosModuleSDK::new().plugin("storage_module");
-                    let events = Arc::new(Events::default());
-                    for (name, kind) in [("storageUploadDone", "upload"), ("storageDownloadDone", "download")] {
-                        let sub = proxy.on(name).map_err(|e| format!("subscribe {name}: {e}"))?;
-                        let events = events.clone();
-                        std::thread::spawn(move || {
-                            for ev in sub {
-                                if let Some(v) = payload(&ev.data) {
-                                    events.push(kind, v);
-                                }
-                            }
-                        });
-                    }
-                    Ok((proxy, events))
-                })
-                .as_ref()
-                .map_err(Clone::clone)
-        }
-    }
+    pub struct Live(OnceLock<PluginProxy>);
 
     impl Node for Live {
         fn call(&self, method: &str, args: Value, limit: Duration) -> Result<Value, String> {
-            let r = self.ready()?.0.call_json_with_timeout(method, &args, limit).map_err(|e| e.to_string())?;
-            value_of(r)
-        }
-        fn wait(&self, kind: &str, limit: Duration) -> Result<Value, String> {
-            self.ready()?.1.wait(kind, limit)
-        }
-        fn clear(&self, kind: &str) {
-            if let Ok((_, ev)) = self.ready() {
-                ev.clear(kind)
-            }
+            let p = self.0.get_or_init(|| LogosModuleSDK::new().plugin("storage_module"));
+            value_of(p.call_json_with_timeout(method, &args, limit).map_err(|e| e.to_string())?)
         }
     }
 }
 
-// The module keeps one node: the subscriptions and the start-up state are made once.
+// The module keeps one node: the start-up state is made once.
 impl<N: Node> Blobs for &'static ModuleBlobs<N> {
     fn put(&self, b: &[u8]) -> Result<Cid, BlobError> { (**self).put(b) }
     fn get(&self, c: &str, m: usize, t: Duration) -> Result<Vec<u8>, BlobError> { (**self).get(c, m, t) }
@@ -288,19 +222,26 @@ impl<N: Node> Blobs for &'static ModuleBlobs<N> {
 mod tests {
     use super::*;
     use registry_sdk::storage::Blobs;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-    /// A scripted `storage_module`: records calls, answers like v3.0.2, and writes the downloaded file.
+    /// A scripted `storage_module` that answers like v3.0.2 and, like the module host, delivers no
+    /// `...Done` event while a call of ours is running. `downloadToUrl` writes half the file; the
+    /// rest lands on the second `manifests` poll, so a reader must wait for `datasetSize`.
     struct Mock {
         calls: Mutex<Vec<String>>,
         running: AtomicBool,
-        events: Events,
-        /// Bytes `downloadToUrl` writes; `None` means the event never comes (a timeout).
+        /// Bytes `downloadToUrl` writes; `None` means the download never completes (a timeout).
         content: Option<Vec<u8>>,
+        target: Mutex<Option<String>>,
+        polls: AtomicU32,
+        uploaded: Mutex<Option<String>>,
     }
     impl Mock {
         fn new(running: bool, content: Option<&[u8]>) -> Self {
-            Self { calls: Default::default(), running: running.into(), events: Events::default(), content: content.map(<[u8]>::to_vec) }
+            Self {
+                calls: Default::default(), running: running.into(), content: content.map(<[u8]>::to_vec),
+                target: Default::default(), polls: AtomicU32::new(0), uploaded: Default::default(),
+            }
         }
         fn log(&self) -> Vec<String> {
             self.calls.lock().unwrap().clone()
@@ -320,41 +261,55 @@ mod tests {
                 "uploadUrl" => {
                     assert_eq!(args[1], 65536, "chunk is a constant");
                     assert_eq!(args[2], true, "advertise is a constant");
-                    self.events.push("upload", json!({"success": true, "sessionId": "0", "cid": "zCID"}));
+                    let name = std::path::Path::new(args[0].as_str().unwrap()).file_name().unwrap();
+                    *self.uploaded.lock().unwrap() = Some(name.to_str().unwrap().into());
                     json!("0")
                 }
                 "downloadToUrl" => {
                     assert_eq!(args.as_array().unwrap()[2..], [json!(false), json!(65536), json!(false), json!(true)]);
+                    let path = args[1].as_str().unwrap().to_string();
                     if let Some(c) = &self.content {
-                        std::fs::write(args[1].as_str().unwrap(), c).unwrap();
-                        self.events.push("download", json!({"success": true, "sessionId": "0"}));
+                        std::fs::write(&path, &c[..c.len() / 2]).unwrap();
                     }
+                    *self.target.lock().unwrap() = Some(path);
+                    self.polls.store(0, Ordering::SeqCst);
                     json!("0")
+                }
+                "manifests" => {
+                    let mut out = vec![];
+                    if let Some(f) = self.uploaded.lock().unwrap().clone() {
+                        out.push(json!({"cid": "zCID", "filename": f, "datasetSize": 3}));
+                    }
+                    if let (Some(c), Some(p)) = (&self.content, self.target.lock().unwrap().as_ref()) {
+                        if self.polls.fetch_add(1, Ordering::SeqCst) == 1 {
+                            std::fs::write(p, c).unwrap();
+                        }
+                        out.push(json!({"cid": "zCID", "filename": "x", "datasetSize": c.len()}));
+                    }
+                    json!(out)
                 }
                 "fetch" => json!(true),
                 "exists" => json!(true),
                 m => return Err(format!("unexpected {m}")),
             })
         }
-        fn wait(&self, kind: &str, limit: Duration) -> Result<Value, String> {
-            self.events.wait(kind, limit)
-        }
-        fn clear(&self, kind: &str) {
-            self.events.clear(kind)
-        }
     }
 
-    const T: Duration = Duration::from_millis(200);
+    const T: Duration = Duration::from_millis(500);
 
+    /// The failure seen in logoscore: no `storageDownloadDone` reaches a method that blocks. `get`
+    /// must finish from plain calls alone, and only once the file is whole.
     #[test]
-    fn get_returns_the_downloaded_bytes() {
+    fn get_completes_without_any_done_event_and_waits_for_the_whole_file() {
         let b = ModuleBlobs::new(Mock::new(true, Some(b"{\"name\":\"counter\"}")));
         assert_eq!(b.get("zCID", 1024, T).unwrap(), b"{\"name\":\"counter\"}");
-        assert_eq!(b.node.log(), ["isRunning", "downloadToUrl"]);
+        let log = b.node.log();
+        assert_eq!(log[..2], ["isRunning", "downloadToUrl"]);
+        assert!(log[2..].iter().all(|m| m == "manifests") && log.len() >= 4, "{log:?}");
     }
 
     #[test]
-    fn get_without_the_done_event_is_unresolvable_timeout() {
+    fn get_that_never_completes_is_unresolvable_timeout() {
         let b = ModuleBlobs::new(Mock::new(true, None));
         assert_eq!(b.get("zCID", 1024, T), Err(BlobError::Unresolvable("timeout".into())));
     }
@@ -367,12 +322,13 @@ mod tests {
 
     #[test]
     fn a_node_that_is_down_is_started_once() {
-        let b = ModuleBlobs::new(Mock::new(false, Some(b"x")));
-        b.get("zCID", 8, T).unwrap();
+        let b = ModuleBlobs::new(Mock::new(false, Some(b"xy")));
         b.get("zCID", 8, T).unwrap();
         let log = b.node.log();
         assert_eq!(log.iter().filter(|m| *m == "start").count(), 1);
         assert!(log.iter().position(|m| m == "init") < log.iter().position(|m| m == "start"));
+        b.get("zCID", 8, T).unwrap();
+        assert_eq!(b.node.log().iter().filter(|m| *m == "start").count(), 1);
     }
 
     #[test]
@@ -383,8 +339,6 @@ mod tests {
                 *self.0.lock().unwrap() += 1;
                 Err("no host".into())
             }
-            fn wait(&self, _: &str, _: Duration) -> Result<Value, String> { Err("timeout".into()) }
-            fn clear(&self, _: &str) {}
         }
         let b = ModuleBlobs::new(Dead(Mutex::new(0)));
         assert!(matches!(b.pin("zCID"), Err(BlobError::Unresolvable(r)) if r.contains("no host")));
@@ -394,7 +348,7 @@ mod tests {
     }
 
     #[test]
-    fn put_takes_the_cid_from_the_upload_event_and_pin_checks_exists() {
+    fn put_takes_the_cid_from_the_manifest_of_its_file_and_pin_checks_exists() {
         let b = ModuleBlobs::new(Mock::new(true, None));
         assert_eq!(b.put(b"idl").unwrap(), "zCID");
         b.pin("zCID").unwrap();
@@ -402,11 +356,10 @@ mod tests {
     }
 
     #[test]
-    fn done_events_decode_from_a_json_string_payload() {
-        assert_eq!(payload(&json!(["{\"cid\":\"zA\",\"success\":true}"])).unwrap()["cid"], "zA");
-        assert_eq!(payload(&json!({"cid": "zB"})).unwrap()["cid"], "zB");
+    fn value_of_unwraps_a_result() {
         assert_eq!(value_of(json!({"success": false, "error": "no"})), Err("no".into()));
         assert_eq!(value_of(json!({"success": true, "value": 7})), Ok(json!(7)));
+        assert_eq!(value_of(json!(true)), Ok(json!(true)));
     }
 
     /// `ModuleBlobs` with the SDK's 10 s wait cut to `T`, so a timeout test runs fast.

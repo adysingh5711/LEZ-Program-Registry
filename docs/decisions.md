@@ -109,7 +109,11 @@ Decision: `trait Blobs { put, get, pin }` in the SDK, with three implementations
   temporary file under a size cap and a timeout. `pin` fetches the content
   into the user's node with advertising on.
 - `ModuleBlobs`: the Core Module calls `storage_module` directly. The UI never
-  talks to storage. It calls our Core Module.
+  talks to storage. It calls our Core Module. It waits the way `CtlBlobs` does
+  (poll `manifests` and the file size), never on a `...Done` event. A module
+  method runs on the event-loop thread of the host. The host delivers events on
+  that thread too, so no event arrives while a method waits. Measured:
+  `storageDownloadDone` came 2 ms after a 10 s wait ended.
 - An in-memory store for unit tests.
 
 Rules: chunk size 65,536 and advertise on are constants, so equal bytes give
