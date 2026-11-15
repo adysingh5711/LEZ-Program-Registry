@@ -215,6 +215,63 @@ step "verify: the registry rebuilds to Match" 6,13,17 "Rebuild the registry from
 V=$("$CLI" --json verify "$REGP" --no-git); echo "$V"
 assert_eq "verify verdict" Match "$(echo "$V" | j "d['verdict']")"
 
+step "verify: recorded failed verdicts are visible (CLI show, verify --json, Core Module)" 6,13 "A failed verify is kept on this machine and read back by show and by the Core Module; a later match replaces it; a run that concludes nothing never erases a match."
+# Same entry (the registry's own), three claims. No docker until the one Match: a wrong archive SHA-256 fails before any build.
+ZERO=$(printf '0%.0s' $(seq 64))
+upd() { "$CLI" --json update --program "$REGP" --author "$AUTHOR" --source-archive "$1" --source-sha256 "$2" >/dev/null; }
+vjson() { "$CLI" --json verify "$REGP" --no-git 2>/dev/null || true; }
+sjson() { "$CLI" --json show "$REGP"; }
+# The Core Module is loaded once for this step (same lgx as the Core Module step); it is the daemon that is the storage node.
+CORE=
+if [ -n "${LGX:-}" ]; then
+  "$LOGOSCTL" package install --file "$LGX" -y >/dev/null
+  "$LOGOSCTL" module load lez_registry | grep -q '"status":"ok"' || bad "lez_registry did not load in the daemon"
+  CORE=1
+  mcall() { "$LOGOSCTL" call lez_registry "$@" | j "d['result']"; }
+  mcall setConfig "{\"sequencer_url\":\"http://127.0.0.1:3040\",\"registry_id\":\"$REGP\"}" >/dev/null
+  # ADR-26 open question: the module reads the same config folder as the CLI (both XDG_CONFIG_HOME of this run).
+  assert_eq "module config_path = CLI config folder" "$XDG_CONFIG_HOME/lez-registry/config.toml" "$(mcall getConfig '{}' | j "d['config_path']")"
+fi
+# 1. claim with a wrong archive SHA-256: the archive is fetched, the hash differs, nothing is built.
+upd "$ACID" "$ZERO"
+V=$(vjson); echo "$V"
+assert_eq "failing verdict and code" "SourceUnavailable archive-hash-differs" "$(echo "$V" | j "d['verdict']+' '+str(d['reason_code'])")"
+assert_eq "verify --json recorded" True "$(echo "$V" | j "d['recorded']")"
+S=$(sjson); echo "$S" | cut -c1-600
+assert_eq "show --json verdict and local_result" "source-unavailable source-unavailable archive-hash-differs" \
+  "$(echo "$S" | j "d['verdict']+' '+d['local_result']['verdict']+' '+d['local_result']['reason']")"
+assert_eq "no current match mark" None "$(echo "$S" | j "d['local_mark']")"
+assert_match "show prints the verdict and the reason" '^verdict +source-unavailable' "$("$CLI" show "$REGP")"
+if [ -n "$CORE" ]; then
+  R=$(mcall resolveProgram "{\"program\":\"$REGP\"}")
+  assert_eq "module label.verdict, local_result, label.verified" "source-unavailable source-unavailable archive-hash-differs False" \
+    "$(echo "$R" | j "d['label']['verdict']+' '+d['local_result']['verdict']+' '+d['local_result']['reason']+' '+str(d['label']['verified'])")"
+fi
+# 2. the claim is whole again: the failure lapses (a different claim), a real rebuild gives Match and replaces it.
+upd "$ACID" "$ASHA"
+assert_eq "lapsed failure shows unverified" unverified "$(sjson | j "d['verdict']")"
+V=$(vjson); echo "$V" | cut -c1-400
+assert_eq "verify verdict" "Match True" "$(echo "$V" | j "d['verdict']+' '+str(d['recorded'])")"
+S=$(sjson)
+assert_eq "show --json after the match" "match match" "$(echo "$S" | j "d['verdict']+' '+d['local_result']['verdict']")"
+if [ -n "$CORE" ]; then
+  R=$(mcall resolveProgram "{\"program\":\"$REGP\"}")
+  assert_eq "module label.verdict, local_result, label.verified" "match match True" \
+    "$(echo "$R" | j "d['label']['verdict']+' '+d['local_result']['verdict']+' '+str(d['label']['verified'])")"
+fi
+# 3. exceptions rule (docs/verify.md): same claim, source CID the node does not hold: concludes nothing, the match stays.
+upd zDvZRwzkMissingMissingMissingMissingMissingMiss1 "$ASHA"
+V=$(vjson); echo "$V" | cut -c1-300
+assert_eq "same claim, no archive" "SourceUnavailable archive-not-found False" "$(echo "$V" | j "d['verdict']+' '+str(d['reason_code'])+' '+str(d['recorded'])")"
+assert_eq "the match is kept" "match match" "$(sjson | j "d['verdict']+' '+d['local_result']['verdict']")"
+if [ -n "$CORE" ]; then
+  assert_eq "module still reads the match" match "$(mcall resolveProgram "{\"program\":\"$REGP\"}" | j "d['label']['verdict']")"
+  "$LOGOSCTL" module unload lez_registry >/dev/null || true
+  "$LOGOSCTL" package remove lez_registry -y >/dev/null 2>&1 || true
+fi
+upd "$ACID" "$ASHA"
+if [ -z "$CORE" ]; then skip "no nix and no E2E_MODULE_LGX: the Core Module half of this step did not run"; fi
+
 step "state decodes with stock SPEL" 1,25
 # ADR-01: stock SPEL reads F's entry from its program account through the committed registry IDL.
 if SPEL_OUT=$(scripts/spel.sh --idl idl/registry.json --program "$REGP" inspect "$P" 2>&1); then
