@@ -93,6 +93,7 @@ Item {
             var tl = find(plate, function (c) { return c.sentence !== undefined })
             compare(win.marks[win.marks.length - 1].author, "9QmZx3LdKe7RtVw2YpHn5BsJcUf4GaXq8TrNk6MbWvEs")
             compare(plate.verdict, "mismatch"); compare(tl.title, "Does not match")
+            compare(plate.resolved.freshness, "fresh")   // a result verdict came from a live header read: no "Not checked" beside it
             verify(plate.third); compare(ep.trust, "")   // the list row of the program keeps its own verdict
             compare(find(ep, function (c) { return c.unchecked !== undefined && c.expanded !== undefined }).unchecked, true)   // IdlPanel: not checked
             keyClick(Qt.Key_Escape)
@@ -103,7 +104,7 @@ Item {
             win.tpFail = true
             row.forceActiveFocus(); keyClick(Qt.Key_Return)
             wait(100)
-            compare(plate.verdict, "unverified"); verify(!plate.checked)
+            compare(plate.verdict, "unverified"); verify(!plate.checked); compare(plate.resolved.freshness, "unchecked")
             verify(tl.sentence.indexOf("Nothing was checked for this author's entry") === 0)
             keyClick(Qt.Key_Escape)
             win.tpFail = false

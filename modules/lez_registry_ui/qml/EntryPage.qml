@@ -22,7 +22,9 @@ Item {
     // The reply the plate and the IDL show. With a third-party entry open nothing of the deployer's reply is kept except the
     // fact that the program has a header: the verdict comes from `localMark` with the entry's author (ADR-26, key program:author,
     // read live), the IDL was not read (a third-party entry in `thirdPartyEntries` carries idl_cid and idl_sha256, never a status),
-    // and freshness is only known when the core says the verdict is stale.
+    // and freshness is only known from the verdict: `localMark` with `author` reads the loader header now, and a result counts only
+    // while the header holds the entry's image ID (sdk Results::counted), so a result verdict means "current, read live", the
+    // verdict `stale` means stale, and `unverified` says nothing (no entry, no header, or no result on file): "unchecked".
     property var tpMark: null             // localMark reply { mark, verdict, result } for the open third-party entry
     property bool tpFailed: false         // localMark could not answer (older core, or an error): nothing was checked
     property int tpSeq: 0
@@ -38,12 +40,14 @@ Item {
         })
     }
     onViewingChanged: loadMark()
+    readonly property string tpFresh: tpMark === null ? "unchecked" : tpMark.verdict === "stale" ? "stale"
+        : ["match", "mismatch", "build-failed", "source-unavailable"].indexOf(tpMark.verdict) >= 0 ? "fresh" : "unchecked"
     readonly property var shown: !resolved || !viewing ? resolved : {
         registered: resolved.registered, entry: viewing, kind: "third-party", source: "live", thirdPartyView: true,
         checked: tpMark !== null, pending: tpMark === null && !tpFailed,
-        freshness: tpMark !== null && tpMark.verdict === "stale" ? "stale" : "unchecked",
+        freshness: tpFresh,
         idl: { status: "not-checked" },
-        label: tpMark !== null ? { text: "", kind: "third-party", freshness: "unchecked", verified: tpMark.verdict === "match", verdict: tpMark.verdict } : null,
+        label: tpMark !== null ? { text: "", kind: "third-party", freshness: tpFresh, verified: tpMark.verdict === "match", verdict: tpMark.verdict } : null,
         local_result: tpMark !== null ? tpMark.result : null }
     readonly property var entry: viewing ? viewing : resolved ? resolved.entry : null
     // The deployer's verdict for the list row of the open program ("" until read). A third-party entry has its own verdict on the

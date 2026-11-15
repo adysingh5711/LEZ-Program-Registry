@@ -268,7 +268,8 @@ Other labels beside the verdict:
 | freshness: no program or unknown | dash lozenge + "Not a program" or "Freshness unknown" | `info` |
 | IDL available | open lozenge + "IDL available" | `textMuted` |
 | IDL not available, any reason | dash lozenge + "IDL unavailable" | `info` (not `danger`: it is not a trust failure) |
-| IDL or freshness not read (third-party view) | dash lozenge + "Not checked for this entry" | `textMuted` |
+| IDL not read (third-party view) | dash lozenge + "Not checked for this entry" | `textMuted` |
+| freshness, third-party view | from the entry's own `localMark`, which reads the header now: a result verdict (match, mismatch, build failed, source unavailable) counts only while the header holds the entry's image ID, so it reads "Current, read live"; `stale` reads "Stale"; `unverified` or no answer reads "Not checked for this entry" | as above |
 
 A badge (`Badge`) is a 2 px radius rectangle with the status wash fill, 12 px text, a 12 px mark, 8 px side padding, 24 px high.
 
