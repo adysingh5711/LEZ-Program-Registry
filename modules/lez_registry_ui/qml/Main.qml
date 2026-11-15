@@ -43,45 +43,12 @@ Item {
 
     Rectangle { anchors.fill: parent; color: theme.page }
 
-    // Header band: chevrons behind the title, the guilloche bleeding off the right edge (DESIGN.md pattern rules).
-    Rectangle {
+    Header {
         id: header
+        theme: root.tokens
+        view: root.view
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: 96
-        color: theme.panel
-        clip: true
-        Image { anchors.fill: parent; source: theme.patternChevrons; fillMode: Image.Tile; opacity: theme.patternHeader }
-        Image {
-            source: theme.patternGuilloche
-            width: 240; height: 240
-            x: parent.width - 150; y: -72
-            opacity: 0.8
-        }
-        Text {
-            anchors { left: parent.left; leftMargin: theme.s6; verticalCenter: parent.verticalCenter }
-            text: "Program Registry"
-            color: theme.text
-            font.family: theme.display
-            font.pixelSize: theme.sizeHero
-            font.weight: Font.DemiBold
-        }
-        // Navigation sits on a solid panel chip: no pattern behind text (DESIGN.md pattern rule 3).
-        Rectangle {
-            id: nav
-            anchors { right: parent.right; rightMargin: 168; verticalCenter: parent.verticalCenter }
-            width: navRow.width + 2 * theme.s2
-            height: theme.controlHeight + 2 * theme.s2
-            color: theme.panel
-            Row {
-                id: navRow
-                anchors.centerIn: parent
-                spacing: theme.s1
-                Action { id: navRegistry; theme: root.tokens; text: "Registry"; bordered: false; active: root.view === "registry"; KeyNavigation.tab: navSettings; onTriggered: root.view = "registry" }
-                Action { id: navSettings; theme: root.tokens; text: "Settings"; bordered: false; active: root.view === "settings"; KeyNavigation.tab: navAbout; onTriggered: root.view = "settings" }
-                Action { id: navAbout; theme: root.tokens; text: "About"; bordered: false; active: root.view === "about"; onTriggered: root.view = "about" }
-            }
-        }
-        Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: theme.edge }
+        onPicked: function (v) { root.view = v }
     }
 
     SearchPage {

@@ -151,7 +151,7 @@ the panel with the lattice at 12% over it, the worst case behind a mark.
 ### Space and shape
 
 - 4 px grid: `s1` 4, `s2` 8, `s3` 12, `s4` 16, `s5` 24, `s6` 32, `s7` 48, `s8` 72.
-- Rows are 56 px (`rowHeight`). The compact header will be 56 px (`headerHeight`, in use once the header is extracted). Controls are 36 px. Window gutter is `s6` (32). Space above a section title is
+- Rows are 56 px (`rowHeight`). The header (`components/Header.qml`) is 56 px (`headerHeight`); below about 640 px the wordmark shortens to "LEZ" and the tabs take the row. Controls are 36 px. Window gutter is `s6` (32). Space above a section title is
   `s6`, below it `s3`.
 - Trust marks come in three sizes: `sealSm` 14 (rows, badges), `sealMd` 24, `sealLg` 56 (the plate).
 - Corners are almost square (`radius` 2). Rounding is not the language: hairlines are.
@@ -183,8 +183,8 @@ Rules:
    in dense rows: not on list rows, definition rows, forms, the IDL viewer, settings or buttons.
 2. A pattern container sets `clip: true`. Tiles use `Image.Tile`, rasterised by Qt SVG at the
    tile's own size.
-3. Never put a pattern behind text. Two older places keep one exception each: the header title
-   (hero) sits on the chevrons, and an empty state shows its title and one line at `textMuted` on the
+3. Never put a pattern behind text. Two older places keep one exception each: the header wordmark
+   sits on the chevrons, and an empty state shows its title and one line at `textMuted` on the
    lattice. The two newer places have no exception. The trust-plate band holds the state mark only:
    the verdict and its sentence sit beside the band, on the plain panel. The ornament sits above a
    section title, never under it.
