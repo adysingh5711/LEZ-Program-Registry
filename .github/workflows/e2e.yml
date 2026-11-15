@@ -1,0 +1,154 @@
+name: e2e
+
+# Req 26: scripts/e2e-local.sh against a real standalone LEZ sequencer and a real Logos Storage node.
+# Same command as on a laptop. Every step of the script ends PASS, FAIL or SKIP (e2e/lib.sh); a SKIP is shown in the
+# transcript and is never counted as a PASS.
+#
+# The Core Module step builds modules/lez_registry with Nix (a long Rust cdylib build). It runs only on a v* tag and on
+# a manual run with core_module=true. On every other push and pull request nix is hidden from the script, which then
+# reports that step as SKIP ("no nix and no E2E_MODULE_LGX"). modules.yml builds and load-checks the same module.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      core_module:
+        description: "Also build the Core Module with Nix and run its step (long)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # logosctl of logos-logoscore-cli at this commit reports logos-storage-module 7548f41 (= STORAGE_MODULE_TAG in
+  # pins.env) as bundled in its daemon: `logosctl --version` prints it. Bump together with STORAGE_MODULE_TAG.
+  LOGOSCTL_REV: 66d098d3af1367cf831b69c13a5aa8345edeb682
+  CORE_MODULE: ${{ (github.event_name == 'workflow_dispatch' && inputs.core_module) || startsWith(github.ref, 'refs/tags/v') }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ ((github.event_name == 'workflow_dispatch' && inputs.core_module) || startsWith(github.ref, 'refs/tags/v')) && 240 || 75 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pinned versions (pins.env)
+        run: |
+          . ./pins.env
+          {
+            echo "LEZ_TAG=$LEZ_TAG"
+            echo "LEZ_REPO=$LEZ_REPO"
+            echo "BUILDER_TAG=$BUILDER_TAG"
+            echo "RISC0_VERSION=$RISC0_VERSION"
+            echo "LEZ=$RUNNER_TEMP/lez"
+            echo "LOGOSCTL=$RUNNER_TEMP/logosctl/bin/logosctl"
+          } >> "$GITHUB_ENV"
+
+      - name: Build packages for the LEZ sequencer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libclang-dev cmake pkg-config libssl-dev protobuf-compiler
+
+      # Sequencer and wallet are built from the LEZ clone at LEZ_TAG; scripts/lez-local.sh reads LEZ from the env.
+      - name: LEZ clone at the pinned tag
+        run: git clone --depth 1 --branch "$LEZ_TAG" "$LEZ_REPO" "$LEZ"
+
+      - name: Cache the sequencer and the wallet
+        id: lez-bin
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/lez/target/release/sequencer_service
+            ${{ runner.temp }}/lez/target/release/wallet
+          key: lez-bin-${{ runner.os }}-${{ env.LEZ_TAG }}
+
+      - if: steps.lez-bin.outputs.cache-hit != 'true'
+        run: scripts/lez-local.sh build
+
+      # Host workspace: the CLI and its dependencies (cached like ci.yml).
+      - uses: Swatinem/rust-cache@v2
+
+      # Same install as guest.yml: cargo-risczero drives the fixture and verify builds in the builder container.
+      - name: Install risc0 tools at the pinned version
+        run: |
+          curl -fsSL https://risczero.com/install | bash
+          echo "$HOME/.risc0/bin" >> "$GITHUB_PATH"
+          "$HOME/.risc0/bin/rzup" install cargo-risczero "$RISC0_VERSION"
+          "$HOME/.risc0/bin/rzup" install r0vm "$RISC0_VERSION"
+
+      - name: Cache the risc0 builder image
+        id: builder-image
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/builder-image.tar.gz
+          key: risc0-builder-${{ env.BUILDER_TAG }}
+
+      - name: Builder image (load from cache or pull)
+        run: |
+          img=risczero/risc0-guest-builder:$BUILDER_TAG
+          if [ "${{ steps.builder-image.outputs.cache-hit }}" = true ]; then
+            docker load -i "$RUNNER_TEMP/builder-image.tar.gz"
+          else
+            docker pull --platform linux/amd64 "$img"
+            docker save "$img" | gzip -1 > "$RUNNER_TEMP/builder-image.tar.gz"
+          fi
+          docker image inspect "$img" >/dev/null
+
+      # Nix is needed for logosctl (the logoscore CLI with storage_module bundled, ADR-15), and for the Core Module step.
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            extra-substituters = https://cache.nix.logos.co/public
+            extra-trusted-public-keys = public:l4HrXgL4nw246+LBh2SOJyhz64BoGegOYLheT/iIAPU=
+
+      - name: Install logosctl with Nix
+        run: |
+          nix build --accept-flake-config "github:logos-co/logos-logoscore-cli/$LOGOSCTL_REV#ctl" --out-link "$RUNNER_TEMP/logosctl" -L
+          "$LOGOSCTL" --version | tee "$RUNNER_TEMP/logosctl.version"
+          # The bundled storage_module must be the pinned one (STORAGE_MODULE_TAG in pins.env, clone SHA in its comments).
+          sha=$(sed -n 's/^# logos-storage-module \([0-9a-f]*\)$/\1/p' pins.env)
+          grep -q "logos-storage-module $sha" "$RUNNER_TEMP/logosctl.version" || { echo "bundled storage_module is not $sha" >&2; exit 1; }
+
+      - name: End-to-end run (scripts/e2e-local.sh)
+        run: |
+          mkdir -p e2e/out
+          if [ "$CORE_MODULE" != true ]; then
+            # Hide nix from the script: its Core Module step then reports SKIP, never PASS.
+            PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -v -E '/nix/|\.nix-profile' | paste -sd: -)
+            export PATH
+            ! command -v nix >/dev/null || { echo "nix is still on PATH" >&2; exit 1; }
+          fi
+          scripts/e2e-local.sh 2>&1 | tee e2e/out/transcript.log
+
+      - name: Summary
+        if: always()
+        run: |
+          [ -f e2e/out/transcript.log ] || exit 0
+          { echo '### e2e'; echo '```'; sed -n '/^== summary/,$p' e2e/out/transcript.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the transcript
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-transcript
+          path: e2e/out/
+          if-no-files-found: warn
+
+      # Logs only: never the wallet home under .lez/local/wallet.
+      - name: Upload the stack logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logs
+          path: |
+            .lez/local/sequencer.log
+            .lez/storage/ctl/logs/
+            .lez/e2e/*.err
+          if-no-files-found: warn
