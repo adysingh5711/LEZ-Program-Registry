@@ -19,9 +19,24 @@ Item {
     readonly property bool looksLikeId: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(query)
     property int seq: 0                   // drops replies from an older request
     // The open entry's row: the first with that program ID (deployer entries sort first, and the detail shows that one).
-    readonly property int selectedRow: { for (var i = 0; i < entries.length; i++) if (entries[i].program === selected) return i; return -1 }
-    // Older cores send no `verdict` on rows: then the trust column is not drawn at all.
+    readonly property int selectedRow: { for (var i = 0; i < shown.length; i++) if (shown[i].program === selected) return i; return -1 }
+    // Older cores send no `verdict` on rows: then the trust column is not drawn at all and "Verified here" is not offered.
     readonly property bool hasVerdict: entries.some(function (e) { return e.verdict !== undefined && e.verdict !== null })
+    // Filters work on the rows already loaded: no core call. "Verified here" is the row's own `verdict === "match"`.
+    property bool deployerOnly: false
+    property bool idlOnly: false
+    property bool verifiedOnly: false
+    readonly property bool verifiedActive: verifiedOnly && hasVerdict
+    readonly property bool filtered: deployerOnly || idlOnly || verifiedActive
+    readonly property var shown: entries.filter(function (e) {
+        return (!deployerOnly || e.kind === "deployer") && (!idlOnly || !!e.idl_cid) && (!verifiedActive || e.verdict === "match")
+    })
+    function clearAll() { input.text = ""; deployerOnly = false; idlOnly = false; verifiedOnly = false }
+    // "/" jumps to the search field from anywhere in this page; Esc clears the query, then the filters.
+    Keys.onPressed: function (ev) {
+        if (ev.key === Qt.Key_Slash && !ev.modifiers) { input.forceActiveFocus(); ev.accepted = true }
+        else if (ev.key === Qt.Key_Escape && (query !== "" || filtered)) { if (query !== "") input.text = ""; else { deployerOnly = false; idlOnly = false; verifiedOnly = false } ev.accepted = true }
+    }
 
     function load() {
         var mine = ++seq
@@ -67,7 +82,7 @@ Item {
                 selectByMouse: true
                 selectionColor: theme.gold
                 selectedTextColor: theme.goldInk
-                KeyNavigation.tab: nameTab
+                activeFocusOnTab: true
                 Keys.onDownPressed: list.forceActiveFocus()
                 Keys.onReturnPressed: if (p.looksLikeId) p.opened(p.query); else { debounce.stop(); p.load() }
                 onTextChanged: debounce.restart()
@@ -82,15 +97,18 @@ Item {
                 font.pixelSize: theme.sizeBody
             }
         }
-        Row {
-            x: -theme.s4   // the tab labels line up with the field above; the hit areas reach past it
-            spacing: theme.s1
-            Action { id: nameTab; theme: p.theme; text: "Name"; bordered: false; active: p.field === "name"; onTriggered: { p.field = "name"; p.load() }
-                KeyNavigation.tab: authorTab }
-            Action { id: authorTab; theme: p.theme; text: "Author"; bordered: false; active: p.field === "author"; onTriggered: { p.field = "author"; p.load() }
-                KeyNavigation.tab: tagTab }
-            Action { id: tagTab; theme: p.theme; text: "Tag"; bordered: false; active: p.field === "tag"; onTriggered: { p.field = "tag"; p.load() }
-                KeyNavigation.tab: list }
+        Flow {   // scope, filters and Clear share one wrapping row: never a horizontal scroll
+            width: parent.width
+            spacing: theme.s2
+            SegmentedScope {
+                theme: p.theme
+                current: p.field
+                onPicked: function (v) { p.field = v; if (p.query !== "") p.load() }
+            }
+            FilterChip { theme: p.theme; text: "Deployer only"; on: p.deployerOnly; onToggled: p.deployerOnly = !p.deployerOnly }
+            FilterChip { theme: p.theme; text: "IDL available"; on: p.idlOnly; onToggled: p.idlOnly = !p.idlOnly }
+            FilterChip { visible: p.hasVerdict; theme: p.theme; text: "Verified here"; on: p.verifiedActive; onToggled: p.verifiedOnly = !p.verifiedOnly }
+            Action { visible: p.query !== "" || p.filtered; theme: p.theme; text: "Clear"; link: true; bordered: false; implicitHeight: 28; onTriggered: p.clearAll() }
         }
         Text {
             width: parent.width
@@ -100,7 +118,7 @@ Item {
             textFormat: Text.PlainText   // core errors carry remote text
             text: p.loading ? "Reading the chain"
                 : p.error !== "" ? p.error
-                : p.entries.length + (p.entries.length === 1 ? " entry" : " entries")
+                : (p.filtered ? p.shown.length + " of " + p.entries.length + (p.entries.length === 1 ? " entry" : " entries") : p.entries.length + (p.entries.length === 1 ? " entry" : " entries"))
                   + (typeof p.source === "object" ? ", from the local index (" + p.source.cache_age_secs + " s old)" : "")
         }
     }
@@ -121,12 +139,12 @@ Item {
         anchors { left: parent.left; right: parent.right; top: rule.bottom; bottom: parent.bottom }
         visible: !p.looksLikeId
         clip: true
-        model: p.entries
+        model: p.shown
         activeFocusOnTab: true
         keyNavigationEnabled: true
         currentIndex: 0
         boundsBehavior: Flickable.StopAtBounds
-        Keys.onReturnPressed: if (currentItem) p.opened(p.entries[currentIndex].program)
+        Keys.onReturnPressed: if (currentItem) p.opened(p.shown[currentIndex].program)
         Accessible.role: Accessible.List
         Accessible.name: "Registry entries"
 
@@ -155,11 +173,11 @@ Item {
     }
 
     EmptyState {
-        visible: !p.looksLikeId && !p.loading && p.entries.length === 0
+        visible: !p.looksLikeId && !p.loading && p.shown.length === 0
         theme: p.theme
         anchors { left: parent.left; right: parent.right; top: rule.bottom; bottom: parent.bottom }
-        title: p.error !== "" ? "The registry could not be read" : p.query === "" ? "No entries yet" : "No entry matches"
-        line: p.error !== "" ? "Check the sequencer URL in settings, then retry." : p.query === "" ? "Registered programs appear here." : "Try another " + p.field + ", or paste a program ID."
+        title: p.error !== "" ? "The registry could not be read" : p.entries.length > 0 ? "No entry matches these filters" : p.query === "" ? "No entries yet" : "No entry matches"
+        line: p.error !== "" ? "Check the sequencer URL in settings, then retry." : p.entries.length > 0 ? "Clear the filters to see the other " + p.entries.length + (p.entries.length === 1 ? " entry." : " entries.") : p.query === "" ? "Registered programs appear here." : "Try another " + p.field + ", or paste a program ID."
         lineColor: p.error !== "" ? theme.danger : theme.textMuted
         Action {
             visible: p.error !== ""
@@ -168,6 +186,14 @@ Item {
             text: "Retry"
             primary: true
             onTriggered: p.load()
+        }
+        Action {
+            visible: p.error === "" && p.entries.length > 0
+            theme: p.theme
+            anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter; verticalCenterOffset: 104 }
+            text: "Clear filters"
+            primary: true
+            onTriggered: p.clearAll()
         }
     }
 }

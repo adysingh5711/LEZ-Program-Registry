@@ -217,8 +217,12 @@ status wash fill, 12 px text, a 12 px mark, 8 px side padding, 24 px high.
 ## Screens (what the direction asks of each)
 
 1. Search and list. Header band with the title (hero) and a single search field (raised fill,
-   `edgeStrong` border, gold focus ring). Tag filter as text toggles with a gold underline when
-   active. Rows (`EntryRow`): program name (h2) and version, then a kind diamond (solid: deployer, outlined:
+   `edgeStrong` border, gold focus ring). Under it one wrapping row: "Search in" with a segmented scope
+   control (Name, Author, Tag: a hairline box, the chosen segment filled `raised`, so it is not mistaken for the
+   top navigation), then filter chips (Deployer only, IDL available, and Verified here only when rows carry a
+   `verdict`). A chip is 28 px, outlined; on, it takes `text` colour, a solid diamond and a cross that removes it.
+   Clear shows when a query or filter is on. Filters work on the loaded rows with no core call, and the count line
+   reads "3 of 5 entries". "/" focuses the field and Esc clears the query, then the filters. Rows (`EntryRow`): program name (h2) and version, then a kind diamond (solid: deployer, outlined:
    third party), author and program ID in data face. A fixed trust column on the right holds the mark and word of the
    row's `verdict`: no key (older core) draws nothing, an unknown name draws as unverified, a cache answer draws the
    mark and word in the neutral colour, and the open entry's own verdict wins for its row. Below 420 px the word

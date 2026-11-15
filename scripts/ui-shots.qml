@@ -48,6 +48,8 @@ Item {
             var verdicts = ["match", "build-failed", undefined, "quantum", "mismatch"]   // undefined: the key is missing. quantum: an unknown name
             es.push(entry("deployer", pB, "hello-e2e-1794725817", "Dana"), entry("deployer", pA, "ledger", "Eve"))
             for (var i = 0; i < es.length; i++) if (args.name !== "nokey" && verdicts[i] !== undefined) es[i].verdict = verdicts[i]
+            es[4].idl_cid = ""                       // "ledger" has no IDL: the "IDL available" chip drops it
+            if (args.name === "tp") es = es.filter(function (e) { return e.kind === "third-party" })   // only third-party rows: "Deployer only" empties the list
             if (args.name === "zzz") es = []
             if (args.name === "boom") { done("error: sequencer unreachable: connection refused"); return }
             done({ source: args.name === "cache" ? { cache_age_secs: 42 } : "live", count: es.length, entries: es })
@@ -106,7 +108,8 @@ Item {
         }
         return null
     }
-    function search(q) { var t = find(view, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined }); if (t) t.text = q }
+    function filt(d, i, v) { var f = find(view, function (c) { return c.deployerOnly !== undefined }); if (f) { f.deployerOnly = d; f.idlOnly = i; f.verifiedOnly = v } }
+    function search(q) { filt(false, false, false); var t = find(view, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined }); if (t) t.text = q }
     function focusList() { var l = find(view, function (c) { return c.keyNavigationEnabled !== undefined && c.model !== undefined }); if (l) l.forceActiveFocus() }
     function go(sel, v) { return function () { view.view = v || "registry"; view.selected = sel } }
     readonly property int tall: 1900
@@ -144,7 +147,9 @@ Item {
         ["list", 900, "", function () { search(""); go("")() }],
         ["list-selected", 900, "", function () { search(""); go(pB)() }],             // open entry: split layouts only. Detail verdict wins on its row
         ["list-cache", 900, "", function () { search("cache"); go("")() }],
-        ["list-old-core", 900, "", function () { search("nokey"); go("")() }],
+        ["list-old-core", 900, "", function () { search("nokey"); go("")() }],   // no verdict key: no trust column, no "Verified here" chip
+        ["list-filtered", 900, "", function () { search(""); go("")(); filt(false, true, true) }],   // two active chips, the count line says "of"
+        ["list-filtered-empty", 900, "", function () { search("tp"); go("")(); filt(true, false, false) }],
         ["entry-match", mtall, "", go("v-match")],
         ["entry-mismatch", mtall, "", go("v-mismatch")],
         ["entry-stale", mtall, "", go("v-stale")],

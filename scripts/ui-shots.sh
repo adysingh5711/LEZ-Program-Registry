@@ -41,5 +41,11 @@ QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" 
   "$qd/bin/qml" "$here/../examples/integration-module/check.qml" -- "$out" 2>&1 | tee "$out/log-integration" || true
 grep -q "integration module: ok" "$out/log-integration" || fail=1
 if grep -v "does not support createPlatformOpenGLContext\|integration module: ok" "$out/log-integration" | grep -q .; then fail=1; fi
+# Keyboard check of the search page (scripts/ui-keys.qml, QtTest): Tab order, scope arrows, filter chips, "/" and Esc.
+rm -f "$out/log-keys"
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=false;qt.text.*=false" \
+QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" QML_IMPORT_PATH="$qd/lib/qt-6/qml" \
+  "$qd/bin/qmltestrunner" -input "$here/ui-keys.qml" 2>&1 | tee "$out/log-keys" || true
+grep -q "^Totals: .* 0 failed" "$out/log-keys" || fail=1
 echo "$(ls "$out"/*.png | wc -l | tr -d ' ') shots in $out; $(ls "$docs"/*.png | wc -l | tr -d ' ') in $docs"
 exit $fail
