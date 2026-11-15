@@ -9,9 +9,9 @@ use registry_core::{Entry, Kind};
 use registry_sdk::config::{Id, config_path, parse_id};
 use registry_sdk::loader::read_header;
 use registry_sdk::{
-    Blobs, Chain, Config, CtlBlobs, Freshness, IdlStatus, Mark, Query, Resolved, RpcChain, Source,
-    TrustState, by_author, find_entry, freshness_name, kind_name, list, local_result,
-    resolve_or_cache, result_for, result_json, search, set_mark, third_party, trust_state,
+    Blobs, Chain, Config, CtlBlobs, Freshness, IdlStatus, Mark, Query, Resolved, Row, RpcChain,
+    Source, TrustState, by_author, find_entry, freshness_name, kind_name, local_result,
+    resolve_or_cache, result_for, result_json, rows, set_mark, third_party, trust_state,
 };
 use serde_json::{Map, Value, json};
 use std::ffi::{CStr, CString, c_char};
@@ -133,9 +133,9 @@ pub fn dispatch(
         }
         "listEntries" => {
             let full = args.get("full").and_then(Value::as_bool).unwrap_or(false);
-            let (idx, src) = list(chain, cfg, full).map_err(|e| e.to_string())?;
-            let hits = search(&idx, &Query::default());
-            Ok(hits_json(&hits, src))
+            let (rows, src) =
+                rows(chain, cfg, full, &Query::default()).map_err(|e| e.to_string())?;
+            Ok(rows_json(&rows, src))
         }
         "searchEntries" => {
             let q = Query {
@@ -146,8 +146,8 @@ pub fn dispatch(
             if q.name.is_none() && q.author.is_none() && q.tag.is_none() {
                 return Err("give name, author or tag (use listEntries for everything)".into());
             }
-            let (idx, src) = list(chain, cfg, false).map_err(|e| e.to_string())?;
-            Ok(hits_json(&search(&idx, &q), src))
+            let (rows, src) = rows(chain, cfg, false, &q).map_err(|e| e.to_string())?;
+            Ok(rows_json(&rows, src))
         }
         "entriesByAuthor" => {
             let es = by_author(chain, cfg, id(args, "author")?).map_err(|e| e.to_string())?;
@@ -307,14 +307,17 @@ fn entries_json(es: &[Entry]) -> Value {
     json!({"count": es.len(), "entries": es.iter().map(entry_json).collect::<Vec<_>>()})
 }
 
-fn hits_json(hits: &[registry_sdk::Hit], src: Source) -> Value {
-    let rows: Vec<Value> = hits
+fn rows_json(rows: &[Row], src: Source) -> Value {
+    let rows: Vec<Value> = rows
         .iter()
-        .map(|h| {
-            let mut v = entry_json(h.entry);
-            v.as_object_mut()
-                .expect("object")
-                .insert("no_program".into(), h.no_program.into());
+        .map(|r| {
+            let mut v = entry_json(&r.entry);
+            let o = v.as_object_mut().expect("object");
+            o.insert("no_program".into(), r.no_program.into());
+            // No key: the mark file could not be read, so the client draws no trust mark.
+            if let Some(t) = r.verdict {
+                o.insert("verdict".into(), t.name().into());
+            }
             v
         })
         .collect();
@@ -678,6 +681,150 @@ mod tests {
         let r = get("resolveProgram");
         assert_eq!(r["freshness"], "stale");
         check("stale", false, Value::Null);
+    }
+
+    /// Two registered programs: `P` ("counter", seq 0) and `Q` ("other", seq 1), headers agreeing.
+    fn plant_two(c: &MemChain, reg: Id) -> (Entry, Entry) {
+        const Q: Id = [8; 32];
+        let p = entry("", [0; 32]);
+        plant_in(c, reg, p.clone());
+        let mut q = entry("", [0; 32]);
+        q.program = AccountId(Q);
+        q.name = "other".into();
+        q.seq = 1;
+        q.prev_global = Some(AccountId(P));
+        let acct = AccountRecord {
+            layout: LAYOUT,
+            canonical: Some(q.clone()),
+            tp_head: None,
+            tp_count: 0,
+            author_head: None,
+            author_count: 0,
+        };
+        c.set_state(Q, reg, encode_record(&State::Account(acct)));
+        c.set_state(
+            Q,
+            LOADER_ID,
+            [&[0u8][..], &[2; 32], &[1; 32], &[1]].concat(),
+        );
+        let root = Root {
+            layout: LAYOUT,
+            head: Some(AccountId(Q)),
+            count: 2,
+        };
+        c.set_state(
+            root_addr(&AccountId(reg)).0,
+            reg,
+            encode_record(&State::Root(root)),
+        );
+        (p, q)
+    }
+
+    #[test]
+    fn list_and_search_rows_carry_the_verdict() {
+        use registry_sdk::marks::{Outcome, Reason, TrustState as T, set_result};
+        env();
+        let reg: Id = [0x79; 32];
+        let cfg = Config {
+            registry_id: reg,
+            ..Config::default()
+        };
+        let c = MemChain::default();
+        let (p, q) = plant_two(&c, reg);
+        set_result(&cfg, &p, &Outcome::matched(Some([2; 32])), 5)
+            .unwrap()
+            .unwrap();
+        let mm = Outcome {
+            verdict: T::Mismatch,
+            reason: Some(Reason::ImageIdDiffers),
+            rebuilt_image_id: Some([4; 32]),
+            elf: false,
+        };
+        set_result(&cfg, &q, &mm, 6).unwrap().unwrap();
+        let verdicts = |m: &str, args: Value| {
+            let r = dispatch(&c, None, &cfg, m, &args).unwrap();
+            assert_eq!(r["source"], "live", "{r}");
+            r["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| {
+                    (
+                        e["name"].as_str().unwrap().to_string(),
+                        e["version"].as_str().unwrap().to_string(),
+                        e["verdict"].clone(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let by = |mut v: Vec<(String, String, Value)>| {
+            v.sort_by(|a, b| a.0.cmp(&b.0));
+            v
+        };
+        let want = vec![
+            ("counter".to_string(), "1.0.0".to_string(), json!("match")),
+            ("other".to_string(), "1.0.0".to_string(), json!("mismatch")),
+        ];
+        assert_eq!(by(verdicts("listEntries", json!({}))), want);
+        // searchEntries rows carry the key too
+        assert_eq!(
+            verdicts("searchEntries", json!({"name": "other"})),
+            vec![want[1].clone()]
+        );
+        assert_eq!(verdicts("searchEntries", json!({"tag": "demo"})).len(), 2);
+
+        // The author updates P on chain: new version, new image id (header too), revision + 1. Root is untouched.
+        let mut p2 = p.clone();
+        p2.version = "2.0.0".into();
+        p2.image_id = [9; 32];
+        p2.revision = 1;
+        let acct = AccountRecord {
+            layout: LAYOUT,
+            canonical: Some(p2),
+            tp_head: None,
+            tp_count: 0,
+            author_head: None,
+            author_count: 0,
+        };
+        c.set_state(P, reg, encode_record(&State::Account(acct)));
+        c.set_state(
+            P,
+            LOADER_ID,
+            [&[0u8][..], &[9; 32], &[1; 32], &[1]].concat(),
+        );
+        let got = by(verdicts("listEntries", json!({})));
+        assert_eq!(
+            got[0],
+            (
+                "counter".to_string(),
+                "2.0.0".to_string(),
+                json!("unverified")
+            )
+        );
+        assert_eq!(got[1], want[1]);
+    }
+
+    #[test]
+    fn a_row_without_a_verdict_has_no_key() {
+        let row = |verdict| Row {
+            entry: entry("", [0; 32]),
+            no_program: false,
+            verdict,
+        };
+        let r = rows_json(
+            &[row(Some(TrustState::Match)), row(None)],
+            Source::Cache { age_secs: 3 },
+        );
+        assert_eq!(r["entries"][0]["verdict"], "match");
+        assert!(
+            r["entries"][1]
+                .as_object()
+                .unwrap()
+                .get("verdict")
+                .is_none()
+        );
+        assert_eq!(r["entries"][1]["no_program"], false);
+        assert_eq!(r["source"], json!({"cache_age_secs": 3}));
     }
 
     #[test]
