@@ -132,9 +132,8 @@ pub fn dispatch(
             Ok(json!({"idl": idl_json(&r.idl), "source": source_json(src)}))
         }
         "listEntries" => {
-            let full = args.get("full").and_then(Value::as_bool).unwrap_or(false);
             let (rows, src) =
-                rows(chain, cfg, full, &Query::default()).map_err(|e| e.to_string())?;
+                rows(chain, cfg, full(args), &Query::default()).map_err(|e| e.to_string())?;
             Ok(rows_json(&rows, src))
         }
         "searchEntries" => {
@@ -146,7 +145,7 @@ pub fn dispatch(
             if q.name.is_none() && q.author.is_none() && q.tag.is_none() {
                 return Err("give name, author or tag (use listEntries for everything)".into());
             }
-            let (rows, src) = rows(chain, cfg, false, &q).map_err(|e| e.to_string())?;
+            let (rows, src) = rows(chain, cfg, full(args), &q).map_err(|e| e.to_string())?;
             Ok(rows_json(&rows, src))
         }
         "entriesByAuthor" => {
@@ -305,6 +304,11 @@ fn entry_json(e: &Entry) -> Value {
 
 fn entries_json(es: &[Entry]) -> Value {
     json!({"count": es.len(), "entries": es.iter().map(entry_json).collect::<Vec<_>>()})
+}
+
+/// `full: true` reads every row's entry from the chain instead of trusting the index.
+fn full(args: &Value) -> bool {
+    args.get("full").and_then(Value::as_bool).unwrap_or(false)
 }
 
 fn rows_json(rows: &[Row], src: Source) -> Value {
@@ -802,6 +806,39 @@ mod tests {
             )
         );
         assert_eq!(got[1], want[1]);
+    }
+
+    #[test]
+    fn search_entries_honours_full() {
+        env();
+        let reg: Id = [0x7a; 32];
+        let cfg = Config {
+            registry_id: reg,
+            ..Config::default()
+        };
+        let c = MemChain::default();
+        let (p, _) = plant_two(&c, reg);
+        let name = |args: Value| {
+            let r = dispatch(&c, None, &cfg, "searchEntries", &args).unwrap();
+            r["entries"][0]["version"].clone()
+        };
+        let q = json!({"name": "counter"});
+        assert_eq!(name(q.clone()), "1.0.0");
+        // The author updates P on chain; no result is on file, so only a full read sees it.
+        let mut p2 = p.clone();
+        p2.version = "2.0.0".into();
+        p2.revision = 1;
+        let acct = AccountRecord {
+            layout: LAYOUT,
+            canonical: Some(p2),
+            tp_head: None,
+            tp_count: 0,
+            author_head: None,
+            author_count: 0,
+        };
+        c.set_state(P, reg, encode_record(&State::Account(acct)));
+        assert_eq!(name(q.clone()), "1.0.0");
+        assert_eq!(name(json!({"name": "counter", "full": true})), "2.0.0");
     }
 
     #[test]

@@ -204,7 +204,7 @@ Rules for your app:
 Limits:
 
 - A row with no result on file is shown as the index first read it. If the author updated that entry later, the row
-  still holds the old name and version until `listEntries` runs with `{"full": true}`. A row with a result on file is
+  still holds the old name and version until `listEntries` or `searchEntries` runs with `{"full": true}`. A row with a result on file is
   read again on every live call, so its name, version and image id are current.
 - Cost: 2 chain reads (the entry and the loader header) for each row that has a result on file. Rows with none cost
   nothing. A `full: true` call reads every row anyway, so it adds no second read.
