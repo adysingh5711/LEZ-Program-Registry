@@ -113,6 +113,48 @@ pub fn sync_at(
     finish(index, path)
 }
 
+/// Read the chosen rows from the chain again, so a row the caller is about to show is current
+/// (a changed entry, or a program whose loader header moved). Nothing is replaced and nothing is
+/// written unless every read works. `synced_at` stays: this is not a sync. A `seq` not in the
+/// index is skipped.
+// ponytail: one RPC after another, 2 per row; batch or check visible rows only when a user holds hundreds of records
+pub fn recheck_at(
+    chain: &impl Chain,
+    cfg: &Config,
+    index: &mut Index,
+    seqs: &[u64],
+    path: &Path,
+) -> Result<(), SdkError> {
+    let mut fresh = Vec::new();
+    for &seq in seqs {
+        let Some(old) = index.entries.get(&seq) else {
+            continue;
+        };
+        let entry = read_entry(chain, cfg, old.addr)?;
+        if entry.seq != seq {
+            return Err(SdkError::Decode(format!(
+                "entry at pointer has seq {}, expected {seq}",
+                entry.seq
+            )));
+        }
+        let header = read_header(chain, entry.program.0)?;
+        fresh.push((
+            seq,
+            Indexed {
+                entry,
+                addr: old.addr,
+                has_program: header.is_some(),
+                live_image_id: header.map(|h| h.image_id),
+            },
+        ));
+    }
+    let mut next = index.clone();
+    next.entries.extend(fresh);
+    save(&next, path).map_err(|e| SdkError::Storage(format!("{}: {e}", path.display())))?;
+    *index = next;
+    Ok(())
+}
+
 /// ADR-21: false when the cache cannot belong to the live chain. `Root.count` not above the
 /// highest cached `seq` means a reset (or a shorter list); with nothing new, the newest cached
 /// entry must still be at its address.
@@ -268,6 +310,8 @@ mod tests {
         root: Cell<u32>,
         entries: Cell<u32>,
         headers: Cell<u32>,
+        /// Reads of this address fail.
+        down: Cell<Option<Id>>,
     }
     impl Chain for Counting {
         fn get_actor_state(&self, a: Id, p: Id) -> Result<Option<Vec<u8>>, ChainError> {
@@ -279,6 +323,9 @@ mod tests {
                 &self.entries
             };
             c.set(c.get() + 1);
+            if self.down.get() == Some(a) {
+                return Err(ChainError("down".into()));
+            }
             self.inner.get_actor_state(a, p)
         }
         fn send(&self, tx: &LeeTransaction) -> Result<TxHash, ChainError> {
@@ -502,5 +549,83 @@ mod tests {
                 .starts_with("/h/.cache/lez-registry")
         );
         assert!(cache_path(&cfg(), None, None).is_none());
+    }
+
+    fn synced(c: &Counting, n: u64) -> (tempfile::TempDir, PathBuf, Index) {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("idx.json");
+        plant(&c.inner, 0, n);
+        let i = sync_at(c, &cfg(), false, &path).unwrap();
+        c.reset();
+        (d, path, i)
+    }
+
+    fn set_entry(c: &MemChain, e: Entry) {
+        let seq = e.seq;
+        c.set_state(
+            prog(seq),
+            REG,
+            encode_record(&State::Account(AccountRecord {
+                layout: LAYOUT,
+                canonical: Some(e),
+                tp_head: None,
+                tp_count: 0,
+                author_head: None,
+                author_count: 0,
+            })),
+        );
+    }
+
+    #[test]
+    fn recheck_reads_two_rows_not_the_root() {
+        let c = Counting::default();
+        let (_d, path, mut i) = synced(&c, 5);
+        let at = i.synced_at;
+        recheck_at(&c, &cfg(), &mut i, &[1, 3], &path).unwrap();
+        assert_eq!(c.reset(), (0, 2, 2));
+        assert_eq!((i.synced_at, i.entries.len()), (at, 5));
+        assert_eq!(load(&path).synced_at, at);
+    }
+
+    #[test]
+    fn recheck_picks_up_an_updated_entry_and_a_moved_header() {
+        let c = Counting::default();
+        let (_d, path, mut i) = synced(&c, 5);
+        let mut e = entry(1, Some(0));
+        e.version = "2.0.0".into();
+        e.image_id = [77; 32];
+        e.revision = 1;
+        set_entry(&c.inner, e.clone());
+        c.inner.set_state(
+            prog(2),
+            LOADER_ID,
+            encode_header(&Header {
+                image_id: [88; 32],
+                first_segment: [1; 32],
+                immutable: false,
+            }),
+        );
+        recheck_at(&c, &cfg(), &mut i, &[1, 2], &path).unwrap();
+        assert_eq!(i.entries[&1].entry, e);
+        assert_eq!(i.entries[&2].live_image_id, Some([88; 32]));
+        assert_eq!(i.entries[&0].live_image_id, Some([50; 32]));
+        let on_disk = load(&path);
+        assert_eq!(on_disk.entries, i.entries);
+        assert_eq!(on_disk.entries[&1].entry.version, "2.0.0");
+    }
+
+    #[test]
+    fn recheck_error_changes_neither_memory_nor_file() {
+        let c = Counting::default();
+        let (_d, path, mut i) = synced(&c, 5);
+        let before = i.clone();
+        let bytes = fs::read(&path).unwrap();
+        let mut e = entry(1, Some(0));
+        e.version = "2.0.0".into();
+        set_entry(&c.inner, e);
+        c.down.set(Some(prog(3)));
+        assert!(recheck_at(&c, &cfg(), &mut i, &[1, 3], &path).is_err());
+        assert_eq!(i, before);
+        assert_eq!(fs::read(&path).unwrap(), bytes);
     }
 }
