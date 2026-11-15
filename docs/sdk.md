@@ -75,7 +75,7 @@ example runs without a node. `MemChain` is behind the `test-util` feature.
 | `freshness` | See the table below. `None` if there is a loader header but no entry. |
 | `third_party_count` | Number of third-party entries about this program. |
 | `header_immutable` | The loader header is immutable. `false` if there is no header. |
-| `unsupported_layout` | `Some(n)` if the registry holds a layout newer than this client reads. `entry` is then `None`. Update the SDK. |
+| `unsupported_layout` | `Some(n)` if the registry holds a layout this client does not read (older or newer). `entry` is then `None`. For a newer layout, update the SDK. |
 | `idl` | `IdlStatus`. `NotConfigured` if there is no entry. |
 
 `Resolved::label(result)` returns a `Label`: one line of facts (`text`, `kind`, `freshness`, `verdict`, `verified`) a
@@ -204,7 +204,7 @@ Every SDK call returns `Result<_, SdkError>`.
 |---|---|
 | `Rpc(text)` | The sequencer was unreachable, or it answered with an error. |
 | `Decode(text)` | A stored record does not parse, or is the wrong kind. |
-| `UnsupportedLayout(n)` | A record layout newer than this client. Update the SDK. |
+| `UnsupportedLayout(n)` | A record layout older or newer than this client. For a newer one, update the SDK. |
 | `Storage(text)` | Logos Storage failed. |
 | `Tx(reason)` | The registry refused a transaction. `tx_reason(panic_text)` maps a guest panic to a short sentence. |
 | `Config(text)` | Bad config, or a missing path or folder. |

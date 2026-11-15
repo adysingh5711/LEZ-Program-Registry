@@ -6,7 +6,7 @@ pub use config::Config;
 pub mod chain;
 pub use chain::{Chain, ChainError, RpcChain, TxStatus};
 pub mod error;
-pub use error::{SdkError, tx_reason};
+pub use error::{SdkError, layout_reason, tx_reason};
 pub mod idl;
 pub mod loader;
 pub use idl::{IdlStatus, fetch_idl};

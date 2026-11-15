@@ -9,7 +9,7 @@ pub enum SdkError {
     Rpc(String),
     /// A stored record does not parse, or is not the kind expected.
     Decode(String),
-    /// A record written with a newer layout than this client reads.
+    /// A record written with a layout this client does not read (older or newer).
     UnsupportedLayout(u8),
     Storage(String),
     /// The registry program refused a transaction. Holds the short reason.
@@ -26,9 +26,10 @@ impl std::fmt::Display for SdkError {
         match self {
             Self::Rpc(e) => write!(f, "network: {e}"),
             Self::Decode(e) => write!(f, "cannot read record: {e}"),
-            Self::UnsupportedLayout(n) => {
-                write!(f, "record layout {n} is newer than this client: update it")
+            Self::UnsupportedLayout(n) if *n > registry_core::LAYOUT => {
+                write!(f, "{}: update it", layout_reason(*n))
             }
+            Self::UnsupportedLayout(n) => f.write_str(&layout_reason(*n)),
             Self::Storage(e) => write!(f, "storage: {e}"),
             Self::Tx(e) => write!(f, "refused: {e}"),
             Self::Config(e) => write!(f, "config: {e}"),
@@ -51,6 +52,16 @@ impl From<DecodeError> for SdkError {
             e => Self::Decode(e.to_string()),
         }
     }
+}
+
+/// Why a record of layout `n` is not read: it is older or newer than this client's layout.
+pub fn layout_reason(n: u8) -> String {
+    let age = if n < registry_core::LAYOUT {
+        "older"
+    } else {
+        "newer"
+    };
+    format!("record layout {n} is {age} than this client")
 }
 
 /// One-line reason for a guest panic text (the `RegError` name is its prefix).
@@ -102,6 +113,23 @@ mod tests {
             SdkError::UnsupportedLayout(9)
                 .to_string()
                 .contains("update")
+        );
+    }
+
+    #[test]
+    fn layout_reason_says_older_or_newer() {
+        let (old, new) = (registry_core::LAYOUT - 1, registry_core::LAYOUT + 1);
+        assert!(layout_reason(old).contains("older"));
+        assert!(layout_reason(new).contains("newer"));
+        assert!(
+            !SdkError::UnsupportedLayout(old)
+                .to_string()
+                .contains("update")
+        );
+        assert!(
+            SdkError::UnsupportedLayout(new)
+                .to_string()
+                .contains("newer")
         );
     }
 

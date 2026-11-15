@@ -33,7 +33,7 @@ pub struct Resolved {
     pub third_party_count: u32,
     /// False when there is no header.
     pub header_immutable: bool,
-    /// The registry account holds a layout newer than this client reads (entry is `None`).
+    /// The registry account holds a layout this client does not read, older or newer (entry is `None`).
     pub unsupported_layout: Option<u8>,
     /// The IDL behind the entry, or why it is not there. Never fails the lookup. `NotConfigured` when there is no entry.
     pub idl: IdlStatus,

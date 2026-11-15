@@ -63,9 +63,7 @@ pub fn run(c: Cmd, network: Network, as_json: bool) -> Result<ExitCode, String> 
     let Some(e) = &r.entry else {
         let why = r
             .unsupported_layout
-            .map_or("not registered".to_string(), |n| {
-                format!("record layout {n} is newer than this client")
-            });
+            .map_or("not registered".to_string(), registry_sdk::layout_reason);
         if as_json {
             println!(
                 "{}",
