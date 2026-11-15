@@ -222,3 +222,41 @@ else
   echo "$SPEL_OUT" | tail -5
   if [ -x .lez/tools/bin/spel ]; then bad "stock SPEL inspect failed"; else skip "stock SPEL could not be built"; fi
 fi
+
+step "IDL unavailable keeps the metadata visible: missing CID, wrong hash, storage node down" 18
+# A failed IDL fetch never fails a lookup (ADR-21): show exits 0, prints the entry, and names the IDL status. The CLI
+# words it "idl  unresolvable (<reason>)" and "idl  hash-mismatch (...)". A second copy of F gives a program that is
+# registered by nobody yet; AUTHOR (the genesis-funded deployer) pays, so no fee-reserve lesson applies.
+FIX2=$(scripts/deploy-fixture.sh | grep '^PROGRAM_ID=' | tail -1); P2=${FIX2#PROGRAM_ID=}
+[ -n "$P2" ] || bad "second fixture deploy printed no PROGRAM_ID"
+ZERO=$(printf '0%.0s' $(seq 64))
+N2=hello-noidl-$(date +%s)
+# 1. an idl_cid that no node holds
+OUT=$("$CLI" --json register --program "$P2" --author "$AUTHOR" --name "$N2" --version 0.1.0 --description "e2e: IDL cid not in storage" \
+  --author-label e2e --tag noidl --idl-cid zDvZRwzkMissingMissingMissingMissingMissingMiss1 --idl-sha256 "$ZERO" \
+  --source-url https://example.invalid/noidl --commit 0123abc)
+assert_eq "register effect (missing CID)" applied "$(echo "$OUT" | j "d['effect']")"
+S=$("$CLI" show "$P2"); echo "$S"
+assert_match "metadata still printed" "^$N2 0\.1\.0 \(deployer\)" "$S"
+assert_match "IDL reported unresolvable" '^idl +unresolvable \(' "$S"
+assert_match "show --json status" unresolvable "$("$CLI" --json show "$P2" | j "d['idl']['status']")"
+# 2. a CID the node does hold, under the wrong SHA-256
+PUSHED=$("$CLI" --json idl push e2e/fixtures/hello/idl.json); HCID=$(echo "$PUSHED" | j "d['cid']")
+OUT=$("$CLI" --json update --program "$P2" --author "$AUTHOR" --idl-cid "$HCID" --idl-sha256 "$ZERO")
+assert_eq "update effect (wrong hash)" applied "$(echo "$OUT" | j "d['effect']")"
+S=$("$CLI" show "$P2"); echo "$S"
+assert_match "metadata still printed" "^$N2 0\.1\.0 \(deployer\)" "$S"
+assert_match "hash mismatch reported" '^idl +hash-mismatch \(content does not match' "$S"
+# 3. the storage node is down: the registry's own entry (IDL on storage) still shows, from a CLI cache that has no IDL
+rm -rf "$XDG_CACHE_HOME/lez-registry/blobs"
+scripts/storage-local.sh stop >/dev/null
+assert_eq "storage node" stopped "$(scripts/storage-local.sh status)"
+RC=0; S=$("$CLI" show "$REGP" 2>&1) || RC=$?
+echo "$S"
+assert_eq "show exit code with the node down" 0 "$RC"
+assert_match "metadata still printed" '^lez-registry-e2e 0\.1\.0 \(deployer\)' "$S"
+assert_match "IDL reported unresolvable" '^idl +unresolvable \(storage ' "$S"
+# restart: the node keeps its data, so the IDL is served again
+XDG_CACHE_HOME=$E2E/module-cache scripts/storage-local.sh start >/dev/null
+assert_eq "storage node" running "$(scripts/storage-local.sh status)"
+assert_eq "IDL served again after the restart" available "$("$CLI" --json show "$REGP" | j "d['idl']['status']")"
