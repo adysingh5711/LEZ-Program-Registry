@@ -159,7 +159,7 @@ Item {
             FilterChip { visible: p.hasVerdict; theme: p.theme; text: "Verified here"; on: p.verifiedActive; onToggled: p.verifiedOnly = !p.verifiedOnly }
             Action { visible: p.query !== "" || p.filtered || p.chosen; theme: p.theme; text: "Clear"; link: true; bordered: false; flat: true; implicitHeight: 28; onTriggered: p.clearAll() }
         }
-        Flow {   // count line, then Refresh
+        Flow {   // count line, Refresh, then the Cards | Table choice
             width: parent.width
             spacing: theme.s3
             Text {
@@ -180,6 +180,14 @@ Item {
                 Accessible.name: p.refreshing ? "Refreshing the list from the chain" : "Refresh the list from the chain"
                 link: true; bordered: false; flat: true; implicitHeight: 28
                 onTriggered: if (!p.loading) p.load(true)
+            }
+            SegmentedScope {   // Cards | Table: the same rows, grouped by program or one row for each entry
+                visible: !p.looksLikeId
+                theme: p.theme
+                label: "Show as"
+                values: ["cards", "table"]
+                current: p.mode
+                onPicked: function (v) { p.mode = v }
             }
         }
         Rectangle {   // a cache answer (ADR-28): said once, in words, above the cards or the rows. The cache is a record, not a read.

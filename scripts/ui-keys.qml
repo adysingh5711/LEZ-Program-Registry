@@ -1,5 +1,5 @@
 // Keyboard check of the search page and the entry page (scripts/ui-shots.sh runs it with qmltestrunner): Tab order, scope
-// arrows, chips, "/" and Esc; the store home (cards, tiles, See all, the table); then the copy buttons (2 s confirm, clipboard text) and a third-party row opening its entry.
+// arrows, chips, "/" and Esc; the store home (cards, tiles, See all, the Cards | Table choice); then the copy buttons (2 s confirm, clipboard text) and a third-party row opening its entry.
 import QtQuick
 import QtTest
 import "../modules/lez_registry_ui/qml"
@@ -234,8 +234,8 @@ Item {
             var before = win.listCalls; st.save(); wait(100)
             compare(st.saved, "Saved"); verify(win.listCalls > before)
         }
-        // The store home (Cards, the default): Tab reaches the search box, the chips, Refresh, then the cards; Enter opens a
-        // card; a tag tile and "See all" show results as cards; Esc goes back to the home; the table mode brings the rows back.
+        // The store home (Cards, the default): Tab reaches the search box, the chips, Refresh, the Cards | Table choice, then the cards; Enter opens a
+        // card; a tag tile and "See all" show results as cards; Esc goes back to the home; the Table choice brings the rows back.
         function test_zzzzzzzz_home_cards() {
             var sp = find(m, function (c) { return c.deployerOnly !== undefined })
             var inp = find(sp, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined })
@@ -245,9 +245,10 @@ Item {
             verify(home.visible); compare(home.facts.programs, 4); compare(home.facts.entries, 4)
             compare(home.shelves[0].id, "recent")
             compare(find(sp, function (c) { return c.text === "With an interface" && c.toggled !== undefined }).on, false)   // the chip is named as the shelf is
-            // Tab order after Refresh: the first card, in reading order
-            var refreshLink = find(sp, function (c) { return c.text === "Refresh from the chain" })
-            refreshLink.forceActiveFocus(); keyClick(Qt.Key_Tab)
+            // Tab order after the Cards | Table choice: the first card, in reading order
+            var choice = find(sp, function (c) { return c.values !== undefined && c.label === "Show as" })
+            verify(choice.visible); compare(choice.current, "cards"); compare(choice.Accessible.name, "Show as")
+            choice.forceActiveFocus(); keyClick(Qt.Key_Tab)
             var card = find(sp, function (c) { return c.group !== undefined && c.activeFocus })
             verify(card); compare(card.group.program, home.shelves[0].groups[0].program)
             // Enter opens the entry of that card (the same signal as a row: the program ID)
@@ -274,11 +275,11 @@ Item {
             sp.showShelf("recent"); verify(!sp.browsing); compare(sp.picked.title, "Recently registered")
             sp.clearAll()
             // Table: one row for each entry again, the same rows; the count line says entries
-            sp.mode = "table"; wait(100)
+            choice.picked("table"); wait(100)
             compare(sp.mode, "table"); verify(!sp.browsing)
             verify(find(sp, function (c) { return c.text === "4 entries" }))
             verify(find(sp, function (c) { return c.row !== undefined && c.row.program === "p0" }).visible)
-            sp.mode = "cards"; wait(100); verify(sp.browsing)
+            choice.picked("cards"); wait(100); verify(sp.browsing)
         }
     }
 }

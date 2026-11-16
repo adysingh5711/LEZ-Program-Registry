@@ -375,7 +375,8 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
    makes a second filled row. The keyboard focus ring (2 px `goldBright`, inset) differs from both. Third-party rows
    on the entry page follow the same rule, with the lozenge in the page margin.
    A pasted program ID shows the one primary action "Look up program {short}".
-   Cards and Table: the same rows, grouped by program or one row for each entry. Cards is the default. In Cards mode with nothing typed and no chip on, the
+   Cards and Table (`SegmentedScope`, "Show as", after Refresh): the same rows, grouped by program or one row for each entry. Cards is the default.
+   The choice lives in memory for the session: a saved choice would need a new key in the core's config file. In Cards mode with nothing typed and no chip on, the
    panel is the store home (`StoreHome`): a ledger strip of counts taken from the loaded rows (programs, entries, programs with an interface, programs with
    a source archive, and "verified on this machine" only when rows carry a verdict; "matched on file" for a cache answer), the shelves of the store model in their
    fixed order (`Shelf` of `ProgramCard`s, one row and "See all (n)", each printing its rule), one tile for each known tag, and one sentence
@@ -384,7 +385,7 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
    title and rule when a shelf or tile was chosen. A card's face is its deployer entry, else the newest claim ("Claim by ..."); a search lists the
    programs of the rows that matched, so the face is the best matching row. Cards open the entry by program ID, as a row does. In the split layout the open
    program's card is the one filled card. Table mode is the list below, unchanged, with the master and detail panes. The Tab order is the search field, the
-   scope, the chips, Clear, Refresh, then the cards or tiles in reading order; Down from the field moves to the first card or row; a card opens with
+   scope, the chips, Clear, Refresh, Show as, then the cards or tiles in reading order; Down from the field moves to the first card or row; a card opens with
    Enter or Space; an old core with no `verdict` key draws no trust mark, no Verified shelf and no verified count. States: loading draws card outlines
    (`PlaceholderRows`, kind cards), an empty registry draws "No programs registered yet" with a copy block, an error draws the error panel.
 2. Entry detail (`EntryPage`). Top to bottom:
