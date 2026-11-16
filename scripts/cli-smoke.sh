@@ -81,7 +81,7 @@ step "show after update"
 "$CLI" show "$P"
 [ "$("$CLI" --json show "$P" | j "d['version']+' r'+str(d['revision'])")" = "0.2.0 r1" ] || fail "update not visible in show"
 "$CLI" sync --full >/dev/null
-"$CLI" search --name "$NAME" | grep -q "0.2.0" || fail "search shows the old version after sync --full"
+"$CLI" search --name "$NAME" | grep "0.2.0" >/dev/null || fail "search shows the old version after sync --full"
 
 step "idl push, get, check (registry's own entry)"
 PUSH=$("$CLI" --json idl push idl/registry.json); echo "$PUSH"
@@ -104,7 +104,7 @@ python3 -c "import json; d=json.load(open('idl/registry.json')); d['tampered']=1
 rm -rf "$XDG_CACHE_HOME/lez-registry/blobs"
 "$CLI" idl get "$REGP" -o "$XDG_CACHE_HOME/got.json"
 [ "$(python3 -c "import hashlib,sys; print(hashlib.sha256(open('$XDG_CACHE_HOME/got.json','rb').read()).hexdigest())")" = "$SHA" ] || fail "idl get bytes differ from the pushed hash"
-"$CLI" idl check "$REGP" --file "$XDG_CACHE_HOME/got.json" | grep -q '^match' || fail "fetched IDL should match"
+"$CLI" idl check "$REGP" --file "$XDG_CACHE_HOME/got.json" | grep '^match' >/dev/null || fail "fetched IDL should match"
 "$CLI" idl get "$P" >/dev/null || fail "idl get of the fixture entry"
 
 step "pin, stats"
@@ -134,15 +134,15 @@ A=$(arch "$REPO"); echo "$A"
 OWNER=$("$CLI" --json show "$REGP" | j "d['author']")
 "$CLI" update --program "$REGP" --author "$OWNER" --refresh-image --commit "$(git rev-parse HEAD)" --source-archive "$(echo "$A" | j "d['cid']")" \
   --source-sha256 "$(echo "$A" | j "d['sha256']")" --builder "$BUILDER" --manifest "${GUEST[1]}" --bin registry
-"$CLI" show "$REGP" | grep -q '^local mark   none' || fail "a mark exists before the first verify"
+"$CLI" show "$REGP" | grep '^local mark   none' >/dev/null || fail "a mark exists before the first verify"
 V=$("$CLI" --json verify "$REGP" --elf); echo "$V"
 [ "$(echo "$V" | j "d['verdict']")" = Match ] || fail "verify $REGP should be Match"
 [ "$(echo "$V" | j "str(d['elf_equal'])+' '+str(d['mark_written'])+' '+(d['rebuilt_image_id']==d['live_image_id']==d['entry_image_id']).__str__()")" = "True True True" ] || fail "verify fields: $V"
 "$CLI" verify "$REGP" --elf | tee "$XDG_CACHE_HOME/verify.txt" > /dev/null || fail "verify text run"
 grep -q '^Match$' "$XDG_CACHE_HOME/verify.txt" && grep -q '^re-run  ' "$XDG_CACHE_HOME/verify.txt" && grep -q 'It does not mean the source is safe' "$XDG_CACHE_HOME/verify.txt" || fail "verify report text"
-"$CLI" show "$REGP" | grep -q '^local mark   verified' || fail "show should list the local mark after a Match"
+"$CLI" show "$REGP" | grep '^local mark   verified' >/dev/null || fail "show should list the local mark after a Match"
 [ "$("$CLI" --json show "$REGP" | j "d['verdict']+' '+d['local_result']['verdict']+' '+str(d['local_mark'] is not None)")" = "match match True" ] || fail "show --json should carry verdict match"
-"$CLI" show "$REGP" | grep -q '^verdict      match' || fail "show should print the verdict line"
+"$CLI" show "$REGP" | grep '^verdict      match' >/dev/null || fail "show should print the verdict line"
 
 # Offline switches (Req 19): a vendored archive needs no optional network, so no `network:` line is printed.
 OFF=$("$CLI" verify "$REGP" --no-git --offline 2>&1 >/dev/null | grep -c '^network:' || true)
@@ -207,23 +207,23 @@ open(sys.argv[1], 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack(
                               + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
 PY
 printf '\n[listing]\nicon = "icon.png"\ndescription_text = "listing smoke"\n[[listing.link]]\nlabel = "Docs"\nurl = "https://example.org/docs"\n' >> "$MF"
-"$CLI" listing check "$MF" | grep -q '^ok: a reader will accept this listing' || fail "listing check should accept the smoke listing"
+"$CLI" listing check "$MF" | grep '^ok: a reader will accept this listing' >/dev/null || fail "listing check should accept the smoke listing"
 head -c 40 "$XDG_CACHE_HOME/apply/icon.png" > "$XDG_CACHE_HOME/apply/bad.png"
 printf 'icon = "bad.png"\n' > "$XDG_CACHE_HOME/apply/bad.toml"
 "$CLI" listing check "$XDG_CACHE_HOME/apply/bad.toml" && fail "a damaged icon should fail listing check" || echo "damaged icon refused (exit $?), as expected"
 "$CLI" apply -f "$MF" --author "$AUTHOR" --dry-run | tee "$XDG_CACHE_HOME/apply.txt"; grep -q '^update: .*listing' "$XDG_CACHE_HOME/apply.txt" || fail "apply --dry-run should plan the listing"
 OUT=$("$CLI" --json apply -f "$MF" --author "$AUTHOR" | tail -1); echo "$OUT"
 [ "$(echo "$OUT" | j "d['effect']")" = applied ] || fail "apply listing effect is not applied"
-"$CLI" apply -f "$MF" --author "$AUTHOR" | grep -q '^up to date' || fail "second apply with an unchanged listing should be up to date"
+"$CLI" apply -f "$MF" --author "$AUTHOR" | grep '^up to date' >/dev/null || fail "second apply with an unchanged listing should be up to date"
 G=$("$CLI" --json listing get "$P" --author "$AUTHOR"); echo "$G"
 [ "$(echo "$G" | j "d['status']+' '+str(d['verified'])+' '+d['icon']['status']+' '+d['description']")" = "available True ok listing smoke" ] || fail "listing get: $G"
 mkdir -p "$XDG_CACHE_HOME/icon-out"
-"$CLI" listing get "$P" --author "$AUTHOR" -o "$XDG_CACHE_HOME/icon-out" | grep -q '(matches the entry)' || fail "listing get text"
+"$CLI" listing get "$P" --author "$AUTHOR" -o "$XDG_CACHE_HOME/icon-out" | grep '(matches the entry)' >/dev/null || fail "listing get text"
 [ "$(ls "$XDG_CACHE_HOME/icon-out" | wc -l | tr -d ' ')" = 1 ] || fail "listing get -o should write one icon file"
 "$CLI" update --third-party --program "$P" --author "$AUTHOR" --no-listing >/dev/null
 "$CLI" listing get "$P" --author "$AUTHOR" && fail "a cleared listing should give exit 1" || echo "cleared listing exits $?, as expected"
-"$CLI" apply -f "$MF" --author "$AUTHOR" | grep -q '^update: .*listing' || fail "apply should set the cleared listing again"
-"$CLI" apply -f "$MF" --author "$AUTHOR" | grep -q '^up to date' || fail "apply after the listing is back should be up to date"
+"$CLI" apply -f "$MF" --author "$AUTHOR" | grep '^update: .*listing' >/dev/null || fail "apply should set the cleared listing again"
+"$CLI" apply -f "$MF" --author "$AUTHOR" | grep '^up to date' >/dev/null || fail "apply after the listing is back should be up to date"
 
 sed -i.bak 's/^name = .*/name = "renamed"/' "$MF"
 "$CLI" apply -f "$MF" --author "$AUTHOR" --dry-run && fail "a changed name should be refused" || echo "name change refused (exit $?), as expected"
