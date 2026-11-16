@@ -202,6 +202,11 @@ Item {
             c.forceActiveFocus(); keyClick(Qt.Key_Return); compare(spy.count, 1)
             keyClick(Qt.Key_Space); compare(spy.count, 2)
             compare(spy.signalArguments[0][0], "Pdeployer")
+            // a 32-byte version stays between the icon and the trust column of a compact card: chain text never sits on the tile or the verdict word
+            var g = Store.group([entry("deployer", "")])[0]; g.face.version = "9".repeat(32)
+            var cv = createTemporaryObject(cardC, win, { icons: l, compact: true, width: 300, group: g })
+            var vt = find(cv, function (x) { return x.text === g.face.version }), tr = find(cv, function (x) { return x.word !== undefined })
+            verify(vt.x >= 0); verify(vt.mapToItem(cv, vt.width, 0).x <= tr.x)
         }
         Component { id: spyC; SignalSpy {} }
         // The detail page's text rules: listing text is plain (control and reordering characters dropped, line breaks kept), and a failure is one

@@ -86,7 +86,7 @@ Item {
             Text {
                 id: nm
                 text: c.face.name
-                width: Math.min(implicitWidth, parent.width - ver.implicitWidth - theme.s2)
+                width: Math.min(implicitWidth, parent.width - ver.width - theme.s2)
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
                 color: theme.text
@@ -97,6 +97,8 @@ Item {
             }
             Text {
                 id: ver
+                width: Math.min(implicitWidth, Math.floor(parent.width * 0.4))   // a 32-byte version never runs into the trust column
+                elide: Text.ElideRight
                 x: nm.width + theme.s2
                 y: nm.baselineOffset - baselineOffset
                 text: c.face.version
