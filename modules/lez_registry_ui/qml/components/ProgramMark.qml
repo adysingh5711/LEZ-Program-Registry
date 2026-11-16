@@ -48,7 +48,7 @@ Rectangle {
                     c.stroke()
                     continue
                 }
-                var k = h * (pm.small ? 1 : 0.9)
+                var k = h * (pm.small ? 0.85 : 0.9)   // small: the lozenge is 0.85 of the cell, so neighbours do not touch at the tips
                 c.moveTo(cx, cy - k); c.lineTo(cx + k, cy); c.lineTo(cx, cy + k); c.lineTo(cx - k, cy); c.closePath()
                 if (s === PM.OUTLINE && !pm.small) { c.lineWidth = lw; c.stroke() } else c.fill()
             }
