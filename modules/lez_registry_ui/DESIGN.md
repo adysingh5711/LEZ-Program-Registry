@@ -136,6 +136,10 @@ on the band is `danger` at 4.4, against the 3.0 needed.
 | edgeStrong on page | 3.9 |
 | edgeStrong on panel | 3.6 |
 | edgeStrong on raised | 3.1 |
+| goldBright (focus ring) on page | 10.7 |
+| goldBright (focus ring) on panel | 9.8 |
+| goldBright (focus ring) on raised | 8.5 |
+| goldBright (focus ring) on rowSelected (an open card, an open row) | 8.5 |
 | goldInk on gold | 8.2 |
 | goldInk on goldBright | 10.7 |
 
@@ -390,7 +394,7 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
    programs that have a matching row, and each keeps its face from the whole registry as last listed (`Store.withFaces`), so a search for a claim's words does not
    turn a deployer's card into "Claim by ...". When the face itself did not match, the card adds one muted line, "Match in another description". Cards open the entry by program ID, as a row does. In the split layout the open
    program's card is the one filled card. Table mode is the list below, unchanged, with the master and detail panes. The Tab order is the search field, the
-   scope, the chips, Clear, Refresh, Show as, then the cards or tiles in reading order; Down from the field moves to the first card or row; a card opens with
+   scope, the chips, Clear, Refresh, Show as, Sort by (when drawn), then the cards or tiles in reading order; Down from the field moves to the first card or row; a card opens with
    Enter or Space; an old core with no `verdict` key draws no trust mark, no Verified shelf and no verified count. States: loading draws card outlines
    (`PlaceholderRows`, kind cards), an empty registry draws "No programs registered yet" with a copy block, an error draws the error panel.
 2. Entry detail (`EntryPage`). Top to bottom:
@@ -436,17 +440,42 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
    data face, collapsed at 320 px. Names and types are shown only if they are plain identifiers; anything else is
    left out and counted, and the JSON still has it. Unavailable: a lattice panel with "IDL unavailable", one plain
    sentence for the reason, then the core's own reason in the data face. Nothing else on the page is hidden by it.
-4. Loading, empty and error states. Nothing is ever blank and nothing loops.
-   - Loading (`PlaceholderRows`): the list shows three hairline rows with dashes; the detail shows a name dash, two
-     text dashes and the outline of the plate with "Reading the chain" inside. The detail uses the same x, width
-     and top as the real page, so the layout does not jump. No spinner, no shimmer.
-   - Empty (`EmptyState`): the lattice with an h1 title and one muted line, no illustration. "No entries yet", "No
-     entry matches", "No entry matches these filters" (with a Clear filters button), "Choose a program", "No registry entry" (a count of 0 third-party entries). A program with third-party entries only has no deployer entry: the first of them opens under the third-party banner, which also says that no deployer entry exists and how many third-party entries describe the program. If those cannot be read, the pane says so ("No deployer entry").
-   - Error (`ErrorPanel`): one tone for a failed read, `info` (an attempt failed, nothing concluded), here and in the count line, with a round `alert` mark (not the build-failed diamond), a serif title ("Cannot reach the sequencer", "No sequencer
-     URL is set", "The registry could not be read"), a plain sentence, then the core's own text second, in the data face
-     in a selectable `raised` block. Buttons: Retry and Open Settings (Open Settings is the primary one when no URL is
-     set). An unsupported record layout says "This module is too old for this registry" and has no buttons, since
-     neither helps. One failing part never blocks the page: the failed section shows its own state in place.
+4. Loading, empty and error states. Nothing is ever blank and nothing loops: the loading shapes are static, so there is no motion to reduce. Each screen draws
+   each state (a test, `scripts/ui-keys.qml`, pins the words; `scripts/ui-shots.sh` renders every cell at 360 to 1700 px):
+
+   | State | Store home | Results (cards or table) | Entry |
+   |---|---|---|---|
+   | Loading, nothing read yet | `PlaceholderRows` kind cards: two shelf-title dashes over card outlines at the card size (compact rows under 560 px), "Reading the chain" | the same in Cards mode, three row dashes in Table mode | a name dash, two text dashes and the plate outline with "Reading the chain", at the x, width and top of the real page |
+   | Loading, rows already shown (Refresh) | the cards stay, the count line says "Refreshing from the chain", the link reads "Refreshing" and keeps focus | the same | the page is read again from its top: the loading shape stands in |
+   | Empty registry | `EmptyState` on the lattice: "No programs registered yet" ("No entries yet" in Table), a copy block with `lez-registry apply --author <your account> --dry-run`, "Refresh from the chain", and one line that the view only reads and writes go through the command line | the same | "No registry entry": nothing is registered for this ID, anyone may add a third-party entry |
+   | Nothing matches | (the home is drawn only when nothing is typed or chosen) | `EmptyState`: "No program matches" (a query; "No entry matches" in Table) with "Clear search", or "No program matches these filters" with "Clear filters"; under it one muted line: a program appears once its author registers it, with `lez-registry register` or `lez-registry apply` | |
+   | Error, nothing to show | `ErrorPanel` | `ErrorPanel` | `ErrorPanel` |
+   | Error, rows already shown | the cards stay, the count line says the refresh failed (`info`, the first 120 characters of the error) and the link is the retry | the same | each part fails in place (listing, icon, IDL: below), the page and the plate stay |
+   | A cache answer | a hairline banner under the toolbar: "Not live: the programs and verdicts below are from the local index, 2 h old. Refresh to read the chain." The verdict words say "on file", the marks are neutral, the ledger says "matched on file" | the same banner, in both modes | the plate says "Match on file, not checked live" or "... as of the local index, 2 h old", and the freshness badge names the age |
+   | Older core, no `verdict` key | no trust mark, no Verified shelf, no verified count, no "Verified here" chip | no trust column | the plate reads the reply as before (an old `label` is a match only when `verified` is true) |
+   | Older core, no `getListing` (or no `listing_cid` key) | every card draws its program mark and nothing is asked | the same | one plain sentence in the Overview: "This entry names a listing. This version of the module does not read listings." It is not an error and the plate does not look at it |
+
+   - Loading (`PlaceholderRows`): static dashes and hairline outlines, no spinner, no shimmer, no pulse. The one authored motion (the seal settling) does not run for a
+     cache answer or a failure either.
+   - Empty (`EmptyState`): the lattice with an h1 title, one muted line, an optional copy block, one button and one small muted line, no illustration. A program with third-party
+     entries only has no deployer entry: the first of them opens under the third-party banner, which also says that no deployer entry exists and how many third-party entries describe the
+     program. If those cannot be read, the pane says so ("No deployer entry"). An empty shelf of the home is hidden, except "Verified on this machine", which keeps one line and the
+     command to run.
+   - Error (`ErrorPanel`): one tone for a failed read, `info` (an attempt failed, nothing concluded), here and in the count line, with a round `alert` mark (not the build-failed diamond),
+     a serif title, a plain sentence, then the core's own text second, in the data face in a selectable `raised` block. Read as an alert by a screen reader. The cases:
+
+     | Case | Title | Buttons |
+     |---|---|---|
+     | sequencer unreachable | "Cannot reach the sequencer" | Retry (primary), Open Settings |
+     | no sequencer URL | "No sequencer URL is set" | Open Settings (primary), Retry |
+     | record layout newer than this module reads (the list reports "unsupported layout version N" with N above 2; the entry reply carries the number) | "This module is too old for this registry" | none: an update is the way out |
+     | record layout older (N below 2: a stale local chain, or an old registry) | "This registry is older than this module reads" | Open Settings (primary) |
+     | anything else | "The registry could not be read" (the entry page says "entry") | Retry (primary), Open Settings |
+
+     One failing part never blocks the page: the failed part shows its own state in place. A listing that cannot be used is one fixed sentence in the Overview ("The listing file is
+     not available from storage now.", "... does not match the hash on chain. It is not shown.", "... is not in a format this version reads."), a failed icon is "The icon is not shown: ..." and
+     the text stays, and a card never shows either (it draws the program mark). An IDL that is not a valid IDL, does not match its hash or cannot be fetched is the lattice panel
+     "IDL unavailable", one plain sentence, then the core's own reason in the data face.
 5. Verify result. The verdict is the largest label of the entry page: the plate. It says what it proves and what it does
    not. The writes and the check itself run through the CLI (ADR-12); the UI shows the copyable command.
 6. Register and update. The About screen has a command block per operation with a copy button. Copy confirms with
@@ -476,16 +505,23 @@ shows that entry's facts and nothing of the deployer's verdict:
 
 ### Narrow rules
 
-The panel is the window minus 96 px, so a normal window is wider than any limit below. These rules keep a narrower
-panel (a hidden grid of modules, or a 360 px check) from breaking.
+The panel is the window minus 96 px, so a normal window (800 px and up) gives a panel of 704 px and more, and no rule below the 704 px row is met there. The rest keep a narrower panel (a
+hidden grid of modules, or a 360 px check) from breaking. "Content" is the store page width: the panel minus 2 x `s5` (48 px), at most 1200 px. `scripts/ui-shots.sh` renders the
+list, the six verdicts, the store and the entry at 360, 560, 720, 1000 and 1700 px (`w360-` to `w1700-` in the out dir).
 
-| Width | What changes |
+| Panel width | What changes |
 |---|---|
-| panel under 1000 px (`splitWidth`), or Cards mode at any width | list and detail stack; the detail has a Back control and the whole width |
-| header under 640 px (`compactWidth` + 72 + 8) | wordmark "LEZ", no guilloche, tabs take the row |
-| panel under 560 px (`compactWidth`) | fields stack (label over value); plate rows stack and the sentence moves under the seal; command blocks stack with a full-width Copy button |
-| a row under 420 px | the trust column keeps its mark and drops its word |
-| any width | chips and the scope control wrap onto more lines, never scroll sideways; long hashes and IDs break into equal lines |
+| any width | chips, the scope controls and the toolbar wrap onto more lines, never scroll sideways; long names wrap or elide, long hashes and IDs break into equal lines; chain text is plain text |
+| 360 (the smallest check; it only has to not break) | header "LEZ", tabs take the row. Home: ledger in two columns, shelves of three compact rows (80 px, icon 40, the verdict word gone under 420 px) with "See all", tag tiles one to a row. Results: one column of compact rows. Entry: collapsible sections, fields stacked, the identifiers end the Overview |
+| 560 | content 512 px, still under 560: the same compact rows and the two-column ledger. The header is still "LEZ" (it shortens under 640 px). The entry has tabs (its pane is 560 px) and stacked fields only below |
+| 704 to 720 (the real minimum) | content 656 to 672 px: cards are plates (300 x 132) in two columns, the ledger in three, tiles three or four to a row, the header in full. The entry has tabs and no facts column: the identifiers end the Overview. A card's entry has the whole panel |
+| 880 and up | a card's entry has the facts column (264 px) beside the tabs, body 832 px up to 1180 px |
+| 1000 and up (`splitWidth`) | Table mode: list and entry side by side (the list 40%). The ledger is one row from a content width of 900 px, cards in three columns |
+| 1470 and up | Table mode: the entry's pane (60%) reaches 880 px, so its facts column shows |
+| 1700 | content stops at 1200 px and is centred: three card columns, the entry body at most 1180 px |
+
+Smaller rules, whatever the width: a card or a row under 420 px keeps its trust mark and drops the word (the accessible name keeps it); plate rows and command blocks stack under 560 px;
+the facts column and the entry body hold a measure of about 640 px for text.
 
 ## Interaction and accessibility
 
@@ -498,11 +534,52 @@ panel (a hidden grid of modules, or a 360 px check) from breaking.
 - Motion. One authored moment: a match mark settles from scale 1.06 to 1 over `motionSeal` (260 ms, OutExpo) when it
   appears. Mismatch, failure and unverified marks do not animate, so a failure does not look like an event. The toggle
   knob moves in `motionFast` (120 ms). Hover, chips, row selection, the plate and the copy confirmation (a text swap
-  for 2 s) are instant. Nothing loops, pulses or shimmers. Qt has no reduced-motion query, so there is nothing to skip.
+  for 2 s) are instant. Nothing loops, pulses or shimmers. Reduced motion: Qt 6.9 has no query for it, so `Theme.reduceMotion` follows a host that offers one
+  (`Qt.styleHints.reducedMotion`) and a caller can set it; while it is true the seal does not settle and the knob does not slide (`motionSeal` and `motionFast` read 0). The seal settles for a live match
+  only: a cache answer (neutral), a failure and every other verdict never animate, whatever the setting.
 - Text is selectable where it is data (IDs, hashes, commands). Selection colour is gold (`selectionColor: theme.gold`,
   `selectedTextColor: theme.goldInk`). Chain text is always plain text, never rich text.
 - Loading shows "Reading the chain" in `textMuted` with static placeholders. Errors from the core (strings starting
   `error: `) get a plain sentence first and the core's text second, with Retry.
+
+### Keyboard map
+
+Everything is reachable and operable by keyboard; `scripts/ui-keys.qml` walks the order below and asserts that each item it reaches has an accessible name.
+
+| Key | Where | What |
+|---|---|---|
+| Tab, Shift+Tab | the whole view | reading order. Registry: the header tabs (Registry, Settings, About), the search field, "Search in", the chips, Clear (when drawn), Refresh, "Show as", "Sort by" (when drawn), then the cards, "See all" links and tag tiles shelf by shelf (a tile or card is one stop). Entry: Back to list, the copy icons and buttons, the open tab (the five tabs are one stop), then the panel's content. Under 560 px each section header is a stop |
+| / | the registry view | focuses the search field (typed in the field it is a character) |
+| Esc | the registry view | clears the query, then the chips, then a chosen shelf or tile; the focus is kept (it goes to the first card or the search box when the focused item went away) |
+| Esc | the entry | from a third-party entry back to the deployer's entry; otherwise Back, when the entry replaced the list |
+| Down | the search field | the first card (Cards) or the list (Table) |
+| Up, Down | the table | the previous or next row; Enter opens it |
+| Enter, Space | a card, a tag tile, "See all", a chip, a button, a tab, a section header, a copy icon | the control's one action; a card opens its entry |
+| Left, Right | "Search in", "Show as", "Sort by" | the previous or next choice (one Tab stop for each control, as a radio group) |
+| Left, Right, Home, End | the entry's tabs | the neighbour tab (it opens, and wraps), the first, the last |
+| Back to list | the entry | closes the entry; the card or row that opened it has the focus and the page is as it was |
+
+Not built: arrow keys between cards. Tab already visits every card once, in reading order, so a grid needs no second way.
+
+The focus ring is drawn after keyboard use only (see Interaction), and focus is never dropped.
+
+Accessible names and roles of the store parts:
+
+| Part | Role | Name |
+|---|---|---|
+| a program card | button | "{name} {version} by {author}, deployer entry or claim (no deployer entry), the verdict word (and "from the local index, not live"), no program on chain, match in another description, N other descriptions, open" |
+| a shelf | group | "{title}, N programs"; its rule line and cards are read inside it |
+| "See all" | button | "See all N programs under {title}" |
+| a tag tile; the tile group | button; group | "{tag}, N programs"; "By tag, N tags" |
+| the ledger strip | group | "What the registry holds"; each cell reads "N programs" and so on |
+| the store page; the table | pane; list | "Store home" or "Programs"; "Registry entries" (both add ", from the local index, not live" for a cache answer) |
+| "Search in", "Show as", "Sort by" | group of radio buttons | the label; the current choice is the description; each segment is a radio button, checked when chosen |
+| a filter chip | check box | its words, checked when on |
+| the search field | edit | "Search programs" |
+| the entry's tabs; one tab | tab list; tab | "Entry details"; the title and count, selected when open (under 560 px: a button "{title}, expanded" or "collapsed") |
+| a copy icon | button | "Copy {what}", "Copied {what}" for 2 s |
+| the plate's seal, a card's trust mark, the program mark, a program icon | skipped | decorative: the verdict word, the name and the author label beside them are read instead |
+| an empty state, an error panel | static text; alert | the title, then the sentence |
 
 ## Components
 
@@ -525,7 +602,7 @@ All in `qml/components/`; each takes `required property QtObject theme`.
 | `Field` | label and selectable value; stacks below `compactWidth`; optional copy icon |
 | `CopyIconButton` | 32 px copy icon with a "Copied" note for 2 s |
 | `CopyBlock` | a command in the data face with a Copy command button |
-| `ErrorPanel` | plain reason, technical text, Retry and Open Settings |
+| `ErrorPanel` | plain reason, technical text, Retry and Open Settings; a newer record layout has no button, an older one only Open Settings |
 | `PlaceholderRows` | static loading rows and the detail outline |
 | `ProgramIcon` | the icon tile: the author's icon drawn on a Canvas when there is a valid one, else `ProgramMark`. Same tile in all six verdicts. Never placed without the author label or kind word beside it |
 | `ProgramCard` | one program of the store: a 300 x 132 plate (icon 48, name and version, short ID, a two-line one-liner, kind and author, trust mark and word) or, in a narrow shelf, an 80 px row with a 40 px icon. Keyboard focusable |
@@ -533,8 +610,8 @@ All in `qml/components/`; each takes `required property QtObject theme`.
 | `IconLoader` | the listing queue: one `getListing` call at a time, `icon_cached` rows first, answers kept by cid, no more asks after two storage failures |
 | `IdlPanel` | instruction list and JSON, or the unavailable panel |
 
-Smaller parts: `Mark` (the lozenge shapes), `Badge`, `KindBadge`, `FreshnessBadge`, `EmptyState`, `Action` (button
-and link), `Input`, `FormRow`, `Toggle`.
+Smaller parts: `Mark` (the lozenge shapes), `Badge`, `KindBadge`, `FreshnessBadge`, `EmptyState` (title, line, an optional copy block, one button
+and one small hint), `Action` (button and link), `Input`, `FormRow`, `Toggle`.
 
 ## QML rules for implementers
 

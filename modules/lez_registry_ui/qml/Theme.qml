@@ -104,9 +104,12 @@ QtObject {
     // Age of a cache answer, one format everywhere: "42 s", "5 min", "2 h", "3 d" (callers add "old").
     function age(s) { return s < 90 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : s < 172800 ? Math.round(s / 3600) + " h" : Math.round(s / 86400) + " d" }
 
-    // Motion: one authored moment (the seal settling), the rest instant.
-    readonly property int motionSeal: 260
-    readonly property int motionFast: 120
+    // Motion: one authored moment (the seal settling), the rest instant. Qt has no reduced-motion query of its own (Qt 6.9 QStyleHints has none),
+    // so `reduceMotion` follows a host that offers one (`Qt.styleHints.reducedMotion`, later Qt versions) and can be set by a caller; while it is
+    // true the seal does not settle and the toggle knob does not slide. Nothing else here moves.
+    property bool reduceMotion: Qt.styleHints.reducedMotion === true
+    readonly property int motionSeal: reduceMotion ? 0 : 260
+    readonly property int motionFast: reduceMotion ? 0 : 120
 
     // Patterns (assets/). Opacity ceilings keep them under text contrast: see DESIGN.md "Pattern rules".
     readonly property url patternGuilloche: Qt.resolvedUrl("assets/guilloche.svg")

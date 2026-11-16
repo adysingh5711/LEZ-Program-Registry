@@ -86,6 +86,8 @@ Column {
 
     Column {   // the tag tiles: the known tags that at least one program's face carries, then "Other"
         visible: h.tiles.length > 0
+        Accessible.role: Accessible.Grouping
+        Accessible.name: "By tag, " + h.tiles.length + (h.tiles.length === 1 ? " tag" : " tags")
         width: parent.width
         spacing: theme.s3
         SectionTitle { theme: h.theme; width: parent.width; text: "By tag"; count: String(h.tiles.length); ground: h.theme.page }

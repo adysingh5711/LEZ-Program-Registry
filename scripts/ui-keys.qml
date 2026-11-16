@@ -3,6 +3,7 @@
 import QtQuick
 import QtTest
 import "../modules/lez_registry_ui/qml"
+import "../modules/lez_registry_ui/qml/components"
 
 Item {
     id: win
@@ -31,6 +32,8 @@ Item {
             label: { text: "n0", kind: "deployer", freshness: "fresh", verified: true, verdict: "match" } }   // the deployer's verdict: a match
     }
     property bool tpFail: false
+    property bool emptyList: false     // the registry holds nothing: every list call answers no rows
+    property bool noListing: false     // an older core: getListing is an unknown method
     property bool hold: false          // a full:true list call is held until the test answers it
     property var held: null
     property var fullCalls: []
@@ -43,11 +46,12 @@ Item {
         if (method === "localMark") { if (tpFail || args.author === undefined) done(tpFail ? "error: unknown method `localMark`" : { mark: null, verdict: "match", result: null }); else done({ mark: null, verdict: "mismatch", result: null }); win.marks.push(args); return }
         if (method === "getConfig" || method === "setConfig") { done({ config: { sequencer_url: "http://x", storage_ctl: null, storage_ctl_dir: null, registry_id: "r", allow_git: false, allow_crates_io: true, allow_image_pull: false, trusted_publishers: [] }, config_path: "/x" }); return }
         if (method === "resolveProgram" && args.program === "tponly") { done({ registered: false, entry: null, kind: null, freshness: "unknown", third_party_count: 2, header_immutable: true, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "unknown", verified: false } }); return }
-        if (method === "getListing") { win.listAsks.push(args.cid); done(listing(args.cid)); return }
+        if (method === "getListing") { win.listAsks.push(args.cid); done(win.noListing ? "error: unknown method `getListing`" : listing(args.cid)); return }
         if (method === "resolveProgram") { done(reply()); return }
         if (method === "thirdPartyEntries") { done({ count: 2, entries: [entry("third-party", "Carol"), entry("third-party", "Dave")] }); return }
         if (method !== "listEntries" && method !== "searchEntries") { done("error: no"); return }
         if (args.full === true) { win.fullCalls.push(method); if (win.hold) { win.held = done; return } }
+        if (win.emptyList || args.name === "zzz") { done({ source: "live", count: 0, entries: [] }); return }
         if (args.name === "tp") { done({ source: "live", count: 1, entries: [{ kind: "third-party", program: "p0", author: "a", name: "n0 notes", version: "1", author_label: "Carol", idl_cid: "x", verdict: "unverified" }] }); return }
         var es = []
         for (var i = 0; i < 4; i++) es.push({ kind: i === 3 ? "third-party" : "deployer", program: "p" + i, author: "a", name: "n" + i, version: "1", author_label: "A", idl_cid: i === 1 ? "" : "x", verdict: i === 0 ? "match" : "unverified" })
@@ -459,6 +463,135 @@ Item {
             sp.mode = "table"; verify(sort.visible)                                // the table has it too, with or without a query
             sp.clearAll(); wait(700); verify(sort.visible)
             sp.mode = "cards"; sp.sort = "newest"
+        }
+        // B8. Tab walks the home in reading order, and everything it reaches has a name a screen reader can say.
+        function test_zzzzzzzzzzd_home_tab_order_and_names() {
+            var sp = find(m, function (c) { return c.deployerOnly !== undefined })
+            var inp = find(sp, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined })
+            m.selected = ""; sp.mode = "cards"; sp.clearAll(); wait(700)
+            verify(sp.browsing)
+            var w = sp.Window.window, seen = [], roles = []
+            inp.forceActiveFocus()
+            compare(inp.Accessible.name, "Search programs")
+            for (var i = 0; i < 80; i++) {
+                keyClick(Qt.Key_Tab)
+                var it = w.activeFocusItem
+                verify(it !== null)
+                if (it === inp) break
+                seen.push(it.Accessible.name); roles.push(it.Accessible.role)
+                verify(it.Accessible.name !== "", "a focusable item with no accessible name, step " + i + ": " + it)
+            }
+            verify(i < 80, "Tab never came back to the search box: " + seen.join(" | "))
+            // the order: scope, the chips, Refresh, the Cards | Table choice, Sort is not drawn on the home, then the cards in reading order
+            compare(seen.slice(0, 5), ["Search in", "Deployer only", "With an interface", "Verified here", "Refresh the list from the chain"])
+            compare(seen[5], "Show as")
+            var home = find(sp, function (c) { return c.facts !== undefined && c.shelves !== undefined })
+            var first = home.shelves[0].groups[0]
+            verify(seen[6].indexOf(first.face.name + " " + first.face.version + " by ") === 0, "the first card is " + seen[6])
+            verify(roles[6] === Accessible.Button)
+            // a shelf's "See all" says what it opens; a tag tile says its tag and count
+            verify(seen.some(function (n) { return /^See all \d+ programs under Recently registered$/.test(n) }), seen.join(" | "))
+            verify(seen.some(function (n) { return /^Other, \d+ programs?$/.test(n) }), seen.join(" | "))
+            // after the page: the header tabs (Registry, Settings, About), then the search box again
+            compare(seen.slice(-3), ["Registry", "Settings", "About"])
+            // groups: each shelf, the ledger, the tags
+            var shelves = []
+            var coll = function (it) { for (var k = 0; k < it.children.length; k++) { var c = it.children[k]; if (c.shelf !== undefined && c.maxRows !== undefined) shelves.push(c); coll(c) } }
+            coll(sp)
+            verify(shelves.length >= 2)
+            shelves.forEach(function (sh) { compare(sh.Accessible.role, Accessible.Grouping); verify(sh.Accessible.name.indexOf(sh.shelf.title + ", ") === 0) })
+            compare(find(sp, function (c) { return c.Accessible.name === "What the registry holds" }).Accessible.role, Accessible.Grouping)
+        }
+        // B8. An empty registry, and a search or a filter that matches nothing: a plain sentence, one way out, and how a program gets here.
+        function test_zzzzzzzzzzda_empty_states() {
+            var sp = find(m, function (c) { return c.deployerOnly !== undefined })
+            var inp = find(sp, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined })
+            m.selected = ""; sp.mode = "cards"; sp.clearAll(); wait(700)
+            var es = find(sp, function (c) { return c.actionText !== undefined && c.hint !== undefined })
+            verify(!es.visible)
+            inp.text = "zzz"; wait(700)
+            verify(es.visible); compare(es.title, "No program matches"); compare(es.actionText, "Clear search"); verify(es.hint.indexOf("lez-registry register") >= 0)
+            verify(es.line.indexOf("paste a program ID") >= 0); compare(es.command, "")
+            verify(/^No program matches\./.test(es.Accessible.name))
+            var act = find(es, function (c) { return c.text === "Clear search" })
+            act.forceActiveFocus(); keyClick(Qt.Key_Return); wait(700)
+            compare(sp.query, ""); verify(!es.visible); verify(sp.browsing)
+            sp.deployerOnly = true; sp.idlOnly = true; sp.verifiedOnly = true; inp.text = "tp"; wait(700)   // a claim that is no deployer's: the chips leave nothing
+            verify(es.visible); compare(es.title, "No program matches these filters"); compare(es.actionText, "Clear filters")
+            sp.mode = "table"; compare(es.title, "No entry matches these filters")
+            sp.clearAll(); sp.mode = "cards"; wait(700)
+            // the registry holds nothing
+            win.emptyList = true; sp.load(); wait(300)
+            verify(es.visible); compare(es.title, "No programs registered yet"); compare(es.command, "lez-registry apply --author <your account> --dry-run")
+            compare(es.actionText, "Refresh from the chain"); verify(es.hint !== "")
+            sp.mode = "table"; compare(es.title, "No entries yet"); verify(es.command !== "")
+            win.emptyList = false; sp.mode = "cards"
+            win.fullCalls = []
+            find(es, function (c) { return c.text === "Refresh from the chain" }).triggered(); wait(300)
+            compare(win.fullCalls[0], "listEntries"); verify(!es.visible); compare(sp.shown.length, 4)
+        }
+        // B8. An older core with no getListing: marks only, no error anywhere, the plate untouched.
+        function test_zzzzzzzzzzdc_old_core_no_listing() {
+            var sp = find(m, function (c) { return c.deployerOnly !== undefined })
+            win.noListing = true; win.listCid = "fresh"; win.listAsks = []   // a pointer the queue has not seen: nothing is kept for it
+            m.selected = ""; sp.mode = "cards"; sp.clearAll(); wait(100)
+            var ep = find(m, function (c) { return c.viewing !== undefined && c.showBack !== undefined })
+            var loader = ep.icons
+            m.selected = "p0"; wait(700)
+            verify(loader.unsupported)                                     // the first answer switched the loader off for good
+            var lb = find(ep, function (c) { return c.objectName === "listingBlock" })
+            verify(!find(ep, function (c) { return c.objectName === "listingFailure" }).visible)   // not an error: one plain sentence
+            verify(find(ep, function (c) { return c.text === "This entry names a listing. This version of the module does not read listings." }).visible)
+            compare(find(ep, function (c) { return c.objectName === "trustPlate" }).verdict, "match")
+            var asks = win.listAsks.length
+            m.selected = ""; wait(100); sp.clearAll(); wait(700)
+            compare(win.listAsks.length, asks)                             // nothing asked again
+            win.noListing = false; win.listCid = ""
+        }
+    }
+    TestCase {
+        name: "errors"; when: windowShown
+        Theme { id: thE }
+        ErrorPanel { id: errPanel; parent: win; x: 3000; theme: thE; width: 600; height: 500 }   // off screen, but visible: the buttons are counted by what shows
+        function find(it, ok) { for (var k = 0; k < it.children.length; k++) { var c = it.children[k]; if (ok(c)) return c; var d = find(c, ok); if (d) return d } return null }
+        // B8. Errors say the plain sentence first and the core's own text second; a layout newer than this module reads has no buttons, an older one has Settings.
+        function test_error_kinds() {
+            var mk = errPanel
+            var kinds = { "error: sequencer unreachable: connection refused": ["unreachable", "Cannot reach the sequencer"], "error: no sequencer URL is set: x": ["no-url", "No sequencer URL is set"],
+                "error: unsupported layout version 9": ["layout-new", "This module is too old for this registry"], "error: unsupported layout version 1": ["layout-old", "This registry is older than this module reads"],
+                "error: <b>strange</b>": ["other", "The registry could not be read"] }
+            for (var raw in kinds) {
+                mk.layout = -1; mk.raw = raw
+                compare(mk.kind, kinds[raw][0]); compare(mk.title, kinds[raw][1]); verify(mk.sentence !== ""); verify(mk.detail !== "")
+                verify(mk.Accessible.name.indexOf(mk.title + ". ") === 0); compare(mk.Accessible.role, Accessible.AlertMessage)
+            }
+            mk.raw = "error: unsupported layout version 9"; compare(mk.canAct, false); compare(mk.detail, "layout 9, this module reads layout 2")
+            mk.raw = "error: unsupported layout version 1"; compare(mk.canAct, true)
+            var names = []
+            var coll = function (it) { for (var k = 0; k < it.children.length; k++) { var c = it.children[k]; if (c.text !== undefined && c.triggered !== undefined && c.visible) names.push(c.text); coll(c) } }
+            coll(mk); compare(names, ["Open Settings"])            // older: Settings helps, Retry does not
+            mk.raw = "error: sequencer unreachable"; names = []; coll(mk); compare(names, ["Retry", "Open Settings"])
+            mk.raw = ""; mk.layout = 9; compare(mk.kind, "layout-new")   // the entry page passes the number
+            mk.layout = 2; compare(mk.kind, "layout-old")                // not newer: it is a number the module does not read all the same
+        }
+    }
+    // B8. Reduced motion: the seal settles once for a live match, and not for a cache answer, a failure or a host that asks for less motion.
+    TestCase {
+        name: "motion"; when: windowShown
+        Theme { id: th }
+        TrustSeal { id: live; theme: th; verdict: "match"; size: 56 }
+        TrustSeal { id: filed; theme: th; verdict: "match"; neutral: true; size: 56 }
+        TrustSeal { id: bad; theme: th; verdict: "mismatch"; size: 56 }
+        Theme { id: thQ; reduceMotion: true }
+        TrustSeal { id: quiet; theme: thQ; verdict: "match"; size: 56 }
+        function test_motion() {
+            verify(live.children[0].scale > 1.0)                           // mid-settle (the first frames of 260 ms)
+            compare(quiet.children[0].scale, 1)
+            compare(filed.children[0].scale, 1); compare(bad.children[0].scale, 1)
+            wait(400)
+            compare(live.children[0].scale, 1)
+            compare(quiet.children[0].scale, 1)                             // a host that asks for less motion: no settle
+            compare(thQ.motionSeal, 0); compare(thQ.motionFast, 0); compare(th.motionSeal, 260)
         }
     }
 }

@@ -35,5 +35,7 @@ print("\nProgram mark tones on the mark tile (panel), non-text (needs 3.0)\n\n| 
 for n in ["gold", "goldBright", "goldDim"]: print(f"| {n} `{H[n]}` | {cell(H[n], H['panel'], 3.0)} |")
 print("\nBoundaries (needs 3.0)\n\n| Pair | ratio |\n|---|---|")
 for b in ("page", "panel", "raised"): print(f"| edgeStrong on {b} | {cell(H['edgeStrong'], H[b], 3.0)} |")
+for b in ("page", "panel", "raised"): print(f"| goldBright (focus ring) on {b} | {cell(H['goldBright'], H[b], 3.0)} |")   # the ring of a card, chip, tab or button: 2 px, goldBright, on the surface it sits on
+print(f"| goldBright (focus ring) on rowSelected (an open card, an open row) | {cell(H['goldBright'], H['raised'], 3.0)} |")   # rowSelected is `raised`
 print(f"| goldInk on gold | {cell(H['goldInk'], H['gold'], 4.5)} |\n| goldInk on goldBright | {cell(H['goldInk'], H['goldBright'], 4.5)} |")
 if bad: print("\nFAIL", bad, file=sys.stderr); sys.exit(1)

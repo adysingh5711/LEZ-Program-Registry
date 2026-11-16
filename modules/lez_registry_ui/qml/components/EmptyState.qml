@@ -8,7 +8,13 @@ Item {
     property string line
     property color lineColor: theme.textMuted
     property string command: ""          // a command to copy under the line (the empty registry: how to fill it); nothing when empty
+    property string actionText: ""       // one button under them (Clear filters, Refresh); nothing when empty
+    property bool actionPrimary: true
+    property string hint: ""             // one small muted line at the end: how a program gets here (writes go through the CLI)
+    signal acted()
     clip: true
+    Accessible.role: Accessible.StaticText
+    Accessible.name: title + ". " + line + (hint !== "" ? " " + hint : "")
 
     Image {
         anchors.fill: parent
@@ -39,5 +45,22 @@ Item {
             horizontalAlignment: Text.AlignHCenter
         }
         CopyBlock { visible: e.command !== ""; theme: e.theme; width: parent.width; command: e.command }
+        Action {
+            visible: e.actionText !== ""
+            anchors.horizontalCenter: parent.horizontalCenter
+            theme: e.theme
+            text: e.actionText
+            primary: e.actionPrimary
+            onTriggered: e.acted()
+        }
+        Text {
+            visible: e.hint !== ""
+            width: parent.width
+            text: e.hint
+            color: theme.textMuted
+            font.pixelSize: theme.sizeSmall
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
+        }
     }
 }

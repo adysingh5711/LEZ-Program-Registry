@@ -411,24 +411,21 @@ Item {
 
     EmptyState {
         id: empty
-        readonly property bool none: p.entries.length === 0 && p.query === "" && p.mode === "cards"   // a registry with nothing in it yet
+        readonly property bool none: p.entries.length === 0 && p.query === ""   // a registry with nothing in it yet
+        readonly property bool searchOnly: p.query !== "" && !p.filtered && !p.chosen
         visible: !p.looksLikeId && !p.loading && p.error === "" && p.shown.length === 0
         theme: p.theme
         anchors { left: parent.left; right: parent.right; top: rule.bottom; bottom: parent.bottom }
-        title: none ? "No programs registered yet"
+        title: none ? (p.mode === "cards" ? "No programs registered yet" : "No entries yet")
             : p.entries.length > 0 || p.chosen ? (p.mode === "cards" ? "No program matches these filters" : "No entry matches these filters")
-            : p.query === "" ? "No entries yet" : p.mode === "cards" ? "No program matches" : "No entry matches"
+            : p.mode === "cards" ? "No program matches" : "No entry matches"
         command: none ? "lez-registry apply --author <your account> --dry-run" : ""   // the one way to fill an empty registry: a command to copy (writes go through the CLI, ADR-12)
         line: none ? "Registered programs appear here. Register one from the command line, then refresh."
             : p.entries.length > 0 ? "Clear the filters to see the other " + (p.mode === "cards" ? p.totalPrograms + (p.totalPrograms === 1 ? " program." : " programs.") : p.entries.length + (p.entries.length === 1 ? " entry." : " entries."))
-            : p.query === "" ? "Registered programs appear here." : "Try another " + p.field + ", or paste a program ID."
-        Action {
-            visible: p.entries.length > 0
-            theme: p.theme
-            anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter; verticalCenterOffset: 104 }
-            text: "Clear filters"
-            primary: true
-            onTriggered: p.clearAll()
-        }
+            : "Try another " + p.field + ", or paste a program ID."
+        actionText: none ? "Refresh from the chain" : searchOnly ? "Clear search" : "Clear filters"
+        hint: none ? "This view only reads the registry. Writes go through the command line."
+            : "A program appears here once its author registers it. Run lez-registry register, or lez-registry apply for a project file, in a terminal."
+        onActed: if (none) p.load(true); else p.clearAll()
     }
 }

@@ -3,7 +3,7 @@
 //   build-failed (bar and dot) | source-unavailable (slash) | unverified (dotted outline).
 // `label` is the plain-language state word, supplied by the caller (this component does not choose wording). It is the
 // accessible name, and is drawn beside the mark when `showLabel` is set. The toothed seal is for `match` only
-// (DESIGN.md pattern rule 4) and settles once from scale 1.06 to 1, the one authored motion.
+// (DESIGN.md pattern rule 4) and settles once from scale 1.06 to 1, the one authored motion: not for a cache answer and not when the host asks for reduced motion.
 import QtQuick
 
 Item {
@@ -45,8 +45,10 @@ Item {
         }
         Mark { visible: !s.toothed; theme: s.theme; variant: s.cur.shape; tone: s.tone; size: s.size }
     }
-    Component.onCompleted: if (verdict === "match") settle.restart()
-    onVerdictChanged: if (verdict === "match") settle.restart()
+    // The one authored moment, for a live match only: a cache answer (neutral), a failure and any other verdict stay still, and so does a host that asks for less motion.
+    readonly property bool settles: verdict === "match" && !neutral && !theme.reduceMotion
+    Component.onCompleted: if (settles) settle.restart()
+    onVerdictChanged: if (settles) settle.restart()
     Text {
         id: words
         visible: s.showLabel

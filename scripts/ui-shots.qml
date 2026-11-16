@@ -116,6 +116,8 @@ Item {
             if (args.name === "carol") { var cr = entry("third-party", "v-match", tpName("v-match"), "Carol"); cr.verdict = "unverified"; es = [cr] }   // a search by author: the deployer's row (v-match is a match) is not in the list
             if (args.name === "boom") { done("error: sequencer unreachable: connection refused"); return }
             if (args.name === "nourl") { done("error: no sequencer URL is set: set sequencer_url (Settings in the app, `lez-registry config` in the CLI)"); return }
+            if (args.name === "layoutold") { done("error: unsupported layout version 1"); return }   // a registry (or a stale local chain) behind this module
+            if (args.name === "layoutnew") { done("error: unsupported layout version 9"); return }   // a registry ahead of this module
             if (args.name === "weird") { done("error: <b>registry</b> reply could not be decoded: " + "x".repeat(90)); return }
             // "cache*" names answer from the local index until the list is refreshed (`full: true`): "cacheslow" never answers a refresh
             // (the busy state), "cachefail" answers it with an error, "cache" with a live list.
@@ -127,6 +129,7 @@ Item {
             if (args.program === "nourl") { done("error: no sequencer URL is set: set sequencer_url (Settings in the app, `lez-registry config` in the CLI)"); return }
             if (args.program.indexOf("tponly") === 0) { done({ registered: false, entry: null, kind: null, freshness: "unknown", third_party_count: 2, header_immutable: true, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "unknown", verified: false } }); return }   // third-party entries only
             if (args.program === "bad") { done("error: sequencer unreachable: connection refused"); return }
+            if (args.program === "layout-old") { done({ registered: false, entry: null, kind: null, freshness: "unknown", third_party_count: 0, header_immutable: false, unsupported_layout: 1, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "unknown", verified: false } }); return }
             if (args.program === "layout") { done({ registered: false, entry: null, kind: null, freshness: "unknown", third_party_count: 0, header_immutable: false, unsupported_layout: 9, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "unknown", verified: false } }); return }
             var old = args.program.indexOf("v-oldcore") === 0      // older core: no verdict, no local_result
             var v = old ? (args.program === "v-oldcore" ? "match" : "unverified") : args.program === "hostile" ? "match" : verdictOf(args.program)
@@ -265,6 +268,9 @@ Item {
         ["10c-entry-idl-hash-mismatch", tall, "", go("idl-hash")],
         ["11-entry-no-entry", 800, "", go("nothing")],
         ["12-entry-unsupported-layout", 800, "", go("layout")],
+        ["12b-entry-unsupported-layout-old", 800, "", go("layout-old")],   // an older layout: Open Settings, no Retry
+        ["03e-list-error-layout-new", 800, "", crd(function () { search("layoutnew"); go("")() })],   // a list call that reports a newer layout in its text: no buttons
+        ["03f-list-error-layout-old", 800, "", crd(function () { search("layoutold"); go("")() })],
         ["11b-entry-third-party-only", tall, "", go("tponly")],   // no deployer entry: Carol's entry opens, banner says so
         ["11c-entry-third-party-only-unread", 800, "", go("tponly-bad")],   // the third-party entries could not be read
         ["13-settings", 1200, "05-settings", go("", "settings")],
@@ -334,6 +340,10 @@ Item {
         ["entry-error", 900, "", go("bad")],
         ["entry-error-no-url", 900, "", go("nourl")],
         ["entry-unsupported-layout", 900, "", go("layout")],
+        ["entry-unsupported-layout-old", 900, "", go("layout-old")],
+        ["results-cards-layout-new", 900, "", crd(function () { search("layoutnew"); go("")() })],
+        ["results-cards-layout-old", 900, "", crd(function () { search("layoutold"); go("")() })],
+        ["results-table-empty", 900, "", tbl(function () { search("zzz"); go("")() })],           // nothing matches: Clear search and how a program gets here
         ["entry-idl-invalid", mtall, "", go(pB)],
         ["entry-hostile", mtall, "", go("hostile")],
         ["list-focus", 900, "", tbl(function () { search(""); go("")(); focusList() })]   // last: keyboard focus ring on the current row

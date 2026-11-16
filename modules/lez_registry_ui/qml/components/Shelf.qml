@@ -21,6 +21,8 @@ Column {
     readonly property var shown: shelf.groups.slice(0, maxRows * (compact ? 3 : cols))
     readonly property bool more: shelf.count > shown.length
     spacing: theme.s3
+    Accessible.role: Accessible.Grouping   // a shelf is a group named by its title and count; its rule line and cards are read inside it
+    Accessible.name: shelf.title + ", " + shelf.count + (shelf.count === 1 ? " program" : " programs")
 
     SectionTitle { theme: s.theme; width: parent.width; text: s.shelf.title; count: String(s.shelf.count); ground: s.theme.page }
     Text {
@@ -63,6 +65,7 @@ Column {
         theme: s.theme
         link: true; flat: true; bordered: false
         text: "See all (" + s.shelf.count + ")"
+        Accessible.name: "See all " + s.shelf.count + (s.shelf.count === 1 ? " program" : " programs") + " under " + s.shelf.title
         onTriggered: s.seeAll(s.shelf.id)
     }
 }

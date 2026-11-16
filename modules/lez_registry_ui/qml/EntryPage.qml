@@ -55,7 +55,7 @@ Item {
 
     // The listing of the open entry (the deployer's, or the third-party entry that is open). null until read, or when it names none.
     readonly property string listingCid: entry && entry.listing_cid ? entry.listing_cid : ""
-    readonly property var listing: { if (!icons || listingCid === "") return null; icons.version; return icons.peek(listingCid) }
+    readonly property var listing: { if (!icons || icons.unsupported || listingCid === "") return null; icons.version; return icons.peek(listingCid) }   // an older core (no getListing): nothing is known, and no failure is claimed
     readonly property var listingIcon: listing ? listing.icon : null
     // (reads the entry, not `listingCid`: this runs from onEntryChanged, before the bindings that depend on it have updated)
     function askListing() { if (icons && entry && entry.listing_cid && entry.listing_sha256) icons.request(entry, icons.detailSize) }
