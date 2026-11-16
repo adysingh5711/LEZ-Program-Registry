@@ -40,7 +40,7 @@ Item {
         font.pixelSize: theme.sizeBody
     }
     Rectangle {   // focus ring
-        visible: t.activeFocus
+        visible: t.activeFocus && t.theme.keyNav
         anchors.fill: parent
         anchors.margins: -2
         radius: theme.radius + 2

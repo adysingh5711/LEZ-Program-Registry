@@ -23,7 +23,9 @@ Item {
     property string shelfId: ""           // "See all" of a shelf of the home: the results are that shelf
     property string tileTag: ""           // a tag tile of the home: the results are the programs with that known tag
     property string field: "name"         // which entry field the query matches
-    property var entries: []
+    property var entries: []              // the rows the last call answered: all of them, or the ones a query matched
+    property var allRows: []              // the whole registry as last listed with no query: the faces of the cards of a search come from here
+    property string sort: "newest"        // newest | name: the order of the cards and of the table rows
     property var source: "live"
     property bool loading: false
     property string error: ""
@@ -52,54 +54,81 @@ Item {
     readonly property var baseRows: entries.filter(function (e) {
         return (!deployerOnly || e.kind === "deployer") && (!idlOnly || !!e.idl_cid) && (!verifiedActive || e.verdict === "match")
     })
-    readonly property var baseGroups: Store.group(baseRows)
+    // A search or a chip leaves the programs that have a matching row; each card keeps its face from the whole registry (Store.withFaces).
+    readonly property var baseGroups: query !== "" || filtered ? Store.withFaces(baseRows, allRows) : Store.group(baseRows)
     // The shelf or the tag tile that "See all" or a tile chose, from the programs the chips leave. null when none is chosen or it is empty now.
     readonly property var picked: {
         var ps = shelfId !== "" ? Store.shelves(baseGroups).filter(function (x) { return x.id === shelfId })
                : tileTag !== "" ? Store.tagTiles(baseGroups).filter(function (x) { return x.tag === tileTag }) : []
         return ps.length > 0 ? ps[0] : null
     }
-    readonly property var groups: chosen ? (picked ? picked.groups : []) : baseGroups   // one card each, in the order to draw
-    readonly property var shown: {   // the rows behind them: what the table lists
-        if (!chosen) return baseRows
+    // one card each, in the order to draw: newest registered first (a chosen shelf keeps its own rule), or by name
+    readonly property var groups: { var g = chosen ? (picked ? picked.groups : []) : baseGroups; return sort === "name" ? Store.sortGroups(g, "name") : g }
+    readonly property var shown: {   // the rows behind them: what the table lists, in the order asked for
+        if (!chosen) return Store.sortRows(baseRows, sort)
         var keep = {}
         groups.forEach(function (g) { keep[g.program] = true })
-        return baseRows.filter(function (e) { return keep[e.program] === true })
+        return Store.sortRows(baseRows.filter(function (e) { return keep[e.program] === true }), sort)
     }
     // The store home: Cards mode with nothing typed and nothing chosen.
     readonly property bool browsing: mode === "cards" && query === "" && !filtered && !chosen
-    function clearAll() { bar.text = ""; deployerOnly = false; idlOnly = false; verifiedOnly = false; shelfId = ""; tileTag = "" }
-    // The tile or the "See all" link that was pressed is gone once the results show: keyboard focus goes to the link back to the home.
-    function inStore() { for (var q = p.Window.window ? p.Window.window.activeFocusItem : null; q; q = q.parent) if (q === store.contentItem) return true; return false }
+    // Focus is never dropped: an item that held it and goes away (the tile or "See all" that was pressed, the Clear link, a card of the results that
+    // Esc closes) hands it on. The ring on the new item shows after keyboard use only (Theme.keyNav).
+    function focusIn(root) { for (var q = p.Window.window ? p.Window.window.activeFocusItem : null; q; q = q.parent) if (q === root) return true; return false }
+    function inStore() { return focusIn(store.contentItem) }
+    function hadFocus() { return focusIn(p) }
+    function rescueFocus() {
+        Qt.callLater(function () {
+            var w = p.Window.window, af = w ? w.activeFocusItem : null   // (Qt keeps the active focus on an item that was hidden)
+            if (w && p.visible && (!af || af === w.contentItem || !af.visible)) { if (store.visible) { var c = firstCard(); if (c) { c.forceActiveFocus(); return } } bar.input.forceActiveFocus() }
+        })
+    }
+    function clearAll() { var f = hadFocus(); bar.text = ""; deployerOnly = false; idlOnly = false; verifiedOnly = false; shelfId = ""; tileTag = ""; if (f) rescueFocus() }
+    // The tile or the "See all" link that was pressed is gone once the results show: focus goes to the link back to the home.
     function showShelf(id) { var f = inStore(); tileTag = ""; shelfId = id; if (f) Qt.callLater(function () { allShelves.forceActiveFocus() }) }
     function showTag(tag) { var f = inStore(); shelfId = ""; tileTag = tag; if (f) Qt.callLater(function () { allShelves.forceActiveFocus() }) }
-    function firstCard() {
-        function find(it) { for (var k = 0; k < it.children.length; k++) { var c = it.children[k]; if (c.visible && c.activeFocusOnTab === true && (c.group !== undefined || c.modelData !== undefined)) return c; var d = find(c); if (d) return d } return null }
+    function findCard(ok) {
+        function find(it) { for (var k = 0; k < it.children.length; k++) { var c = it.children[k]; if (c.visible && c.activeFocusOnTab === true && (c.group !== undefined || c.modelData !== undefined) && ok(c)) return c; var d = find(c); if (d) return d } return null }
         return find(store.contentItem)
+    }
+    function firstCard() { return findCard(function () { return true }) }
+    // Back from an entry: the card (or the row) that opened it gets the focus again, else the first one, else the search box.
+    function focusProgram(program) {
+        if (!visible) return
+        if (mode === "table") { list.forceActiveFocus(); return }
+        var c = findCard(function (c) { return c.group !== undefined && c.group.program === program }) || firstCard()
+        if (c) c.forceActiveFocus(); else bar.input.forceActiveFocus()
     }
     function focusContent() { if (mode === "table") list.forceActiveFocus(); else { var c = firstCard(); if (c) c.forceActiveFocus() } }
     // "/" jumps to the search field from anywhere in this page; Esc clears the query, then the filters, then a chosen shelf or tag.
     Keys.onPressed: function (ev) {
         if (ev.key === Qt.Key_Slash && !ev.modifiers) { bar.input.forceActiveFocus(); ev.accepted = true }
         else if (ev.key === Qt.Key_Escape && (query !== "" || filtered || chosen)) {
+            var f = hadFocus()
             if (query !== "") bar.text = ""; else if (filtered) { deployerOnly = false; idlOnly = false; verifiedOnly = false } else { shelfId = ""; tileTag = "" }
+            if (f) rescueFocus()
             ev.accepted = true
         }
     }
 
     // load(true) is Refresh: `full: true` reads every row from the chain (rows with no local record keep the name and version of
     // the first read otherwise, docs/integrate.md "List rows", ADR-28). A failed Refresh keeps the rows that are already listed.
+    function loadAll(full) {   // the whole registry, kept beside a search so its cards have the right faces. Quiet: a failure leaves the faces of the matched rows
+        var args = {}
+        if (full === true) args.full = true
+        core("listEntries", args, function (r) { if (typeof r !== "string") allRows = r.entries || [] })
+    }
     function load(full) {
-        var mine = ++seq
+        var mine = ++seq, q = query
         var keep = full === true && entries.length > 0
         loading = true
         refreshing = full === true
         error = ""
         refreshError = ""
         var args = {}
-        if (query !== "") args[field] = query
+        if (q !== "") args[field] = q
         if (full === true) args.full = true
-        core(query === "" ? "listEntries" : "searchEntries", args, function (r) {
+        core(q === "" ? "listEntries" : "searchEntries", args, function (r) {
             if (mine !== seq) return
             loading = false
             refreshing = false
@@ -109,6 +138,8 @@ Item {
             es.sort(function (a, b) { return ((a[0].kind === "deployer" ? 0 : 1) - (b[0].kind === "deployer" ? 0 : 1)) || a[1] - b[1] })
             entries = es.map(function (x) { return x[0] })
             source = r.source
+            if (q === "") allRows = entries
+            else if (full === true || allRows.length === 0) loadAll(full)
         })
     }
     function shortId(id) { return id.length > 14 ? id.slice(0, 6) + "…" + id.slice(-5) : id }
@@ -188,6 +219,15 @@ Item {
                 values: ["cards", "table"]
                 current: p.mode
                 onPicked: function (v) { p.mode = v }
+            }
+            SegmentedScope {   // the order of the cards and the rows: a fact about each one, never a rank. Not on the home: each shelf prints its own rule
+                visible: !p.looksLikeId && !p.browsing
+                theme: p.theme
+                label: "Sort by"
+                values: ["newest", "name"]
+                words: ({ newest: "Newest registered", name: "Name A to Z" })
+                current: p.sort
+                onPicked: function (v) { p.sort = v }
             }
         }
         Rectangle {   // a cache answer (ADR-28): said once, in words, above the cards or the rows. The cache is a record, not a read.
@@ -336,7 +376,7 @@ Item {
             row: modelData
             width: ListView.view.width
             selected: p.selectedRow === index
-            focusRing: list.activeFocus && list.currentIndex === index
+            focusRing: list.activeFocus && theme.keyNav && list.currentIndex === index
             trustColumn: p.hasVerdict
             fromCache: p.fromCache
             detailVerdict: p.detailVerdict

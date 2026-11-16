@@ -109,6 +109,32 @@ TestCase {
         compare(ids(Store.group(rows.slice().reverse())), ids(gs))     // input order changes nothing
         compare(ids(Store.sortGroups(gs, "nonsense")), "x,y,z,w")      // unknown mode: still a defined order (name, program)
     }
+    // A search or a chip leaves the programs with a matching row; each card keeps its face from the whole registry.
+    function test_faces_of_a_search_come_from_the_whole_registry() {
+        var all = [row("p", "deployer", 2, { name: "Pool" }), row("p", "third-party", 9, { name: "Pool notes", author: "carol" }), row("q", "deployer", 5, { name: "Quay" }), row("t", "third-party", 4, { name: "Tee" })]
+        // only the claim of p matched: the card is p's deployer entry, with the note; the others of p are still counted
+        var gs = Store.withFaces([all[1]], all)
+        compare(gs.length, 1); compare(gs[0].face.kind, "deployer"); compare(gs[0].claimOnly, false); compare(gs[0].matchOther, true); compare(gs[0].size, 2)
+        // the deployer entry matched: no note
+        compare(Store.withFaces([all[0], all[1]], all)[0].matchOther, false)
+        // a program with a claim only keeps it as its face, no note (it is the matching row)
+        var t = Store.withFaces([all[3]], all)[0]
+        compare(t.claimOnly, true); compare(t.matchOther, false)
+        // the registry was not read yet: the matched rows alone make the group, and nothing claims a match elsewhere
+        var n = Store.withFaces([all[1]], [])[0]
+        compare(n.claimOnly, true); verify(n.matchOther !== true)
+        compare(ids(Store.withFaces(all, all)), ids(Store.group(all)))   // everything matched: the plain groups
+    }
+    function test_row_sort_newest_name_and_ties() {
+        var rs = [row("b", "deployer", 5, { name: "Beta" }), row("a", "deployer", 5, { name: "alpha" }), row("c", "deployer", 9, { name: "alpha" }), row("d", "third-party", 99, { name: "Aaa" }),
+            row("e", "deployer", 1, { name: "Zed" })]
+        compare(ids(Store.sortRows(rs, "newest")), "c,a,b,e,d")      // deployer entries first: seq desc, tie (a, b): name. The claim last
+        compare(ids(Store.sortRows(rs, "name")), "c,a,b,e,d")        // name A to Z ignoring case; alpha (seq 9, then 5), Beta, Zed
+        compare(ids(Store.sortRows(rs.slice().reverse(), "newest")), "c,a,b,e,d")   // input order changes nothing
+        var ties = [row("m", "deployer", 3, { name: "x", author: "z" }), row("k", "deployer", 3, { name: "x", author: "y" })]
+        compare(ids(Store.sortRows(ties, "newest")), "k,m"); compare(ids(Store.sortRows(ties, "name")), "k,m")   // equal seq and name: program ID
+        compare(Store.sortRows(undefined, "name").length, 0)
+    }
     function test_empty_registry() {
         compare(Store.group([]).length, 0); compare(Store.group(undefined).length, 0)
         compare(Store.shelves([]).length, 0); compare(Store.tagTiles([]).length, 0)

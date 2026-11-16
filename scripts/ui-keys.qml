@@ -374,5 +374,91 @@ Item {
             verify(!ep.stacked)
             m.selected = ""; wait(50)
         }
+        // Store polish: the entry of a card has the whole width, so its facts column appears from a pane of 880 px (the table keeps its split, 60% pane);
+        // Back puts the focus on the card that opened it; the five tabs are one Tab stop.
+        function test_zzzzzzzzzza_facts_column_and_back() {
+            var sp = find(m, function (c) { return c.deployerOnly !== undefined })
+            var ep = find(m, function (c) { return c.viewing !== undefined && c.showBack !== undefined })
+            m.selected = ""; sp.mode = "cards"; sp.clearAll(); wait(700)
+            var card = find(sp, function (c) { return c.group !== undefined && c.visible })
+            var prog = card.group.program
+            card.forceActiveFocus(); keyClick(Qt.Key_Return); wait(600)
+            compare(m.selected, prog); verify(!sp.visible); verify(ep.showBack); compare(ep.width, win.width)   // the entry replaces the cards, which stay as they were
+            var side = find(ep, function (c) { return c.factsW !== undefined }) // the body column
+            win.width = 860; wait(100); verify(!ep.wide)
+            win.width = 900; wait(100); verify(ep.wide); verify(find(ep, function (c) { return c.entry !== undefined && c.headerImmutable !== undefined }).visible)   // the facts column
+            // the five tabs are one Tab stop: the open one. Right moves it; Tab leaves the bar; Shift+Tab comes back to the open tab
+            var bar = find(ep, function (c) { return c.model !== undefined && c.current !== undefined && c.go !== undefined })
+            var tabs = []
+            var coll = function (it) { for (var k = 0; k < it.children.length; k++) { var c = it.children[k]; if (c.label !== undefined && c.on !== undefined) tabs.push(c); coll(c) } }
+            coll(bar)
+            compare(tabs.length, 5)
+            var stops = function () { return tabs.filter(function (t) { return t.activeFocusOnTab }).map(function (t) { return t.label }) }
+            compare(stops(), ["Overview"])
+            tabs[0].forceActiveFocus(); keyClick(Qt.Key_Right); compare(stops(), ["Interface"]); verify(tabs[1].activeFocus)
+            keyClick(Qt.Key_Tab); verify(tabs.every(function (t) { return !t.activeFocus }))
+            keyClick(Qt.Key_Backtab); verify(tabs[1].activeFocus)
+            keyClick(Qt.Key_Left)
+            // Back: the card that opened the entry has the focus again, and the page is where it was
+            ep.back(); wait(100)
+            verify(sp.visible); compare(m.selected, "")
+            verify(card.activeFocus)
+            // the table keeps list and entry side by side: the pane is 60% of the panel, so the facts column needs a 1467 px panel
+            sp.mode = "table"; win.width = 1400; m.selected = "p0"; wait(600)
+            verify(sp.visible); verify(!ep.showBack); compare(ep.width, 1400 - Math.round(1400 * 0.4) - 1); verify(!ep.wide)
+            win.width = 1500; wait(100); verify(ep.wide)
+            m.selected = ""; sp.mode = "cards"; win.width = 700; wait(100)
+        }
+        // Focus: a mouse press leaves no ring, a key press shows it; the item that was pressed and goes away hands the focus on, never drops it.
+        function test_zzzzzzzzzzb_focus_ring_after_keys_only() {
+            var sp = find(m, function (c) { return c.deployerOnly !== undefined })
+            m.selected = ""; sp.mode = "cards"; sp.clearAll(); wait(700)
+            verify(sp.browsing)
+            var store = find(sp, function (c) { return c.contentY !== undefined && c.contentWidth !== undefined })
+            var tile = find(sp, function (c) { return c.modelData !== undefined && c.modelData.tag === "other" && c.activeFocusOnTab === true })
+            store.contentY = Math.max(0, tile.mapToItem(store.contentItem, 0, 0).y - 100); wait(50)
+            var pt = tile.mapToItem(win, tile.width / 2, tile.height / 2)
+            mouseClick(win, pt.x, pt.y); wait(150)
+            compare(sp.tileTag, "other")
+            compare(m.tokens.keyNav, false)                                       // a pointer press: no ring
+            var back = find(sp, function (c) { return c.text === "All shelves" })
+            verify(back.activeFocus)                                              // but the focus is not lost: it sits on the way back
+            verify(!find(back, function (c) { return c.objectName === "focusRing" }).visible)
+            wait(300); keyClick(Qt.Key_Tab); compare(m.tokens.keyNav, true)       // a key press: the ring shows on whatever has the focus
+            var held = sp.Window.window.activeFocusItem
+            verify(held !== null)
+            keyClick(Qt.Key_Backtab); verify(back.activeFocus)
+            verify(find(back, function (c) { return c.objectName === "focusRing" }).visible)
+            keyClick(Qt.Key_Return); wait(150)                                    // a key press on the link: the home, and a card holds the focus
+            verify(sp.browsing)
+            var held2 = find(sp, function (c) { return c.group !== undefined && c.activeFocus })
+            verify(held2 !== null); verify(find(held2, function (c) { return c.objectName === "focusRing" }).visible)
+            mouseClick(win, 5, 5); wait(50); compare(m.tokens.keyNav, false)
+            verify(!find(held2, function (c) { return c.objectName === "focusRing" }).visible)
+            wait(300); keyClick(Qt.Key_Tab)
+        }
+        // A search for words that only a claim holds: the card keeps the deployer entry as its face and says that another description matched.
+        // The sort control is in both modes.
+        function test_zzzzzzzzzzc_match_note_and_sort() {
+            var sp = find(m, function (c) { return c.deployerOnly !== undefined })
+            var inp = find(sp, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined })
+            m.selected = ""; sp.mode = "cards"; sp.sort = "newest"; sp.clearAll(); wait(700)
+            var sort = find(sp, function (c) { return c.values !== undefined && c.label === "Sort by" })
+            verify(!sort.visible)                                                  // the home prints a rule for each shelf instead
+            inp.text = "tp"; wait(700)
+            compare(sp.groups.length, 1)
+            compare(sp.groups[0].face.kind, "deployer"); compare(sp.groups[0].face.name, "n0"); verify(sp.groups[0].matchOther)
+            var card = find(sp, function (c) { return c.group !== undefined && c.visible })
+            var note = find(card, function (c) { return c.objectName === "matchNote" })
+            verify(note.visible); compare(note.text, "Match in another description")
+            verify(/match in another description/.test(card.Accessible.name)); verify(!/claim/.test(card.Accessible.name))
+            verify(sort.visible); compare(sort.Accessible.name, "Sort by"); compare(sort.current, "newest")
+            sort.forceActiveFocus(); keyClick(Qt.Key_Right); compare(sp.sort, "name"); keyClick(Qt.Key_Left); compare(sp.sort, "newest")
+            compare(find(sort, function (c) { return c.text === "Newest registered" }) !== null, true)
+            compare(find(sort, function (c) { return c.text === "Name A to Z" }) !== null, true)
+            sp.mode = "table"; verify(sort.visible)                                // the table has it too, with or without a query
+            sp.clearAll(); wait(700); verify(sort.visible)
+            sp.mode = "cards"; sp.sort = "newest"
+        }
     }
 }

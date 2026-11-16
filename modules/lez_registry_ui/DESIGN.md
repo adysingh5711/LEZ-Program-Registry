@@ -156,6 +156,7 @@ on the band is `danger` at 4.4, against the 3.0 needed.
 | `contentMax` | 880 | width of the entry page body |
 | `splitWidth` | 1000 | window width from which list and detail sit side by side |
 | `compactWidth` | 560 | panel width below which fields, the plate and command blocks stack |
+| `factsWidth` | 880 | width of the detail pane from which the facts column sits beside the tabs (body 832, tabs 536, column 264) |
 | `cardMinWidth` / `cardHeight` | 300 / 132 | the program card plate; a shelf under `compactWidth` draws compact rows instead |
 | `sealSm` / `sealMd` / `sealLg` | 14 / 24 / 56 | trust mark sizes: rows and badges, spare, the plate |
 | `motionSeal` | 260 | the one authored settle, in ms |
@@ -196,9 +197,9 @@ on the band is `danger` at 4.4, against the 3.0 needed.
 - Corners are almost square (`radius` 2). Rounding is not the language: hairlines are.
 - One depth cue: a 1 px `edge` line (`edgeStrong` around a control or the plate). No drop shadows, no glows, no cards inside cards.
 - Lists are rows divided by hairlines, not stacks of boxes.
-- Layout: from `splitWidth` (1000 px) the list sits left (about 40%) and the detail pane right. Below it the screens
-  stack and the detail replaces the list with a back control. At the 800 px minimum window the panel is about 704 px, so
-  it stacks. The narrow rules are in the table under Screens.
+- Layout: in Table mode, from `splitWidth` (1000 px) the list sits left (about 40%) and the detail pane right. In Cards mode, and in
+  Table mode below 1000 px, the detail replaces the list with a Back control and has the whole panel width. At the 800 px minimum
+  window the panel is about 704 px, so it stacks. The narrow rules are in the table under Screens.
 
 ## Patterns and the seal
 
@@ -376,6 +377,9 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
    on the entry page follow the same rule, with the lozenge in the page margin.
    A pasted program ID shows the one primary action "Look up program {short}".
    Cards and Table (`SegmentedScope`, "Show as", after Refresh): the same rows, grouped by program or one row for each entry. Cards is the default.
+   "Sort by" (`SegmentedScope`, after "Show as"; not drawn on the home, where each shelf prints its own rule): "Newest registered" (default) or "Name A to Z", in both
+   modes. Cards sort by the face's registration order, or by name; Table sorts rows the same way and keeps deployer entries first. Every tie ends in the program
+   ID, so equal input gives equal order. It is an order of facts, never a rank, so there is no "relevance" and no "popular".
    The choice lives in memory for the session: a saved choice would need a new key in the core's config file. In Cards mode with nothing typed and no chip on, the
    panel is the store home (`StoreHome`): a ledger strip of counts taken from the loaded rows (programs, entries, programs with an interface, programs with
    a source archive, and "verified on this machine" only when rows carry a verdict; "matched on file" for a cache answer), the shelves of the store model in their
@@ -383,7 +387,8 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
    ("Anyone can describe any program ..."). There is no hero, no carousel, no ranking and no editor's pick. With a query, a chip, "See all" or a tag tile
    the panel is the results: one card for each program in a wrapping grid (one column of compact cards under 560 px), under "All shelves" and the shelf's
    title and rule when a shelf or tile was chosen. A card's face is its deployer entry, else the newest claim ("Claim by ..."); a search lists the
-   programs of the rows that matched, so the face is the best matching row. Cards open the entry by program ID, as a row does. In the split layout the open
+   programs that have a matching row, and each keeps its face from the whole registry as last listed (`Store.withFaces`), so a search for a claim's words does not
+   turn a deployer's card into "Claim by ...". When the face itself did not match, the card adds one muted line, "Match in another description". Cards open the entry by program ID, as a row does. In the split layout the open
    program's card is the one filled card. Table mode is the list below, unchanged, with the master and detail panes. The Tab order is the search field, the
    scope, the chips, Clear, Refresh, Show as, then the cards or tiles in reading order; Down from the field moves to the first card or row; a card opens with
    Enter or Space; an old core with no `verdict` key draws no trust mark, no Verified shelf and no verified count. States: loading draws card outlines
@@ -411,8 +416,10 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
      (opens Source and build at the same `lez-registry verify` command; nothing is run), then the tabs (`DetailTabs`, `TabPane`):
      Overview, Interface (IDL), Source and build, Versions and Registrations (with a count). Arrow keys, Home and End move
      between tabs. Under 560 px the tabs become collapsible sections (a serif title and a chevron; Overview open), because
-     tabs do not fit 360 px and horizontal scroll is banned. From a pane width of 1000 px the identifiers (program ID, image ID,
-     author account, loader header, registered, updated: `FactsPanel`) sit in a 264 px column beside the tabs; below that they end the Overview.
+     tabs do not fit 360 px and horizontal scroll is banned. From a pane width of 880 px (`factsWidth`) the identifiers (program ID, image ID,
+     author account, loader header, registered, updated: `FactsPanel`) sit in a 264 px column beside the tabs; below that they end the Overview. A card opens its entry
+     over the whole panel (the cards stay where they were, and Back puts the focus on the card that opened it), so the column shows from an 880 px panel. The table keeps its
+     list beside the entry (the pane is 60% of the panel), so there it shows from a panel of about 1470 px.
    - Overview: the description on chain, then the listing when the entry names one: the author's text (plain text, line breaks kept;
      control and reordering characters dropped), the links (label and host, the full address in the data face, a copy icon; a link
      is never opened from here, because the host sandbox gives a UI module no safe way to open an external URL) and the number of
@@ -474,7 +481,7 @@ panel (a hidden grid of modules, or a 360 px check) from breaking.
 
 | Width | What changes |
 |---|---|
-| panel under 1000 px (`splitWidth`) | list and detail stack; the detail has a Back control |
+| panel under 1000 px (`splitWidth`), or Cards mode at any width | list and detail stack; the detail has a Back control and the whole width |
 | header under 640 px (`compactWidth` + 72 + 8) | wordmark "LEZ", no guilloche, tabs take the row |
 | panel under 560 px (`compactWidth`) | fields stack (label over value); plate rows stack and the sentence moves under the seal; command blocks stack with a full-width Copy button |
 | a row under 420 px | the trust column keeps its mark and drops its word |
@@ -482,7 +489,10 @@ panel (a hidden grid of modules, or a 360 px check) from breaking.
 
 ## Interaction and accessibility
 
-- Every control is reachable by keyboard. Focus ring: 2 px `goldBright`, 2 px offset (inset on rows). Never removed.
+- Every control is reachable by keyboard. Focus ring: 2 px `goldBright`, 2 px offset (inset on rows and cards). It is drawn after keyboard use and not after a
+  pointer press (`Theme.keyNav`, set in `Main.qml`: a key press, or a focus change no pointer press just caused, turns it on; a pointer press turns it off), so a click leaves no ring. Focus itself is
+  never dropped: a pressed tile or "See all" hands it to "All shelves", Back to the card that opened the entry, and a Clear or Esc that removes the focused item to the first card or the search box.
+- The five tabs of the entry page are one Tab stop (the open tab); Left, Right, Home and End move between them.
 - Controls are 36 px high. Smaller by design: filter chips (28 px) and copy icons (32 px). Hover is a fill or a mark, never a
   colour shift of text alone. On a list row hover is an outline lozenge, not a fill, so only the open row is filled.
 - Motion. One authored moment: a match mark settles from scale 1.06 to 1 over `motionSeal` (260 ms, OutExpo) when it
@@ -502,12 +512,12 @@ All in `qml/components/`; each takes `required property QtObject theme`.
 |---|---|
 | `Header` | the 56 px band: wordmark, tabs, chevrons, guilloche on wide panels |
 | `EntryRow` | one list row: name, version, kind, author, ID, trust column, selection and hover |
-| `SegmentedScope` | "Search in" control: Name, Author, Tag. One tab stop, Left and Right move |
+| `SegmentedScope` | a small choice among a few words: "Search in" (Name, Author, Tag), "Show as" (Cards, Table), "Sort by" (Newest registered, Name A to Z). One tab stop, Left and Right move |
 | `FilterChip` | a toggle filter: a word and, when on, a remove cross |
 | `TrustSeal` | the mark of one verdict, six silhouettes; toothed seal only for a match at 56 px |
 | `TrustLabel` | verdict title and sentence beside the seal band; the single renderer of the core's label |
 | `DetailTabs`, `TabPane` | the entry page's tab bar (arrow keys, Home, End) and one panel that is a tab from 560 px and a collapsible section under it |
-| `FactsPanel` | the identifiers and times of an entry: the facts column from 1000 px, the end of the Overview below it |
+| `FactsPanel` | the identifiers and times of an entry: the facts column from a pane of 880 px, the end of the Overview below it |
 | `RegistrationsList` | the Registrations tab: the deployer's entry and the others, each with its own verdict and what differs |
 | `TrustPlate` | the framed block of the entry page: verdict, who wrote it, freshness, IDL, verify command |
 | `SectionTitle` | an `Ornament` above an h2 title and an optional count |

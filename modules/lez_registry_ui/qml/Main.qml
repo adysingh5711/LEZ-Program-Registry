@@ -41,9 +41,23 @@ Item {
     property string view: "registry"      // registry | settings | about
     readonly property bool registry: view === "registry"
     readonly property bool split: width >= theme.splitWidth
-    // The detail pane: with a program open, or (the table, wide) always, as before. The store home and the cards use the whole width until a program is open.
+    // The detail pane: with a program open, or (the table, wide) always, as before. The store home and the cards use the whole width until a program is open;
+    // then the detail takes the whole width too (Back returns to the cards where they were), so its facts column has room from a 880 px panel. Only the table
+    // keeps its list beside the entry, from a 1000 px panel.
     readonly property bool detailShown: registry && (selected !== "" || (split && search.mode === "table"))
-    readonly property bool sideBySide: split && detailShown
+    readonly property bool sideBySide: split && detailShown && search.mode === "table"
+
+    // A focus ring shows after keyboard use and not after a pointer press (Theme.keyNav). Nothing here accepts an event or moves focus.
+    // Qt hands a Tab press to the window's focus chain and never to the parents of the focused item, so Tab is seen as a focus change that no
+    // pointer press just caused. Other keys that no item accepts (arrows, "/", Esc) reach this handler.
+    Keys.onPressed: function (ev) { theme.keyNav = true; ev.accepted = false }
+    PointHandler { acceptedButtons: Qt.AllButtons; onActiveChanged: { theme.keyNav = false; pointerRecent.restart() } }
+    Timer { id: pointerRecent; interval: 250 }   // a click moves focus on its release (TapHandler): within this time a focus change is the pointer's
+    Connections {
+        target: root.Window.window
+        ignoreUnknownSignals: true
+        function onActiveFocusItemChanged() { if (!pointerRecent.running) theme.keyNav = true }
+    }
 
     Rectangle { anchors.fill: parent; color: theme.page }
 
@@ -65,7 +79,7 @@ Item {
         icons: iconLoader
         selected: root.selected
         detailVerdict: detail.trust
-        visible: root.registry && (root.split || root.selected === "")
+        visible: root.registry && (root.selected === "" || root.sideBySide)   // hidden, not destroyed, while a card's entry is open: Back finds the page as it was
         anchors { left: parent.left; top: header.bottom; bottom: parent.bottom }
         width: root.sideBySide ? Math.round(parent.width * 0.4) : parent.width
         onOpened: function (program) { root.selected = program }
@@ -78,10 +92,10 @@ Item {
         core: root.call
         icons: iconLoader
         program: root.selected
-        showBack: !root.split || search.mode === "cards"   // the table keeps its list beside the entry; the cards close the pane with Back
+        showBack: !root.sideBySide   // the table keeps its list beside the entry; everywhere else the entry replaces the list and Back closes it
         visible: root.detailShown
         anchors { left: root.sideBySide ? search.right : parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; leftMargin: root.sideBySide ? 1 : 0 }
-        onBack: root.selected = ""
+        onBack: { var was = root.selected; root.selected = ""; Qt.callLater(function () { search.focusProgram(was) }) }   // focus returns to the card or row that opened the entry
         onOpenSettings: root.view = "settings"
     }
     SettingsPage {

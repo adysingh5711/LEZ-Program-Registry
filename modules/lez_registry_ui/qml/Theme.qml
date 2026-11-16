@@ -89,12 +89,17 @@ QtObject {
     readonly property int contentMax: 880         // body measure of the detail pane
     readonly property int splitWidth: 1000        // list and detail side by side from this window width
     readonly property int compactWidth: 560        // panel width below which fields stack and rows take two lines
+    readonly property int factsWidth: 880          // width of the detail pane from which the facts column sits beside the tabs (body 832, tabs 536, column 264)
     readonly property int headerHeight: 56         // thin chrome: the host already titles the tab
     readonly property int cardMinWidth: 300       // a program card (the plate) is at least this wide, and cardHeight high
     readonly property int cardHeight: 132
     readonly property int sealSm: 14               // trust mark in rows and badges
     readonly property int sealMd: 24
     readonly property int sealLg: 56               // the seal in the trust plate
+
+    // The one mutable token. True after a key press, false after a pointer press (Main.qml sets it): a focus ring is drawn only while it is
+    // true, so a mouse click never leaves a ring and keyboard use always shows where the focus is. Focus itself is never dropped.
+    property bool keyNav: false
 
     // Age of a cache answer, one format everywhere: "42 s", "5 min", "2 h", "3 d" (callers add "old").
     function age(s) { return s < 90 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : s < 172800 ? Math.round(s / 3600) + " h" : Math.round(s / 86400) + " d" }

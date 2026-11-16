@@ -187,7 +187,7 @@ Column {
                     }
                 }
                 Rectangle {   // keyboard focus ring, inset
-                    visible: rw.activeFocus
+                    visible: rw.activeFocus && list.theme.keyNav
                     anchors.fill: parent; anchors.margins: 2
                     color: "transparent"; border.width: 2; border.color: theme.goldBright; radius: theme.radius
                 }

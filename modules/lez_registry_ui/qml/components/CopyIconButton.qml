@@ -66,7 +66,7 @@ Item {
             }
         }
         Rectangle {   // keyboard focus ring
-            visible: b.activeFocus
+            visible: b.activeFocus && b.theme.keyNav
             anchors.fill: parent; anchors.margins: -2
             radius: theme.radius + 2
             color: "transparent"; border.width: 2; border.color: theme.goldBright

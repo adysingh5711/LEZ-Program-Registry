@@ -96,7 +96,7 @@ function shelves(groups) {
         var gs = groups.filter(s.pick)
         gs = s.dated ? sortGroups(gs, "newest") : stable(gs)
         if (gs.length === 0 && !s.needsVerdict) return
-        out.push({ id: s.id, title: s.title, rule: s.rule, groups: gs, count: gs.length })
+        out.push({ id: s.id, title: s.title, rule: s.rule, dated: s.dated === true, groups: gs, count: gs.length })
     })
     return out
 }
@@ -126,4 +126,35 @@ function ledger(rows) {
         archived: gs.filter(function (g) { return str(g.face.source_cid) !== "" }).length,
         verified: hasVerdict(rows || []) ? gs.filter(function (g) { return g.verdict === "match" }).length : null,
         newestMs: (rows || []).reduce(function (m, r) { return Math.max(m, num(r.registered_at_ms)) }, 0) }
+}
+
+// Which entry of the registry a row is: the deployer's (one for each program) or one author's claim.
+function rowKey(r) { return str(r.kind) + "|" + str(r.program) + "|" + (r.kind === "deployer" ? "" : str(r.author)) }
+
+// The cards of a search or a filter. `rows` are the rows that matched, `all` the whole registry as last listed. A program is drawn with its face in
+// the whole registry (its deployer entry), not with whatever row matched: a search for a claim's words must not turn the card into "Claim by ...".
+// `matchOther` is true when the face itself is not among the rows that matched: the card then says so in one line. A program that `all`
+// does not hold (the list was not read yet) keeps the group of the matched rows.
+function withFaces(rows, all) {
+    var hit = {}, full = {}
+    ;(rows || []).forEach(function (r) { hit[rowKey(r)] = true })
+    group(all || []).forEach(function (g) { full[g.program] = g })
+    return group(rows).map(function (g) {
+        var f = full[g.program]
+        if (!f) return g
+        var o = {}
+        for (var k in f) o[k] = f[k]
+        o.matchOther = hit[rowKey(f.face)] !== true
+        return o
+    })
+}
+
+// The rows of the table in the order asked for. Deployer entries stay first (a claim is not a program's own entry). "newest": highest seq, then
+// name. "name": A to Z ignoring case, then newest. Ties end in the program ID and the author, so equal input gives equal output.
+function sortRows(rows, mode) {
+    var byName = function (a, b) { return cmp(str(a.name).toLowerCase(), str(b.name).toLowerCase()) || cmp(str(a.name), str(b.name)) }
+    var key = mode === "name" ? function (a, b) { return byName(a, b) || num(b.seq) - num(a.seq) } : function (a, b) { return num(b.seq) - num(a.seq) || byName(a, b) }
+    return (rows || []).slice().sort(function (a, b) {
+        return ((a.kind === "deployer" ? 0 : 1) - (b.kind === "deployer" ? 0 : 1)) || key(a, b) || cmp(str(a.program), str(b.program)) || cmp(str(a.author), str(b.author))
+    })
 }

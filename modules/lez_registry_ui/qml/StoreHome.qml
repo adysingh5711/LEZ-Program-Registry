@@ -131,7 +131,7 @@ Column {
                         Text { text: tile.modelData.count + (tile.modelData.count === 1 ? " program" : " programs"); color: theme.textMuted; font.family: theme.mono; font.pixelSize: theme.sizeSmall }
                     }
                     Rectangle {
-                        visible: tile.activeFocus
+                        visible: tile.activeFocus && h.theme.keyNav
                         anchors.fill: parent; anchors.margins: 1
                         color: "transparent"; border.width: 2; border.color: theme.goldBright; radius: theme.radius
                     }

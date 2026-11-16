@@ -8,6 +8,7 @@ Row {
     property string label: "Search in"       // the word before the box, and the name of the group
     property var values: ["name", "author", "tag"]
     property string current: values[0]
+    property var words: ({})                 // value -> the words drawn for it; a value with none is drawn with a capital ("name" is "Name")
     signal picked(string value)
     spacing: theme.s2
     activeFocusOnTab: true
@@ -58,7 +59,7 @@ Row {
                     Text {
                         id: lab
                         anchors.centerIn: parent
-                        text: seg.modelData.charAt(0).toUpperCase() + seg.modelData.slice(1)
+                        text: s.words[seg.modelData] || seg.modelData.charAt(0).toUpperCase() + seg.modelData.slice(1)
                         color: seg.on ? s.theme.text : s.theme.textMuted
                         font.pixelSize: s.theme.sizeBody
                     }
@@ -68,7 +69,7 @@ Row {
             }
         }
         Rectangle {   // focus ring around the whole control, 2 px offset outside
-            visible: s.activeFocus
+            visible: s.activeFocus && s.theme.keyNav
             anchors.fill: parent
             anchors.margins: -4
             radius: theme.radius + 2

@@ -1,6 +1,6 @@
 // Entry detail, as a store detail page: the identity block (icon, name, version, kind and author, short ID), the trust plate (verdict on
 // this machine, kind, freshness, verify command), the actions (Copy program ID, Verify here), then the tabs Overview, Interface, Source and
-// build, Versions and Registrations. From 1000 px the identifiers sit in a facts column beside them; under 560 px the tabs are collapsible
+// build, Versions and Registrations. From a pane width of 880 px (theme.factsWidth) the identifiers sit in a facts column beside them; under 560 px the tabs are collapsible
 // sections. Reads through the funnel in Main.qml (`core`). Facts only: no score, no ranking.
 // The listing (icon, text, links) is read once for the open entry through the app's IconLoader (`icons`, size 128). It never blocks the page:
 // a failed listing or icon is one fixed sentence in the Overview, and the trust plate does not look at it. An author icon is drawn only with
@@ -26,7 +26,7 @@ Item {
     property string tab: "overview"
     property var openSections: ({ overview: true })
     readonly property bool stacked: width < theme.compactWidth
-    readonly property bool wide: width >= theme.splitWidth
+    readonly property bool wide: width >= theme.factsWidth
     function showTab(id) {
         tab = id
         var o = {}
@@ -291,7 +291,7 @@ Item {
                 }
             }
 
-            Item {   // the main column, and from 1000 px the facts column beside it
+            Item {   // the main column, and from 880 px the facts column beside it
                 id: cols
                 width: parent.width
                 height: Math.max(main.height, side.height)
@@ -586,7 +586,7 @@ Item {
                             Field { theme: p.theme; label: "Commit"; value: p.entry ? p.entry.source_commit : ""; mono: true }
                         }
 
-                        Item {   // below 1000 px the identifiers close the Overview; from 1000 px they are the facts column
+                        Item {   // below 880 px the identifiers close the Overview; from 880 px they are the facts column
                             id: factsHome
                             visible: !p.wide
                             width: parent.width
@@ -680,7 +680,7 @@ Item {
                     }
                 }
 
-                Item {   // facts column (from 1000 px)
+                Item {   // facts column (from 880 px)
                     id: side
                     visible: p.wide
                     x: main.width + body.gap

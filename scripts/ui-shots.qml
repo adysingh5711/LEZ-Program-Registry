@@ -222,8 +222,8 @@ Item {
     // The registry page, and its two modes. `tbl(f)` and `crd(f)` run f in the Table or the Cards mode with the default list (homeMode ""),
     // then reload it, so a step never shows the rows of the one before. `home(m)` is the store home in the state `m`.
     function pg() { return find(view, function (c) { return c.refreshing !== undefined && c.deployerOnly !== undefined }) }
-    function tbl(f) { return function () { homeMode = ""; pg().clearAll(); pg().mode = "table"; f(); pg().load() } }
-    function crd(f) { return function () { homeMode = ""; pg().clearAll(); pg().mode = "cards"; f(); pg().load() } }
+    function tbl(f) { return function () { homeMode = ""; pg().clearAll(); pg().mode = "table"; pg().sort = "newest"; f(); pg().load() } }
+    function crd(f) { return function () { homeMode = ""; pg().clearAll(); pg().mode = "cards"; pg().sort = "newest"; f(); pg().load() } }
     function home(m) { return function () { homeMode = m; pg().clearAll(); pg().mode = "cards"; go("")(); pg().load() } }
     function tagTile(t) { return function () { pg().showTag(t) } }
     function shelf(id) { return function () { pg().showShelf(id) } }
@@ -294,12 +294,13 @@ Item {
         ["home-empty", 900, "", home("empty")],
         ["home-loading", 900, "", home("loading")],
         ["home-error", 900, "", home("error")],
-        ["home-selected", 1700, "", function () { home("")(); go(pB)() }],   // split widths: the open program's card is the filled one
         ["results-cards", 1500, "", crd(function () { search("counter"); go("")() })],
         ["results-cards-chips", 900, "", crd(function () { search(""); go("")(); filt(false, true, true) })],   // two chips on: "of" in the count line
         ["results-cards-tag", 900, "", crd(function () { go("")(); tagTile("token")() })],
         ["results-cards-shelf", 900, "", crd(function () { go("")(); shelf("source")() })],
-        ["results-cards-claim", 900, "", crd(function () { search("tp"); go("")() })],      // a program with a third-party description only: "Claim by Carol"
+        ["results-cards-claim", 900, "", crd(function () { search("tp"); go("")() })],      // a search that only Carol's claim matches: the card keeps its deployer entry, with "Match in another description"
+        ["results-cards-sort-name", 900, "", crd(function () { search(""); go("")(); filt(false, true, false); pg().sort = "name" })],   // Sort by: Name A to Z (a chip is on, so these are results, not the home)
+        ["results-table-sort-name", 900, "", tbl(function () { search("counter"); go("")(); pg().sort = "name" })],
         ["results-cards-cache", 1500, "", crd(function () { search("cache"); go("")() })],
         ["results-cards-empty", 900, "", crd(function () { search("zzz"); go("")() })],
         ["results-table", 900, "", tbl(function () { search("counter"); go("")() })],        // the same query as a table: one row for each entry

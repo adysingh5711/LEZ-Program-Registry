@@ -43,7 +43,8 @@ Item {
         color: theme.gold
     }
     Rectangle {   // focus ring, offset 2 px outside
-        visible: a.activeFocus
+        objectName: "focusRing"
+        visible: a.activeFocus && a.theme.keyNav
         anchors.fill: parent
         anchors.margins: -4
         radius: theme.radius + 2

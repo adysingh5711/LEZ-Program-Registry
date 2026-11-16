@@ -62,7 +62,7 @@ Column {
             }
         }
         Rectangle {   // keyboard focus ring, inset
-            visible: head.activeFocus
+            visible: head.activeFocus && tp.theme.keyNav
             anchors.fill: parent; anchors.margins: 2
             color: "transparent"; border.width: 2; border.color: tp.theme.goldBright; radius: tp.theme.radius
         }

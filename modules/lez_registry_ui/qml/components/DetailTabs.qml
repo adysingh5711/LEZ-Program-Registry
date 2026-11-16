@@ -18,8 +18,8 @@ Item {
         var n = model.length
         if (n === 0) return
         i = (i + n) % n
+        rep.itemAt(i).forceActiveFocus()   // first: Qt will not drop the Tab stop of the tab that still holds the focus
         picked(model[i].id)
-        rep.itemAt(i).forceActiveFocus()
     }
 
     Flow {
@@ -36,7 +36,7 @@ Item {
                 readonly property string label: modelData.title + (modelData.count ? " " + modelData.count : "")
                 width: lab.implicitWidth + 2 * dt.theme.s3
                 height: dt.theme.controlHeight
-                activeFocusOnTab: true   // every tab is a Tab stop (a roving stop cannot be un-set while it holds focus)
+                activeFocusOnTab: on   // one Tab stop for the bar: the open tab. Left, Right, Home and End move between the tabs (a roving stop)
                 Accessible.role: Accessible.PageTab
                 Accessible.name: t.label
                 Accessible.selected: on
@@ -62,7 +62,7 @@ Item {
                     height: 2; color: dt.theme.gold
                 }
                 Rectangle {
-                    visible: t.activeFocus
+                    visible: t.activeFocus && dt.theme.keyNav
                     anchors.fill: parent; anchors.margins: 2
                     color: "transparent"; border.width: 2; border.color: dt.theme.goldBright; radius: dt.theme.radius
                 }

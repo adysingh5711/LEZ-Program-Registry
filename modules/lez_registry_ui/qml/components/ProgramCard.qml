@@ -35,14 +35,16 @@ Item {
     readonly property string cid: group.claimOnly ? "" : Store.str(face.listing_cid)
     readonly property var icon: { if (!icons || cid === "") return null; icons.version; var l = icons.peek(cid); return l ? l.icon : null }
     readonly property int iconSize: compact ? 40 : 48
+    // A search or a chip matched another description of this program, not the face drawn here (Store.withFaces): one muted line says so.
+    readonly property bool matchOther: group.matchOther === true
 
-    implicitHeight: compact ? (extra !== "" ? 96 : 80) : theme.cardHeight
+    implicitHeight: compact ? 80 + (extra !== "" ? 16 : 0) + (matchOther ? 16 : 0) : theme.cardHeight
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: Store.str(face.name) + " " + Store.str(face.version) + " by " + Store.str(face.author_label) + ", "
         + (group.claimOnly ? "claim, no deployer entry" : "deployer entry")
         + (verdictWord !== "" ? ", " + verdictWord + (fromCache ? ", from the local index, not live" : "") : "")
-        + (group.noProgram ? ", no program on chain" : "") + (group.size > 1 ? ", " + (group.size - 1) + " other " + (group.size === 2 ? "description" : "descriptions") : "")
+        + (group.noProgram ? ", no program on chain" : "") + (matchOther ? ", match in another description" : "") + (group.size > 1 ? ", " + (group.size - 1) + " other " + (group.size === 2 ? "description" : "descriptions") : "")
         + (selected ? ", open" : "")
     Accessible.onPressAction: activated(group.program)
     Keys.onReturnPressed: activated(group.program)
@@ -108,11 +110,11 @@ Item {
             id: blurb
             y: line1.height + 2
             width: parent.width
-            height: c.compact ? 16 : 32
+            height: c.compact || c.matchOther ? 16 : 32
             text: Store.oneLiner(c.face.description)
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            maximumLineCount: c.compact ? 1 : 2
+            maximumLineCount: c.compact || c.matchOther ? 1 : 2
             elide: Text.ElideRight
             lineHeight: 16; lineHeightMode: Text.FixedHeight
             color: theme.textMuted
@@ -135,6 +137,16 @@ Item {
                 width: Math.min(implicitWidth, Math.max(0, idRow.width - x))
                 anchors.verticalCenter: parent.verticalCenter
             }
+        }
+        Text {   // wide: under the short ID. Compact: the last line, after the fact when there is one
+            objectName: "matchNote"
+            visible: c.matchOther
+            y: c.compact ? line1.height + 2 + 16 + 2 + 16 + 2 + (c.extra !== "" ? 18 : 0) : line1.height + 2 + blurb.height + 2 + 20 + 2
+            width: parent.width
+            text: "Match in another description"
+            elide: Text.ElideRight
+            color: theme.textMuted
+            font.pixelSize: theme.sizeSmall
         }
         Row {   // compact line 3: kind diamond, kind and author, short ID. Line 4 (only when there is a fact): the fact
             visible: c.compact
@@ -193,7 +205,8 @@ Item {
     }
 
     Rectangle {   // keyboard focus ring, inset so it stays inside the box
-        visible: c.activeFocus
+        objectName: "focusRing"
+        visible: c.activeFocus && c.theme.keyNav
         anchors.fill: parent; anchors.margins: 1
         color: "transparent"; border.width: 2; border.color: theme.goldBright; radius: theme.radius
     }

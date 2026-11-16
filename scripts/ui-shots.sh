@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Offscreen render of modules/lez_registry_ui/qml/Main.qml against a mocked core: every screen and state at 1280 px
 # (wide) and 800 px (narrow), plus the list and the six trust verdicts at 360, 560, 720, 1000 and 1700 px (w360 ... w1700; 360 only has to not break; the facts
-# column of the entry page needs a 1000 px pane, so a 1700 px window), plus the program card and the shelf at 360, 560 and 1000 (cards). Prints QML warnings and exits non-zero on any. All PNGs go to the out dir; the seven
+# column of the entry page shows from an 880 px detail pane: a card's entry has the whole panel, the table's entry 60% of it), plus the program card and the shelf at 360, 560 and 1000 (cards). Prints QML warnings and exits non-zero on any. All PNGs go to the out dir; the seven
 # README shots (wide) are also written to docs/screenshots/.
 #   Also runs examples/qml-resolve/check.qml (the docs/integrate.md sample) and examples/integration-module/check.qml.
 #   scripts/ui-shots.sh [out dir]      default: $TMPDIR/lez-ui-shots

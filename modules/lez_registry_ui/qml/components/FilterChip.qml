@@ -41,7 +41,7 @@ Item {
         }
     }
     Rectangle {   // focus ring, 2 px offset outside
-        visible: c.activeFocus
+        visible: c.activeFocus && c.theme.keyNav
         anchors.fill: parent
         anchors.margins: -4
         radius: theme.radius + 2
