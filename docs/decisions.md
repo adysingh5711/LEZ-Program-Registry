@@ -226,7 +226,7 @@ above.
   not test sending one from inside the module host.
 - Options: add register and update to the module now, or ship reads first.
 - Decision: the module has ten methods: lookup, search, IDL, local marks and
-  config. Register and update go through the SDK and the CLI. The UI shows the
+  config. (ADR-29 later adds an eleventh, `getListing`.) Register and update go through the SDK and the CLI. The UI shows the
   exact CLI command.
 - Consequence: the prize asks for a module or SDK to register entries, and the
   SDK meets that. Someone who expects register inside the module will not find
@@ -510,7 +510,7 @@ any C ABI we bring. It means the module exports the Logos module C ABI
 (`logos_module_dispatch`, `logos_module_get_methods` and others). For a Rust
 crate the builder generates that ABI from a contract (`codegen.rust`). So the
 builder cannot take `lpr_call` and `lpr_free` as they are. Every route needs
-a small layer that names the ten methods. The choice is the language of that
+a small layer that names the methods (ten then, eleven since ADR-29). The choice is the language of that
 layer and where the contract lives.
 
 | Option | Verdict |
@@ -545,7 +545,8 @@ Decision:
 
 - `modules/lez_registry/metadata.json`: `"type": "core"`, `"interface": "cdylib"`,
   `"codegen": { "lidl": "lez_registry.lidl", "rust": { "crate": "rust-lib" } }`.
-- `lez_registry.lidl` is the public contract. It has the ten methods with the
+- `lez_registry.lidl` is the public contract. It has the eleven methods (ten at
+  first, `getListing` since ADR-29) with the
   same names as `registry_ffi::METHODS`. Each is `(args: tstr) -> tstr`. The
   argument is one JSON object as text. The reply is JSON text, or text that
   starts with `error: `.
@@ -580,7 +581,7 @@ How callers use it:
 
 Effect on work items:
 
-- P4-01: builds option B from the spike skeleton with all ten methods and the
+- P4-01: builds option B from the spike skeleton with all the methods and the
   real `registry_ffi`. The expected work is the Nix build of the LEZ crates,
   not the glue. Rust 1.98.1 needs `nix.rust.toolchain` and a newer
   `rust-overlay` input: the overlay locked by builder 0.3.3 stops at 1.98.0.
@@ -645,7 +646,7 @@ Decision:
   `local_result` (the details, or `null`). `localMark` gains `verdict` and
   `result`, and takes an optional `author` for a third-party entry.
   `label.verified` and the `mark` of `localMark` keep their meaning: set
-  only for a current match. The ten methods and the `.lidl` do not change
+  only for a current match. The methods and the `.lidl` do not change
   (ADR-12, ADR-14).
 - Unknown values. A client that finds no `label.verdict` uses
   `label.verified`. A client that finds a name it does not know shows "not
@@ -745,7 +746,7 @@ limit on how old that is.
 Decision:
 
 - Reply. Each row of `listEntries` and `searchEntries` gains one field,
-  `verdict`, with the six names of ADR-26. Nothing else changes. The ten
+  `verdict`, with the six names of ADR-26. Nothing else changes. The
   methods and the `.lidl` stay as they are (ADR-12, ADR-14).
 - One file read. A list call reads `verified.json` one time, not once for
   each row.
@@ -770,7 +771,10 @@ Decision:
   The rule of ADR-26 holds: show the age. The UI draws such a row mark
   without its state colour.
 - Filter. "Verified here" keeps the rows with `verdict` equal to `match`.
-  It runs in the UI with no call.
+  It runs in the UI with no call. For a cache answer the chip and the
+  verified shelf say "Matched on file", never "verified".
+- Open product choice: the chip tests each entry's own verdict. The shelf of
+  ADR-30 tests the entry on the face of the card. We have not chosen one rule.
 - Older core. A row with no `verdict` field comes from an older core. The
   UI then draws no trust mark in the row and does not offer the filter. It
   does not fall back to one call per row. A name the UI does not know shows
@@ -987,6 +991,13 @@ Decision:
   dates, the revision count, the number of other descriptions, IDL set,
   source archived, and "no program on chain". The module replies do not
   change for grouping. It runs in the UI.
+- Search notes (later fix). A card found by a search of another description
+  says "Found in another description", not a verdict word. A card whose
+  program the last full list did not hold says "deployer entry not read",
+  because "no deployer entry" would claim a read that did not happen.
+- Third-party view (later fix). The 40 px icon says "Icon supplied by this
+  third party, not by the deployer.", and the listing text is headed as this
+  third party's listing.
 - Icon (user decision). A deployer entry with a valid author icon
   (ADR-29) shows that icon. Every other card shows the program
   mark: a small symmetric figure of lozenges drawn from the 32 bytes of

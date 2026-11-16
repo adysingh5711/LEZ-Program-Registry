@@ -199,7 +199,10 @@ Rules for your app:
 - A name you do not know is `unverified`. Never default to `match`. Do not call `localMark` once for each row.
 - With `source: { "cache_age_secs": N }` no check ran. Each verdict is as of the local index. Show the age.
 - When `resolveProgram` gives a verdict for the entry the user opened, that verdict wins over the row.
-- "Verified here" is the rows with `verdict` equal to `match`. Filter in your app, with no call.
+- "Verified here" is the rows with `verdict` equal to `match`. Filter in your app, with no call. For a cache answer, call it
+  "Matched on file".
+- Open product choice: in the store UI the "Verified here" chip tests the verdict of each entry on its own. The shelf tests
+  the entry that is the face of the card. We have not decided which rule is better.
 
 Limits:
 

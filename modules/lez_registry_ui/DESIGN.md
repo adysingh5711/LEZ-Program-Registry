@@ -366,7 +366,7 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
 1. Registry (`SearchPage`: the store home, the results as cards, the table with `EntryRow`). One search field (`SearchBar`: raised fill, `edgeStrong` border, gold focus
    ring). Under it one wrapping row: "Search in" with a segmented scope control (`SegmentedScope`: Name, Author,
    Tag; a hairline box, the chosen segment filled `raised`, so it is not mistaken for the top navigation), then
-   filter chips (`FilterChip`: Deployer only, With an interface (the row names an IDL CID; whether it can be fetched shows only on the entry), and Verified here only when rows carry a `verdict`; "Matched on file" for a cache answer),
+   filter chips (`FilterChip`: Deployer only, With an interface (the row names an IDL CID; whether it can be fetched shows only on the entry), and Verified here only when rows carry a `verdict`; "Matched on file" for a cache answer. Open product choice: this chip tests each entry's own verdict, while the shelf tests the entry on the face of the card),
    then Clear when a query or filter is on. A chip is 28 px and outlined (hover strengthens the outline, never fills it); on, it takes `text` colour, the `raised` fill
    and a small cross. A hovered scope segment gets a 1 px underline, no fill. Filters work on the loaded rows with no core call. The count line reads "5 entries" or
    "3 of 5 entries" in Table mode, and "3 programs", "3 programs (5 entries)" or "2 of 9 programs" in Cards mode (the home has none: its ledger says
