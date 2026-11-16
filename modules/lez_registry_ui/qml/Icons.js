@@ -68,8 +68,9 @@ function iconSentence(iconStatus) {
 
 // Listing text is the author's, so it is untrusted. It is drawn as PlainText (never markup); this also drops control characters and the
 // characters that reorder text (U+202A to U+202E, U+2066 to U+2069), which the SDK refuses at publish time but a hand-made file may carry.
-// New lines stay; a carriage return becomes one.
+// New lines stay; a carriage return and the Unicode line and paragraph separators become one. The invisible direction marks
+// (U+200E, U+200F, U+061C) go too: they draw nothing and only move the text around them.
 function plain(s) {
     s = s === undefined || s === null ? "" : String(s)
-    return s.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F‪-‮⁦-⁩]/g, "")
+    return s.replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]/g, "")
 }

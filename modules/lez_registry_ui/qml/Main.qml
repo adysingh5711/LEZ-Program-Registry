@@ -36,9 +36,12 @@ Item {
     }
     // Chain text is the author's: every string of a reply loses its control characters and the characters that reorder text
     // (Icons.plain), here, once, so no screen can draw "<i>‮lebal</i>" as "<i></i>label" (seen in Basecamp).
-    function clean(v) {
-        if (typeof v === "string") return Icons.plain(v)
-        if (v && typeof v === "object") for (var k in v) v[k] = clean(v[k])
+    // A one-line field also loses its line breaks: Qt draws a "\n" as a second line even in an elided Text, so an author label
+    // "Bob\nDeployer entry" would print a kind line of its own under "Claim by Bob". Only a description keeps its lines.
+    readonly property var oneLine: ({ name: true, version: true, author_label: true, tags: true, label: true, text: true, commit: true, builder: true, url: true, host: true })
+    function clean(v, line) {
+        if (typeof v === "string") { v = Icons.plain(v); return line ? v.replace(/\n/g, " ") : v }
+        if (v && typeof v === "object") for (var k in v) v[k] = clean(v[k], Array.isArray(v) ? line : oneLine[k] === true)
         return v
     }
 

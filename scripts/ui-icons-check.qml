@@ -209,6 +209,7 @@ Item {
         function test_listing_text_and_sentences() {
             compare(Icons.plain("a\u202Eb\u2066c\u2069d\u0007e\u0000f\r\ng\rh\ti"), "abcdef\ng\nhi")
             compare(Icons.plain("<b>x</b>"), "<b>x</b>"); compare(Icons.plain(undefined), "")
+            compare(Icons.plain("a\u2028b\u2029c\u200Ed\u200Fe\u061Cf"), "a\nb\ncdef")
             compare(Icons.listingSentence("hash-mismatch"), "The listing file does not match the hash on chain. It is not shown.")
             compare(Icons.listingSentence("storage-unavailable"), "The listing file is not available from storage now.")
             compare(Icons.listingSentence("quantum"), "The listing is not shown: this version cannot read it.")

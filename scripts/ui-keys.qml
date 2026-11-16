@@ -440,6 +440,11 @@ Item {
         function test_zzzzzzzzzzab_reply_text_is_cleaned() {
             var r = m.decode(JSON.stringify({ entries: [{ author_label: "<i>‮lebal</i>", tags: ["⁦a⁩", "b\u0007"] }] }))
             compare(r.entries[0].author_label, "<i>lebal</i>"); compare(r.entries[0].tags, ["a", "b"])
+            // a one-line field cannot draw a second line (a fake kind or verdict line); a description keeps its lines
+            r = m.decode(JSON.stringify({ entry: { author_label: "Bob\nDeployer entry", version: "1\u2028Verified match", tags: ["x\ny"], description: "one\ntwo",
+                build: { builder: "b\nc" } }, local_result: { commit: "c\r\nd" } }))
+            compare(r.entry.author_label, "Bob Deployer entry"); compare(r.entry.version, "1 Verified match"); compare(r.entry.tags, ["x y"])
+            compare(r.entry.description, "one\ntwo"); compare(r.entry.build.builder, "b c"); compare(r.local_result.commit, "c d")
             compare(m.decode("error: x"), "error: x")
             // Settings reads the file again on each visit (the CLI may have written it meanwhile)
             var n = win.configReads
