@@ -136,14 +136,14 @@ function rowKey(r) { return str(r.kind) + "|" + str(r.program) + "|" + (r.kind =
 // The cards of a search or a filter. `rows` are the rows that matched, `all` the whole registry as last listed. A program is drawn with its face in
 // the whole registry (its deployer entry), not with whatever row matched: a search for a claim's words must not turn the card into "Claim by ...".
 // `matchOther` is true when the face itself is not among the rows that matched: the card then says so in one line. A program that `all`
-// does not hold (the list was not read yet) keeps the group of the matched rows.
+// does not hold (the list was not read yet) keeps the group of the matched rows, with `unread`: whether it has a deployer entry is not known.
 function withFaces(rows, all) {
     var hit = {}, full = {}
     ;(rows || []).forEach(function (r) { hit[rowKey(r)] = true })
     group(all || []).forEach(function (g) { full[g.program] = g })
     return group(rows).map(function (g) {
         var f = full[g.program]
-        if (!f) return g
+        if (!f) { g.unread = true; return g }
         var o = {}
         for (var k in f) o[k] = f[k]
         o.matchOther = hit[rowKey(f.face)] !== true

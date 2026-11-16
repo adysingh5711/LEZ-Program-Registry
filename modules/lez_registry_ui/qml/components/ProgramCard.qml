@@ -30,7 +30,9 @@ Item {
     readonly property string kindText: group.claimOnly ? "Claim by " + Store.str(face.author_label) : (tight ? "Deployer" : "Deployer entry") + " · " + Store.str(face.author_label)
     readonly property string idText: Store.shortId(group.program)
     // The facts after the short ID: a claim-only program says so (no deployer entry wrote it), then no code on chain, then the other descriptions.
-    readonly property string extra: (group.claimOnly ? ["no deployer entry"] : []).concat(group.noProgram ? ["no program on chain"] : [],
+    // A search result whose program the last full list did not hold (`unread`) does not know whether a deployer entry exists: it says so.
+    readonly property string noDeployer: group.unread === true ? "deployer entry not read" : "no deployer entry"
+    readonly property string extra: (group.claimOnly ? [noDeployer] : []).concat(group.noProgram ? ["no program on chain"] : [],
         group.size > 1 ? ["+" + (group.size - 1) + (group.size === 2 ? " other description" : " other descriptions")] : []).join(", ")
     readonly property string cid: group.claimOnly ? "" : Store.str(face.listing_cid)
     readonly property var icon: { if (!icons || cid === "") return null; icons.version; var l = icons.peek(cid); return l ? l.icon : null }
@@ -42,7 +44,7 @@ Item {
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: Store.str(face.name) + " " + Store.str(face.version) + " by " + Store.str(face.author_label) + ", "
-        + (group.claimOnly ? "claim, no deployer entry" : "deployer entry")
+        + (group.claimOnly ? "claim, " + noDeployer : "deployer entry")
         + (verdictWord !== "" ? ", " + verdictWord + (fromCache ? ", from the local index, not live" : "") : "")
         + (group.noProgram ? ", no program on chain" : "") + (matchOther ? ", found in another description" : "") + (group.size > 1 ? ", " + (group.size - 1) + " other " + (group.size === 2 ? "description" : "descriptions") : "")
         + (selected ? ", open" : "")

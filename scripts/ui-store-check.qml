@@ -124,7 +124,8 @@ TestCase {
         compare(t.claimOnly, true); compare(t.matchOther, false)
         // the registry was not read yet: the matched rows alone make the group, and nothing claims a match elsewhere
         var n = Store.withFaces([all[1]], [])[0]
-        compare(n.claimOnly, true); verify(n.matchOther !== true)
+        compare(n.claimOnly, true); verify(n.matchOther !== true); compare(n.unread, true)   // the card cannot say "no deployer entry"
+        verify(t.unread !== true)
         compare(ids(Store.withFaces(all, all)), ids(Store.group(all)))   // everything matched: the plain groups
     }
     function test_row_sort_newest_name_and_ties() {
