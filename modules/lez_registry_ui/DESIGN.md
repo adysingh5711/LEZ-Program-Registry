@@ -400,7 +400,7 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
    the panel is the results: one card for each program in a wrapping grid (one column of compact cards under 560 px), under "All shelves" and the shelf's
    title and rule when a shelf or tile was chosen. A card's face is its deployer entry, else the newest claim ("Claim by ..."); a search lists the
    programs that have a matching row, and each keeps its face from the whole registry as last listed (`Store.withFaces`), so a search for a claim's words does not
-   turn a deployer's card into "Claim by ...". When the face itself did not match, the card adds one muted line, "Match in another description". Cards open the entry by program ID, as a row does. In the split layout the open
+   turn a deployer's card into "Claim by ...". When the face itself did not match, the card adds one muted line, "Found in another description". Cards open the entry by program ID, as a row does. In the split layout the open
    program's card is the one filled card. Table mode is the list below, unchanged, with the master and detail panes. The Tab order is the search field, the
    scope, the chips, Clear, Refresh, Show as, Sort by (when drawn), then the cards or tiles in reading order; Down from the field moves to the first card or row; a card opens with
    Enter or Space; an old core with no `verdict` key draws no trust mark, no Verified shelf and no verified count. States: loading draws card outlines
@@ -582,7 +582,7 @@ Accessible names and roles of the store parts:
 
 | Part | Role | Name |
 |---|---|---|
-| a program card | button | "{name} {version} by {author}, deployer entry or claim (no deployer entry), the verdict word (and "from the local index, not live"), no program on chain, match in another description, N other descriptions, open" |
+| a program card | button | "{name} {version} by {author}, deployer entry or claim (no deployer entry), the verdict word (and "from the local index, not live"), no program on chain, found in another description, N other descriptions, open" |
 | a shelf | group | "{title}, N programs"; its rule line and cards are read inside it |
 | "See all" | button | "See all N programs under {title}" |
 | a tag tile; the tile group | button; group | "{tag}, N programs"; "By tag, N tags" |

@@ -304,7 +304,7 @@ Item {
         ["results-cards-chips", 900, "", crd(function () { search(""); go("")(); filt(false, true, true) })],   // two chips on: "of" in the count line
         ["results-cards-tag", 900, "", crd(function () { go("")(); tagTile("token")() })],
         ["results-cards-shelf", 900, "", crd(function () { go("")(); shelf("source")() })],
-        ["results-cards-claim", 900, "", crd(function () { search("tp"); go("")() })],      // a search that only Carol's claim matches: the card keeps its deployer entry, with "Match in another description"
+        ["results-cards-claim", 900, "", crd(function () { search("tp"); go("")() })],      // a search that only Carol's claim matches: the card keeps its deployer entry, with "Found in another description"
         ["results-cards-sort-name", 900, "", crd(function () { search(""); go("")(); filt(false, true, false); pg().sort = "name" })],   // Sort by: Name A to Z (a chip is on, so these are results, not the home)
         ["results-table-sort-name", 900, "", tbl(function () { search("counter"); go("")(); pg().sort = "name" })],
         ["results-cards-cache", 1500, "", crd(function () { search("cache"); go("")() })],

@@ -44,7 +44,7 @@ Item {
     Accessible.name: Store.str(face.name) + " " + Store.str(face.version) + " by " + Store.str(face.author_label) + ", "
         + (group.claimOnly ? "claim, no deployer entry" : "deployer entry")
         + (verdictWord !== "" ? ", " + verdictWord + (fromCache ? ", from the local index, not live" : "") : "")
-        + (group.noProgram ? ", no program on chain" : "") + (matchOther ? ", match in another description" : "") + (group.size > 1 ? ", " + (group.size - 1) + " other " + (group.size === 2 ? "description" : "descriptions") : "")
+        + (group.noProgram ? ", no program on chain" : "") + (matchOther ? ", found in another description" : "") + (group.size > 1 ? ", " + (group.size - 1) + " other " + (group.size === 2 ? "description" : "descriptions") : "")
         + (selected ? ", open" : "")
     Accessible.onPressAction: activated(group.program)
     Keys.onReturnPressed: activated(group.program)
@@ -145,7 +145,7 @@ Item {
             visible: c.matchOther
             y: c.compact ? line1.height + 2 + 16 + 2 + 16 + 2 + (c.extra !== "" ? 18 : 0) : line1.height + 2 + blurb.height + 2 + 20 + 2
             width: parent.width
-            text: "Match in another description"
+            text: "Found in another description"
             elide: Text.ElideRight
             color: theme.textMuted
             font.pixelSize: theme.sizeSmall
