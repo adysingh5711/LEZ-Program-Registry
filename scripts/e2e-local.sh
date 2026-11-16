@@ -319,3 +319,137 @@ assert_match "IDL reported unresolvable" '^idl +unresolvable \(storage ' "$S"
 XDG_CACHE_HOME=$E2E/module-cache scripts/storage-local.sh start >/dev/null
 assert_eq "storage node" running "$(scripts/storage-local.sh status)"
 assert_eq "IDL served again after the restart" available "$("$CLI" --json show "$REGP" | j "d['idl']['status']")"
+
+# The listing steps come last: the list-count assertions above stay valid, and the storage node is up again.
+# AUTHOR (genesis-funded) pays every send here, so the fee-reserve lesson does not apply.
+step "the registry lists itself with an icon: apply, listing get, Core Module getListing" 1,10,12,16,17 "The registry's own entry gets a 128 x 128 icon, a text and a link on Logos Storage. CLI and Core Module read it back, checked against the hash on chain."
+LD=$E2E/listing; mkdir -p "$LD"
+# A minimal PNG written with zlib only: a 128 x 128 diagonal gradient (and two bad ones for the refusals below).
+python3 - "$LD" <<'PY'
+import struct, sys, zlib
+def chunk(t, d):
+    c = struct.pack('>I', len(d)) + t + d
+    return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+def png(path, w, h):
+    raw = b''.join(b'\x00' + b''.join(bytes([(x * 2) & 255, (y * 2) & 255, ((x + y) * 3) & 255]) for x in range(w)) for y in range(h))
+    open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+                           + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+d = sys.argv[1]
+png(d + '/icon.png', 128, 128)
+png(d + '/oversize.png', 300, 300)
+open(d + '/truncated.png', 'wb').write(open(d + '/icon.png', 'rb').read()[:60])
+PY
+printf 'icon = "%s/%s.png"\ndescription_text = "The registry, listed in itself."\n[[link]]\nlabel = "Docs"\nurl = "https://example.org/docs"\n' "$LD" icon > "$LD/listing.toml"
+"$CLI" listing check "$LD/listing.toml" | grep -q '^icon  *128 x 128 px' || bad "listing check should accept the 128 px icon"
+# apply: the manifest repeats what register wrote, so the only change is the listing.
+cat > "$LD/lez-registry.toml" <<TOML
+program = "$REGP"
+kind = "deployer"
+name = "lez-registry-e2e"
+version = "0.1.0"
+author_label = "e2e"
+description = "the registry's own entry"
+tags = ["registry"]
+idl = "$REPO/idl/registry.json"
+source_url = "https://example.invalid/registry"
+commit = "$(git rev-parse HEAD)"
+source_archive = "$ACID"
+source_sha256 = "$ASHA"
+[build]
+builder = "$BUILDER_TAG"
+manifest_path = "${GUEST[1]}"
+bin = "registry"
+features = ""
+[listing]
+icon = "$LD/icon.png"
+description_text = "The registry, listed in itself."
+[[listing.link]]
+label = "Docs"
+url = "https://example.org/docs"
+TOML
+"$CLI" apply -f "$LD/lez-registry.toml" --author "$AUTHOR" --dry-run | tee "$LD/dry.txt"
+assert_match "dry run plans only the listing" '^update: .*\(listing\)' "$(cat "$LD/dry.txt")"
+OUT=$("$CLI" --json apply -f "$LD/lez-registry.toml" --author "$AUTHOR" | tail -1); echo "$OUT"
+assert_eq "apply effect" applied "$(echo "$OUT" | j "d['effect']")"
+assert_match "second apply" '^up to date' "$("$CLI" apply -f "$LD/lez-registry.toml" --author "$AUTHOR")"
+S=$("$CLI" --json show "$REGP")
+# the CLI shows the pointer as a "listing": {cid, sha256} object (null without a listing)
+LCID=$(echo "$S" | j "d['listing']['cid']"); LSHA=$(echo "$S" | j "d['listing']['sha256']")
+assert_eq "show --json carries listing_sha256 (64 hex)" 64 "${#LSHA}"
+[ -n "$LCID" ] || bad "show --json has no listing.cid"
+echo "listing cid $LCID sha256 $LSHA"
+G=$("$CLI" --json listing get "$REGP"); echo "$G" | cut -c1-400
+assert_eq "listing get --json" "available True ok 128" "$(echo "$G" | j "d['status']+' '+str(d['verified'])+' '+d['icon']['status']+' '+str(d['icon']['side'])")"
+assert_eq "listing get description" "The registry, listed in itself." "$(echo "$G" | j "d['description']")"
+# Refusals happen before any chain write: the revision must not move.
+REV=$("$CLI" --json show "$REGP" | j "d['revision']")
+for BAD in oversize truncated; do
+  printf 'icon = "%s/%s.png"\n' "$LD" "$BAD" > "$LD/$BAD.toml"
+  assert_fails "listing check refuses the $BAD icon" "$CLI" listing check "$LD/$BAD.toml"
+  assert_match "problem named" '^problem: ' "$E2E_OUT"
+  assert_fails "update refuses the $BAD icon" "$CLI" update --program "$REGP" --author "$AUTHOR" --listing "$LD/$BAD.toml"
+done
+assert_eq "revision unchanged after the refused icons" "$REV" "$("$CLI" --json show "$REGP" | j "d['revision']")"
+# The Core Module: getListing answers from the pointer of a row; pixels are decoded and capped by `size`.
+CORE=
+if [ -n "${LGX:-}" ]; then
+  "$LOGOSCTL" package install --file "$LGX" -y >/dev/null
+  "$LOGOSCTL" module load lez_registry | grep -q '"status":"ok"' || bad "lez_registry did not load in the daemon"
+  CORE=1
+  mcall() { "$LOGOSCTL" call lez_registry "$@" | j "d['result']"; }
+  mcall setConfig "{\"sequencer_url\":\"http://127.0.0.1:3040\",\"registry_id\":\"$REGP\"}" >/dev/null
+  row() { mcall listEntries '{}' | j "[e for e in d['entries'] if e['program']=='$REGP'][0]['$1']"; }
+  assert_eq "row listing_cid" "$LCID" "$(row listing_cid)"
+  assert_eq "icon_cached before any fetch" False "$(row icon_cached)"
+  rm -rf "$E2E/module-cache/lez-registry/blobs"
+  L=$(mcall getListing "{\"cid\":\"$LCID\",\"sha256\":\"$LSHA\"}"); echo "$L" | cut -c1-200
+  assert_eq "getListing status, icon status, side" "available ok 128 128" \
+    "$(echo "$L" | j "d['listing']['status']+' '+d['listing']['icon_status']+' '+str(d['listing']['icon']['w'])+' '+str(d['listing']['icon']['h'])")"
+  # 128 x 128 x 4 bytes of RGBA, base64 with padding
+  assert_eq "rgba base64 length" 87384 "$(echo "$L" | j "len(d['listing']['icon']['rgba'])")"
+  assert_eq "getListing description and link" "The registry, listed in itself. example.org" \
+    "$(echo "$L" | j "d['listing']['description']+' '+d['listing']['links'][0]['host']")"
+  L=$(mcall getListing "{\"cid\":\"$LCID\",\"sha256\":\"$LSHA\",\"size\":64}")
+  assert_eq "size 64 gives 64 x 64" "64 64 21848" "$(echo "$L" | j "str(d['listing']['icon']['w'])+' '+str(d['listing']['icon']['h'])+' '+str(len(d['listing']['icon']['rgba']))")"
+  assert_eq "icon_cached true after the fetch" True "$(row icon_cached)"
+  assert_eq "resolveProgram row carries the pointer" "$LCID" "$(mcall resolveProgram "{\"program\":\"$REGP\"}" | j "d['entry']['listing_cid']")"
+  "$LOGOSCTL" module unload lez_registry >/dev/null || true
+  "$LOGOSCTL" package remove lez_registry -y >/dev/null 2>&1 || true
+fi
+if [ -z "$CORE" ]; then skip "no nix and no E2E_MODULE_LGX: the Core Module half of this step did not run"; fi
+
+step "a listing pointer that no node holds: the entry still lists and resolves" 18,12,16,11 "The author points F at a listing that is nowhere on storage: the listing reads as unavailable with a fixed sentence, and every other part of the entry is intact."
+DEAD_CID=zDvZRwzkMissingMissingMissingMissingMissingMiss1; DEAD_SHA=$(printf 'ab%.0s' $(seq 32))
+BEFORE=$("$CLI" --json show "$P" | j "d['name']+' '+d['version']+' '+d['author']+' '+d['idl']['status']")
+OUT=$("$CLI" --json update --program "$P" --author "$AUTHOR" --listing-cid "$DEAD_CID" --listing-sha256 "$DEAD_SHA")
+assert_eq "update effect (dead pointer)" applied "$(echo "$OUT" | j "d['effect']")"
+S=$("$CLI" --json show "$P")
+assert_eq "show --json: pointer set, metadata intact" "$DEAD_CID $BEFORE" "$(echo "$S" | j "d['listing']['cid']+' '+d['name']+' '+d['version']+' '+d['author']+' '+d['idl']['status']")"
+RC=0; T=$("$CLI" show "$P" 2>&1) || RC=$?
+assert_eq "show exit code" 0 "$RC"
+assert_match "show prints the entry" "^$FNAME " "$T"
+RC=0; G=$("$CLI" --json listing get "$P" 2>&1) || RC=$?; echo "$G"
+assert_eq "listing get exits 1" 1 "$RC"
+assert_match "listing get status is a failure word with a sentence" '"status":"(not-found|storage-unavailable)"' "$G"
+assert_match "fixed sentence" '"reason":"The listing file (was not found on storage|is not available from storage now)\."' "$G"
+assert_eq "list still has the entry" 1 "$("$CLI" --json list | j "sum(1 for e in d['entries'] if e['program']=='$P' and e['kind']=='deployer')")"
+if [ -n "${LGX:-}" ]; then
+  "$LOGOSCTL" package install --file "$LGX" -y >/dev/null
+  "$LOGOSCTL" module load lez_registry | grep -q '"status":"ok"' || bad "lez_registry did not load in the daemon"
+  CORE=1
+  mcall() { "$LOGOSCTL" call lez_registry "$@" | j "d['result']"; }
+  mcall setConfig "{\"sequencer_url\":\"http://127.0.0.1:3040\",\"registry_id\":\"$REGP\"}" >/dev/null
+  L=$(mcall getListing "{\"cid\":\"$DEAD_CID\",\"sha256\":\"$DEAD_SHA\"}"); echo "$L" | cut -c1-300
+  assert_match "module getListing status" '^(not-found|storage-unavailable)$' "$(echo "$L" | j "d['listing']['status']")"
+  assert_match "module getListing fixed sentence" '^The listing file (was not found on storage|is not available from storage now)\.$' "$(echo "$L" | j "d['listing']['reason']")"
+  assert_eq "no icon pixels for a dead pointer" None "$(echo "$L" | j "d['listing']['icon']")"
+  R=$(mcall resolveProgram "{\"program\":\"$P\"}")
+  assert_eq "module resolveProgram still works" "$FNAME deployer $DEAD_CID" "$(echo "$R" | j "d['entry']['name']+' '+d['kind']+' '+d['entry']['listing_cid']")"
+  assert_eq "module row icon_cached stays false" False "$(mcall listEntries '{}' | j "[e for e in d['entries'] if e['program']=='$P' and e['kind']=='deployer'][0]['icon_cached']")"
+  "$LOGOSCTL" module unload lez_registry >/dev/null || true
+  "$LOGOSCTL" package remove lez_registry -y >/dev/null 2>&1 || true
+fi
+# update --no-listing takes the pointer off again
+"$CLI" update --program "$P" --author "$AUTHOR" --no-listing >/dev/null
+assert_eq "pointer cleared" None "$("$CLI" --json show "$P" | j "d['listing']")"
+if [ -z "${LGX:-}" ]; then skip "no nix and no E2E_MODULE_LGX: the Core Module half of this step did not run"; fi
