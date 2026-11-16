@@ -40,11 +40,12 @@ Item {
     property var marks: []
     property var listAsks: []
     property int listCalls: 0
+    property int configReads: 0
     function mock(method, args, done) {
         if (method === "listEntries" || method === "searchEntries") listCalls++
         // Carol's entry has its own record: a mismatch. Never the deployer's match.
         if (method === "localMark") { if (tpFail || args.author === undefined) done(tpFail ? "error: unknown method `localMark`" : { mark: null, verdict: "match", result: null }); else done({ mark: null, verdict: "mismatch", result: null }); win.marks.push(args); return }
-        if (method === "getConfig" || method === "setConfig") { done({ config: { sequencer_url: "http://x", storage_ctl: null, storage_ctl_dir: null, registry_id: "r", allow_git: false, allow_crates_io: true, allow_image_pull: false, trusted_publishers: [] }, config_path: "/x" }); return }
+        if (method === "getConfig" || method === "setConfig") { if (method === "getConfig") win.configReads++; done({ config: { sequencer_url: "http://x", storage_ctl: null, storage_ctl_dir: null, registry_id: "r", allow_git: false, allow_crates_io: true, allow_image_pull: false, trusted_publishers: [] }, config_path: "/x" }); return }
         if (method === "resolveProgram" && args.program === "tponly") { done({ registered: false, entry: null, kind: null, freshness: "unknown", third_party_count: 2, header_immutable: true, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "unknown", verified: false } }); return }
         if (method === "getListing") { win.listAsks.push(args.cid); done(win.noListing ? "error: unknown method `getListing`" : listing(args.cid)); return }
         if (method === "resolveProgram") { done(reply()); return }
@@ -412,6 +413,39 @@ Item {
             verify(sp.visible); verify(!ep.showBack); compare(ep.width, 1400 - Math.round(1400 * 0.4) - 1); verify(!ep.wide)
             win.width = 1500; wait(100); verify(ep.wide)
             m.selected = ""; sp.mode = "cards"; win.width = 700; wait(100)
+        }
+        // Basecamp run: a tab picked below the fold kept the page where it was. A short tab used to shrink the page for a frame and throw it back to the top.
+        function test_zzzzzzzzzzaa_tab_keeps_scroll() {
+            var ep = find(m, function (c) { return c.viewing !== undefined && c.showBack !== undefined })
+            m.selected = ""; wait(50); win.listCid = ""; m.selected = "p0"; wait(600)
+            var bar = find(ep, function (c) { return c.model !== undefined && c.current !== undefined && c.go !== undefined })
+            var scroll = find(ep, function (c) { return c.contentY !== undefined && c.flicking !== undefined })
+            var y = bar.mapToItem(scroll.contentItem, 0, 0).y - 40
+            verify(y > 0); scroll.contentY = y; wait(50)
+            var tab = find(bar, function (c) { return c.label === "Versions" })
+            mouseClick(tab); wait(200)
+            compare(ep.tab, "versions")
+            compare(Math.round(bar.mapToItem(scroll, 0, 0).y), 40)   // the bar has not moved
+            m.selected = ""; wait(50)
+            // Basecamp run: Esc did nothing on an entry opened from a card (the card hid and took the focus with it)
+            var sp = find(m, function (c) { return c.deployerOnly !== undefined })
+            sp.mode = "cards"; sp.clearAll(); wait(700)
+            var card = find(sp, function (c) { return c.group !== undefined && c.visible })
+            mouseClick(card); wait(600)
+            compare(m.selected, card.group.program)
+            keyClick(Qt.Key_Escape); wait(100)
+            compare(m.selected, "")
+        }
+        // Basecamp run: a reordering character in an author label turned "<i>‮lebal</i>" into "<i></i>label". Every reply string is cleaned once.
+        function test_zzzzzzzzzzab_reply_text_is_cleaned() {
+            var r = m.decode(JSON.stringify({ entries: [{ author_label: "<i>‮lebal</i>", tags: ["⁦a⁩", "b\u0007"] }] }))
+            compare(r.entries[0].author_label, "<i>lebal</i>"); compare(r.entries[0].tags, ["a", "b"])
+            compare(m.decode("error: x"), "error: x")
+            // Settings reads the file again on each visit (the CLI may have written it meanwhile)
+            var n = win.configReads
+            m.view = "settings"; wait(50); m.view = "registry"; m.view = "settings"; wait(50)
+            compare(win.configReads, n + 2)
+            m.view = "registry"
         }
         // Focus: a mouse press leaves no ring, a key press shows it; the item that was pressed and goes away hands the focus on, never drops it.
         function test_zzzzzzzzzzb_focus_ring_after_keys_only() {

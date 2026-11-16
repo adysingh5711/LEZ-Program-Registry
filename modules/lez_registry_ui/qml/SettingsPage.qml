@@ -60,6 +60,9 @@ Item {
         adder.text = ""
     }
     Component.onCompleted: load()
+    // The file can change while the app runs (the CLI writes it too): read it again on every visit, unless there are unsaved edits.
+    // Seen in Basecamp: a form read before the file existed showed "Not set" while the registry view read the live chain.
+    onVisibleChanged: if (visible && !dirty) load()
     Timer { id: clear; interval: 2000; onTriggered: p.saved = "" }
 
     Rectangle { anchors.fill: parent; color: theme.panel }

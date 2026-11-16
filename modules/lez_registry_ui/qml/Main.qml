@@ -3,6 +3,7 @@
 // switched from the header.
 import QtQuick
 import "components"
+import "Icons.js" as Icons
 
 Item {
     id: root
@@ -16,7 +17,7 @@ Item {
         // qmllint disable unqualified
         // `logos` is injected by the C++ host at runtime; it has no static QML type.
         var wire = [JSON.stringify(args || {})]
-        if (mock) mock(method, args || {}, done)
+        if (mock) mock(method, args || {}, function (r) { done(clean(r)) })
         else if (typeof logos === "undefined" || !logos.callModule)
             done("error: no logos bridge (run inside Basecamp or logos-standalone-app)")
         else if (logos.callModuleAsync)
@@ -31,6 +32,13 @@ Item {
         try { v = JSON.parse(v) } catch (e) {}
         if (typeof v === "string") { try { v = JSON.parse(v) } catch (e) {} }
         if (v && typeof v.error === "string") return "error: " + v.error + (v.message ? ": " + v.message : "")
+        return clean(v)
+    }
+    // Chain text is the author's: every string of a reply loses its control characters and the characters that reorder text
+    // (Icons.plain), here, once, so no screen can draw "<i>‮lebal</i>" as "<i></i>label" (seen in Basecamp).
+    function clean(v) {
+        if (typeof v === "string") return Icons.plain(v)
+        if (v && typeof v === "object") for (var k in v) v[k] = clean(v[k])
         return v
     }
 
@@ -52,11 +60,19 @@ Item {
     // pointer press just caused. Other keys that no item accepts (arrows, "/", Esc) reach this handler.
     Keys.onPressed: function (ev) { theme.keyNav = true; ev.accepted = false }
     PointHandler { acceptedButtons: Qt.AllButtons; onActiveChanged: { theme.keyNav = false; pointerRecent.restart() } }
+    property Item focusSeen: null
     Timer { id: pointerRecent; interval: 250 }   // a click moves focus on its release (TapHandler): within this time a focus change is the pointer's
     Connections {
         target: root.Window.window
         ignoreUnknownSignals: true
-        function onActiveFocusItemChanged() { if (!pointerRecent.running) theme.keyNav = true }
+        // The window losing and getting back the focus (another app in front, then this one again) is no keyboard use: the focus
+        // goes to null and back to the same item. Only a move to another item counts (seen in Basecamp: a ring after an app switch).
+        function onActiveFocusItemChanged() {
+            var it = root.Window.window.activeFocusItem
+            if (it === null || it === focusSeen) return
+            focusSeen = it
+            if (!pointerRecent.running) theme.keyNav = true
+        }
     }
 
     Rectangle { anchors.fill: parent; color: theme.page }
@@ -82,7 +98,8 @@ Item {
         visible: root.registry && (root.selected === "" || root.sideBySide)   // hidden, not destroyed, while a card's entry is open: Back finds the page as it was
         anchors { left: parent.left; top: header.bottom; bottom: parent.bottom }
         width: root.sideBySide ? Math.round(parent.width * 0.4) : parent.width
-        onOpened: function (program) { root.selected = program }
+        // The entry replaces the cards: it takes the focus the hidden card drops, so Esc and Tab work there (seen in Basecamp: Esc did nothing).
+        onOpened: function (program) { root.selected = program; if (!root.sideBySide) detail.forceActiveFocus() }
         onOpenSettings: root.view = "settings"
     }
     Rectangle { visible: root.sideBySide; x: search.width; y: header.height; width: 1; height: parent.height - header.height; color: theme.edge }

@@ -24,6 +24,7 @@ Item {
 
     // Tabs (from theme.compactWidth) or collapsible sections (under it). `tab` is the open tab; `openSections` the expanded sections.
     property string tab: "overview"
+    onTabChanged: scroll.floor = scroll.contentY + scroll.height
     property var openSections: ({ overview: true })
     readonly property bool stacked: width < theme.compactWidth
     readonly property bool wide: width >= theme.factsWidth
@@ -144,6 +145,7 @@ Item {
         tab = "overview"
         openSections = { overview: true }
         error = ""
+        scroll.floor = 0
         scroll.contentY = 0
         if (program === "") return
         var mine = ++seq
@@ -233,7 +235,11 @@ Item {
         visible: p.entry !== null
         anchors { fill: parent; topMargin: p.showBack ? backBtn.height + theme.s2 : 0 }
         contentWidth: width
-        contentHeight: body.height + 2 * theme.s6
+        // A short tab picked below the fold clamped the page back to the top (seen in Basecamp): a tab change keeps the page at least as
+        // long as what was in view, until the next scroll.
+        property real floor: 0
+        contentHeight: Math.max(body.height + 2 * theme.s6, floor)
+        onMovementStarted: floor = 0
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
