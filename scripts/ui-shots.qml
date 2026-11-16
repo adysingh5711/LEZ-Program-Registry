@@ -36,10 +36,24 @@ Item {
     // storage does not have the file, one hash mismatch, one with the storage node down, one whose icon fails but whose text stays,
     // one second icon. Other programs name no listing. The answers are in `listings`.
     readonly property var pointers: ({ "7Xb9kQe2mWvRt4Yp8LdN3sHcZu5JfGaVxTq6BkMr1ZkA": "cid-gradient", "3RcDf8LmQw2YtHn6VxKp9ZsBe4JaGuTq5MrNb7WkXvEh": "cid-not-found",
-        "v-quantum": "cid-hash-mismatch", "v-mismatch": "cid-down", "v-match": "cid-icon-fails", "v-stale": "cid-checker" })
+        "v-quantum": "cid-hash-mismatch", "v-mismatch": "cid-down", "v-match": "cid-icon-fails", "v-stale": "cid-checker",
+        "plain": "cid-text", "hostile": "cid-hostile" })
+    // The detail page shows the description (line breaks kept), the links (label, host, address) and the number of screenshots. "cid-gradient" has all
+    // of them; "cid-text" is text only; "cid-hostile" carries markup, a reordering character and an unbroken run: it must draw as plain text.
     function listing(cid, size) {
         var L = { status: "available", reason: null, icon: null, icon_status: "none", icon_reason: null, description: "A description from the author's listing.", links: [], screenshots: 0, cached: false }
-        if (cid === "cid-gradient") { L.icon = Fx.icon("gradient", size); L.icon_status = "ok"; L.cached = true }
+        if (cid === "cid-gradient") {
+            L.icon = Fx.icon("gradient", size); L.icon_status = "ok"; L.cached = true
+            L.description = "A counter you can read and write from any program.\nIt keeps one number per account.\n\nBuilt for the LEZ examples."
+            L.links = [{ label: "Documentation", url: "https://example.org/lez/counter/docs", host: "example.org" },
+                { label: "Source", url: "https://git.example.org/lez/counter?ref=main&path=program/src/very/long/path/without/breaks/that/keeps/going", host: "git.example.org" }]
+            L.screenshots = 2
+        }
+        else if (cid === "cid-text") { L.description = "Text only. No icon, no links." }
+        else if (cid === "cid-hostile") {
+            L.description = "<h1>Not a heading</h1> <img src='http://127.0.0.1:9/x.png'/> abc\u202Edef\u2066ghi\u2069 " + "unbroken".repeat(30) + "\nsecond line"
+            L.links = [{ label: "<b>Docs</b>\u202E", url: "https://example.org/" + "a".repeat(120), host: "example.org" }]
+        }
         else if (cid === "cid-checker" || cid === "cid-tp") { L.icon = Fx.icon("checker", size); L.icon_status = "ok" }
         else if (cid === "cid-icon-fails") { L.icon_status = "invalid"; L.icon_reason = "The icon is not a PNG that this version reads." }
         else if (cid === "cid-not-found") { L.status = "not-found"; L.reason = "storage has no such content"; L.description = "" }
@@ -118,6 +132,7 @@ Item {
             var v = old ? (args.program === "v-oldcore" ? "match" : "unverified") : args.program === "hostile" ? "match" : verdictOf(args.program)
             var good = v !== "unverified" && args.program !== "hostile" || args.program === "v-unverified"   // good: the IDL is available
             var e = entry("deployer", args.program, meta(args.program)[0], meta(args.program)[1])
+            if (pointers[args.program]) { e.listing_cid = pointers[args.program]; e.listing_sha256 = hex64 }
             var fresh = v === "stale" || args.program === "stale" ? "stale" : args.program === "cached" ? "unknown" : "fresh"
             var idl = args.program === "idl-hash" ? { status: "hash-mismatch", reason: "content does not match the on-chain SHA-256" } : args.program === "hostile" ? { status: "available", idl: hostileIdl } : good || args.program === "plain" ? { status: "available", idl: idlDoc } : args.program === "stale" ? { status: "unresolvable", reason: "storage node has no such content" } : { status: "parse-error", reason: "expected value at line 1 column 1" }
             if (args.program === "hostile") {   // untrusted chain text: markup, a very long name, no spaces
@@ -145,6 +160,8 @@ Item {
             if (args.program === "tponly-bad") { done("error: sequencer unreachable: connection refused"); return }
             var tps = [entry("third-party", args.program, tpName(args.program), "Carol")]
             tps[0].idl_cid = args.program === pB ? "" : tps[0].idl_cid
+            tps[0].listing_cid = "cid-tp"; tps[0].listing_sha256 = hex64   // Carol's own icon: drawn at 40 px in her row and on her own page, never as the program's face
+            if (args.program !== "v-stale") { var dv = entry("third-party", args.program, meta(args.program)[0], "Dave"); dv.author = "5HdTq9WkXvEhRcDf8LmQw2YtHn6VxKp3ZsBe4JaGuTqM"; dv.registered_at_ms = 1759000000000; dv.version = "1.1.0"; dv.tags = ["example"]; tps.push(dv) }   // same name and image, other version and tags: "differs" says which
             if (args.program === "tponly") tps.push(entry("third-party", args.program, "counter docs", "Dave"))
             done({ count: tps.length, entries: tps })
         }
@@ -199,7 +216,9 @@ Item {
     function fresh(on) { return function () { cfgFresh = on; go("", "settings")(); settings().load() } }
     function typeInto(name, text) { var t = find(view, function (c) { return c.name === name && c.placeholder !== undefined }); if (t) t.text = text }
     function third(sel) { return function () { go(sel)(); opener.restart() } }
-    function go(sel, v) { return function () { view.view = v || "registry"; view.selected = sel } }
+    function ep() { return find(view, function (c) { return c.viewing !== undefined && c.showBack !== undefined && c.showTab !== undefined }) }
+    function go(sel, v) { return function () { view.view = v || "registry"; view.selected = sel; var e = ep(); if (e) { e.openSections = {}; e.showTab("overview") } } }
+    function tab(sel, id) { return function () { go(sel)(); ep().showTab(id) } }   // the entry of `sel` with one tab open (an expanded section when stacked)
     // The registry page, and its two modes. `tbl(f)` and `crd(f)` run f in the Table or the Cards mode with the default list (homeMode ""),
     // then reload it, so a step never shows the rows of the one before. `home(m)` is the store home in the state `m`.
     function pg() { return find(view, function (c) { return c.refreshing !== undefined && c.deployerOnly !== undefined }) }
@@ -297,7 +316,14 @@ Item {
         ["entry-third-party-old-core", mtall, "", third("tp-oldcore")],
         ["settings-fresh", 1500, "", fresh(true)],
         ["settings-dirty", 1500, "", function () { fresh(false)(); typeInto("Sequencer URL", "http://127.0.0.1:3041") }],
-        ["entry-long-id", mtall, "", go(pA)],   // a real 44-char program ID: verify command and ID fields break evenly
+        ["entry-long-id", mtall, "", go(pA)],   // a real 44-char program ID: the verify command and the ID fields break evenly. Icon, listing text and links
+        ["entry-wide", mtall, "", crd(function () { go(pA)() })],   // Cards mode: the detail has the whole width, so from a 1000 px window the facts column sits beside the tabs
+        ["entry-wide-claim", mtall, "", crd(function () { go("v-match")(); opener.restart() })],   // the same, with Carol's entry open
+        ["entry-text-only", mtall, "", go("plain")],             // a listing with text and no icon: the mark, the text
+        ["entry-listing-down", mtall, "", go("v-mismatch")],     // the storage node does not answer: one fixed sentence, the plate is as before
+        ["entry-listing-mismatch", mtall, "", go("v-quantum")],  // hash mismatch: "not shown"
+        ["entry-tab-interface", mtall, "", tab(pA, "interface")],
+        ["entry-tab-source", mtall, "", tab(pA, "source")],
         ["list-error", 900, "", tbl(function () { search("boom"); go("")() })],
         ["list-loading", 900, "", tbl(function () { search("slowlist"); go("")() })],   // after list-error: that left no rows, so placeholders stand in
         ["entry-loading", 900, "", go("slow")],

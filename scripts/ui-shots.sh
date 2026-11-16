@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Offscreen render of modules/lez_registry_ui/qml/Main.qml against a mocked core: every screen and state at 1280 px
-# (wide) and 800 px (narrow), plus the list and the six trust verdicts at 360, 560, 720 and 1000 px (w360 ... w1000;
-# 360 only has to not break), plus the program card and the shelf at 360, 560 and 1000 (cards). Prints QML warnings and exits non-zero on any. All PNGs go to the out dir; the seven
+# (wide) and 800 px (narrow), plus the list and the six trust verdicts at 360, 560, 720, 1000 and 1700 px (w360 ... w1700; 360 only has to not break; the facts
+# column of the entry page needs a 1000 px pane, so a 1700 px window), plus the program card and the shelf at 360, 560 and 1000 (cards). Prints QML warnings and exits non-zero on any. All PNGs go to the out dir; the seven
 # README shots (wide) are also written to docs/screenshots/.
 #   Also runs examples/qml-resolve/check.qml (the docs/integrate.md sample) and examples/integration-module/check.qml.
 #   scripts/ui-shots.sh [out dir]      default: $TMPDIR/lez-ui-shots
@@ -11,7 +11,7 @@ out="${1:-${TMPDIR:-/tmp}/lez-ui-shots}"; docs="$here/../docs/screenshots"; mkdi
 pkgs=github:NixOS/nixpkgs/e9f00bd893984bc8ce46c895c3bf7cac95331127   # the Qt 6.9.2 the module builder uses
 { read -r qd; read -r qb; read -r qs; } < <(nix build --accept-flake-config --no-link --print-out-paths "$pkgs#qt6.qtdeclarative" "$pkgs#qt6.qtbase" "$pkgs#qt6.qtsvg")
 fail=0
-for w in 1280:wide 800:narrow 360:w360 560:w560 720:w720 1000:w1000; do
+for w in 1280:wide 800:narrow 360:w360 560:w560 720:w720 1000:w1000 1700:w1700; do
   mode=full; case "${w##*:}" in w[0-9]*) mode=matrix;; esac
   QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=false;qt.text.*=false" \
   QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" QML_IMPORT_PATH="$qd/lib/qt-6/qml" \

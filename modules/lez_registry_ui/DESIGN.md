@@ -391,7 +391,11 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
 2. Entry detail (`EntryPage`). Top to bottom:
    - Back to list (when the list and detail do not sit side by side).
    - In a third-party view only, a banner (see the third-party rule below).
-   - The name (h1, lining figures) and version (data face), the description (at most 640 px wide) and a muted tags line.
+   - The identity block: the icon at 72 px (the author's icon from the entry's listing, else the program mark), then the name (h1,
+     lining figures) and version (data face), the kind badge with the author label ("Claim by ..." in a third-party view), the short
+     program ID with a copy icon, and, when an author icon is shown, the 20 px program mark beside the ID and the caption "Icon supplied by
+     the author of this entry." The icon never stands without the author label and the kind word beside it, and never changes a trust state.
+     A third-party entry's own icon is drawn at 40 px beside "Claim by ..."; the big tile stays the program mark.
    - The trust plate (`TrustPlate`), first and above the fold even at a 600 px window height. A plain panel
      with a 1 px `edgeStrong` border and no shadow. Inside it: the verdict block (`TrustLabel`: the seal on a lattice
      band, the title in the state colour, the sentence); a rule; "Described by" (author, kind badge, one sentence on
@@ -403,10 +407,18 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
      ends "This is as of the local index, 2 h old. The chain was not read now."; "Interface" (IDL
      badge); a rule; the `lez-registry verify <program>` command block with a copy button; one line on what
      verification proves and does not prove.
-   - Sections, each opened by an ornament rule and an h2 title (`SectionTitle`): Interface (IDL), Source and build,
-     Registration details, Other descriptions (with a count in the data face). Fields (`Field`) show chain values in
-     the data face. IDs, hashes, the repository, the commit and CIDs have a copy icon (`CopyIconButton`).
-   - Other descriptions are rows; each opens that third-party entry. Esc returns to the deployer's entry.
+   - Below the plate: the actions, "Copy program ID" (the one gold button; the plate's command block is outlined) and "Verify here"
+     (opens Source and build at the same `lez-registry verify` command; nothing is run), then the tabs (`DetailTabs`, `TabPane`):
+     Overview, Interface (IDL), Source and build, Versions and Registrations (with a count). Arrow keys, Home and End move
+     between tabs. Under 560 px the tabs become collapsible sections (a serif title and a chevron; Overview open), because
+     tabs do not fit 360 px and horizontal scroll is banned. From a pane width of 1000 px the identifiers (program ID, image ID,
+     author account, loader header, registered, updated: `FactsPanel`) sit in a 264 px column beside the tabs; below that they end the Overview.
+   - Overview: the description on chain, then the listing when the entry names one: the author's text (plain text, line breaks kept;
+     control and reordering characters dropped), the links (label and host, the full address in the data face, a copy icon; a link
+     is never opened from here, because the host sandbox gives a UI module no safe way to open an external URL) and the number of
+     screenshots (counted, not drawn). A listing that cannot be used is one fixed sentence ("The listing file is not available from
+     storage now."); a failed icon is "The icon is not shown: ..." and the text stays; no pointer is "No listing." None of it blocks the
+     page or touches the plate. Then the tags as quiet chips and the honest facts (IDL present or not, source archived or not, repository, commit).
 3. IDL panel (`IdlPanel`). Available: an instruction list (name and arguments, at most 8 rows, then "N more in the IDL
    below"), then "Show the full IDL" or "Show less" and a copy icon for the JSON. The JSON is in a `raised` block,
    data face, collapsed at 320 px. Names and types are shown only if they are plain identifiers; anything else is
@@ -489,6 +501,9 @@ All in `qml/components/`; each takes `required property QtObject theme`.
 | `FilterChip` | a toggle filter: a word and, when on, a remove cross |
 | `TrustSeal` | the mark of one verdict, six silhouettes; toothed seal only for a match at 56 px |
 | `TrustLabel` | verdict title and sentence beside the seal band; the single renderer of the core's label |
+| `DetailTabs`, `TabPane` | the entry page's tab bar (arrow keys, Home, End) and one panel that is a tab from 560 px and a collapsible section under it |
+| `FactsPanel` | the identifiers and times of an entry: the facts column from 1000 px, the end of the Overview below it |
+| `RegistrationsList` | the Registrations tab: the deployer's entry and the others, each with its own verdict and what differs |
 | `TrustPlate` | the framed block of the entry page: verdict, who wrote it, freshness, IDL, verify command |
 | `SectionTitle` | an `Ornament` above an h2 title and an optional count |
 | `Ornament` | hairline with one 8 px lozenge at its centre, drawn as line art |

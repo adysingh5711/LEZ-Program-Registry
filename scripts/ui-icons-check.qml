@@ -204,5 +204,18 @@ Item {
             compare(spy.signalArguments[0][0], "Pdeployer")
         }
         Component { id: spyC; SignalSpy {} }
+        // The detail page's text rules: listing text is plain (control and reordering characters dropped, line breaks kept), and a failure is one
+        // fixed sentence per word; an unknown word never reads as available.
+        function test_listing_text_and_sentences() {
+            compare(Icons.plain("a\u202Eb\u2066c\u2069d\u0007e\u0000f\r\ng\rh\ti"), "abcdef\ng\nhi")
+            compare(Icons.plain("<b>x</b>"), "<b>x</b>"); compare(Icons.plain(undefined), "")
+            compare(Icons.listingSentence("hash-mismatch"), "The listing file does not match the hash on chain. It is not shown.")
+            compare(Icons.listingSentence("storage-unavailable"), "The listing file is not available from storage now.")
+            compare(Icons.listingSentence("quantum"), "The listing is not shown: this version cannot read it.")
+            compare(Icons.iconSentence("ok"), ""); compare(Icons.iconSentence("none"), "")
+            compare(Icons.iconSentence("invalid"), "The icon is not shown: it is not a picture this version reads.")
+            compare(Icons.iconSentence("quantum"), "The icon is not shown.")
+            compare(Store.stamp(1760000000000), "2025-10-09 08:53 UTC"); compare(Store.stamp(0), "")
+        }
     }
 }

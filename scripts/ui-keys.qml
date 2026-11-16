@@ -12,7 +12,18 @@ Item {
         return { kind: kind, program: "p0", author: "9QmZx3LdKe7RtVw2YpHn5BsJcUf4GaXq8TrNk6MbWvEs", name: "n0", version: "1", author_label: label,
             description: "d", tags: [], image_id: hash, idl_cid: "cid", idl_sha256: hash, source_url: "https://example.org/x", source_commit: hash,
             source_cid: null, source_sha256: hash, build: { builder: "b", manifest_path: "m", bin: "n", features: "", locked: true },
-            registered_at_ms: 1760000000000, updated_at_ms: 1761000000000, revision: 3, seq: 1 }
+            registered_at_ms: 1760000000000, updated_at_ms: 1761000000000, revision: 3, seq: 1,
+            listing_cid: win.listCid, listing_sha256: win.listCid === "" ? "" : hash, icon_cached: false }
+    }
+    property string listCid: ""        // the listing pointer of the next entries ("" none, "ok", "down", "iconbad")
+    // Hostile text in a listing: markup, a reordering character, a control character, a line break
+    readonly property string hostile: "<b>bold</b> a\u202Eb\u0007c\nsecond"
+    function listing(cid) {
+        var l = { status: "available", reason: null, icon: null, icon_status: "none", icon_reason: null, description: hostile,
+            links: [{ label: "<i>Docs</i>", url: "https://example.org/docs", host: "example.org" }], screenshots: 2, cached: false }
+        if (cid === "down") { l.status = "storage-unavailable"; l.reason = "<b>raw reason</b>"; l.description = ""; l.links = [] }
+        if (cid === "iconbad") { l.icon_status = "invalid"; l.icon_reason = "<b>raw</b>" }
+        return { listing: l }
     }
     function reply() {
         return { registered: true, entry: entry("deployer", "Alice"), kind: "deployer", freshness: "fresh", third_party_count: 1, header_immutable: false,
@@ -24,6 +35,7 @@ Item {
     property var held: null
     property var fullCalls: []
     property var marks: []
+    property var listAsks: []
     property int listCalls: 0
     function mock(method, args, done) {
         if (method === "listEntries" || method === "searchEntries") listCalls++
@@ -31,6 +43,7 @@ Item {
         if (method === "localMark") { if (tpFail || args.author === undefined) done(tpFail ? "error: unknown method `localMark`" : { mark: null, verdict: "match", result: null }); else done({ mark: null, verdict: "mismatch", result: null }); win.marks.push(args); return }
         if (method === "getConfig" || method === "setConfig") { done({ config: { sequencer_url: "http://x", storage_ctl: null, storage_ctl_dir: null, registry_id: "r", allow_git: false, allow_crates_io: true, allow_image_pull: false, trusted_publishers: [] }, config_path: "/x" }); return }
         if (method === "resolveProgram" && args.program === "tponly") { done({ registered: false, entry: null, kind: null, freshness: "unknown", third_party_count: 2, header_immutable: true, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "unknown", verified: false } }); return }
+        if (method === "getListing") { win.listAsks.push(args.cid); done(listing(args.cid)); return }
         if (method === "resolveProgram") { done(reply()); return }
         if (method === "thirdPartyEntries") { done({ count: 2, entries: [entry("third-party", "Carol"), entry("third-party", "Dave")] }); return }
         if (method !== "listEntries" && method !== "searchEntries") { done("error: no"); return }
@@ -87,8 +100,10 @@ Item {
             wait(2300)
             verify(!btn.copied)
             // A third-party row opens that entry under a banner; Esc goes back to the deployer's entry.
+            // (adapted for the tabbed page: the rows are on the Registrations tab, so the tab is opened first)
+            ep.showTab("registrations"); wait(50)
             var row = find(ep, function (c) { return c.objectName === "thirdPartyRow" })
-            verify(row); row.forceActiveFocus()
+            verify(row); verify(row.visible); row.forceActiveFocus()
             keyClick(Qt.Key_Return)
             compare(ep.viewing.author_label, "Carol")
             verify(row.open)   // the open entry's row carries the selected fill
@@ -280,6 +295,71 @@ Item {
             verify(find(sp, function (c) { return c.text === "4 entries" }))
             verify(find(sp, function (c) { return c.row !== undefined && c.row.program === "p0" }).visible)
             choice.picked("cards"); wait(100); verify(sp.browsing)
+        }
+        // The detail page: tabs by keyboard, the two actions, the Versions sentence, the listing (plain text, links as text, fixed failure
+        // sentences that never touch the plate), and collapsible sections under 560 px.
+        function test_zzzzzzzzz_detail_page() {
+            m.selected = ""; wait(50)
+            win.listCid = "ok"; win.listAsks = []
+            m.selected = "p0"; wait(600)
+            var ep = find(m, function (c) { return c.viewing !== undefined && c.showBack !== undefined })
+            var plate = find(ep, function (c) { return c.objectName === "trustPlate" })
+            compare(ep.tab, "overview"); verify(!ep.stacked)
+            // Tabs: Left and Right open the next one (wrapping), Home and End the first and last
+            var bar = find(ep, function (c) { return c.model !== undefined && c.current !== undefined && c.go !== undefined })
+            verify(bar.visible); compare(bar.Accessible.role, Accessible.PageTabList)
+            var t0 = find(bar, function (c) { return c.label === "Overview" })
+            verify(t0.activeFocusOnTab); verify(t0.on); compare(t0.Accessible.role, Accessible.PageTab); verify(t0.Accessible.selected)
+            t0.forceActiveFocus()
+            keyClick(Qt.Key_Right); compare(ep.tab, "interface")
+            keyClick(Qt.Key_End); compare(ep.tab, "registrations")
+            keyClick(Qt.Key_Right); compare(ep.tab, "overview")   // wraps
+            keyClick(Qt.Key_Left); compare(ep.tab, "registrations")
+            keyClick(Qt.Key_Home); compare(ep.tab, "overview")
+            // Overview: the listing text is plain text, the control and reordering characters are gone, the link is text and host and is copied, never opened
+            var lb = find(ep, function (c) { return c.objectName === "listingBlock" })
+            verify(lb.ok); compare(lb.said, "<b>bold</b> ab" + "c\nsecond")
+            compare(win.listAsks, ["ok"])   // one getListing for the viewed entry
+            var link = find(ep, function (c) { return c.objectName === "listingLink" })
+            verify(link); compare(link.url, "https://example.org/docs")
+            compare(find(link, function (c) { return c.what !== undefined && c.payload !== undefined }).payload, "https://example.org/docs")
+            // Copy program ID: the one gold action; Enter copies; it confirms for 2 s
+            var cp = find(ep, function (c) { return c.objectName === "copyProgramId" })
+            verify(cp.primary); cp.forceActiveFocus(); keyClick(Qt.Key_Return); verify(cp.copied); compare(cp.text, "Copied")
+            sink.text = ""; sink.paste(); compare(sink.text, "p0")
+            // Verify here: the Source and build tab, with the exact command (nothing is run)
+            find(ep, function (c) { return c.objectName === "verifyHere" }).triggered(); wait(50)
+            compare(ep.tab, "source")
+            compare(find(ep, function (c) { return c.objectName === "verifyBlock" }).command, "lez-registry verify p0")
+            // The plate is the deployer's match whatever the listing says
+            compare(plate.verdict, "match")
+            // A listing that fails: one fixed sentence, no raw reason, the plate is untouched
+            m.selected = ""; wait(50); win.listCid = "down"; m.selected = "p0"; wait(600)
+            lb = find(ep, function (c) { return c.objectName === "listingBlock" })
+            var fl = find(ep, function (c) { return c.objectName === "listingFailure" })
+            verify(fl.visible); compare(fl.text, "The listing file is not available from storage now."); compare(lb.said, "")
+            compare(plate.verdict, "match")
+            // An icon that fails: the text stays, one fixed sentence
+            m.selected = ""; wait(50); win.listCid = "iconbad"; m.selected = "p0"; wait(600)
+            lb = find(ep, function (c) { return c.objectName === "listingBlock" })
+            compare(lb.iconNote, "The icon is not shown: it is not a picture this version reads."); verify(lb.said !== "")
+            // No listing: said once, plainly
+            m.selected = ""; wait(50); win.listCid = ""; m.selected = "p0"; wait(600)
+            verify(find(ep, function (c) { return c.text === "No listing. The author gave this entry no icon, text or links." }).visible)
+            // Under 560 px the tabs are collapsible sections: Overview open, the rest closed; Enter opens one
+            win.width = 500; wait(100)
+            verify(ep.stacked); verify(!bar.visible)
+            var heads = []
+            var coll = function (it) { for (var k = 0; k < it.children.length; k++) { var c = it.children[k]; if (c.objectName === "sectionHeader") heads.push(c); coll(c) } }
+            coll(ep)
+            compare(heads.length, 5)
+            verify(/Overview, expanded$/.test(heads[0].Accessible.name)); verify(/Interface, collapsed$/.test(heads[1].Accessible.name))
+            heads[1].forceActiveFocus(); keyClick(Qt.Key_Return)
+            verify(/Interface, expanded$/.test(heads[1].Accessible.name)); compare(heads[1].Accessible.role, Accessible.Button)
+            keyClick(Qt.Key_Space); verify(/Interface, collapsed$/.test(heads[1].Accessible.name))
+            win.width = 700; wait(100)
+            verify(!ep.stacked)
+            m.selected = ""; wait(50)
         }
     }
 }

@@ -6,6 +6,8 @@
 .import "KnownTags.js" as Tags
 
 function str(v) { return v === undefined || v === null ? "" : String(v) }
+// "2025-10-09 08:53 UTC" for a time in ms; "" for none
+function stamp(ms) { return ms ? new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "" }
 function num(v) { return typeof v === "number" && isFinite(v) ? v : 0 }
 // "7Xb9...1ZkA": the short program ID of a card
 function shortId(p) { p = str(p); return p.length > 12 ? p.slice(0, 4) + "..." + p.slice(-4) : p }

@@ -76,6 +76,7 @@ Item {
         id: detail
         theme: root.tokens
         core: root.call
+        icons: iconLoader
         program: root.selected
         showBack: !root.split || search.mode === "cards"   // the table keeps its list beside the entry; the cards close the pane with Back
         visible: root.detailShown
