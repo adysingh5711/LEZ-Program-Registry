@@ -1,0 +1,113 @@
+// QtTest of the store helpers (qml/Store.js, qml/KnownTags.js): grouping, faces, shelves, tags, ordering. No UI.
+//   scripts/ui-shots.sh runs it with qmltestrunner.
+import QtQuick
+import QtTest
+import "../modules/lez_registry_ui/qml"
+import "../modules/lez_registry_ui/qml/Store.js" as Store
+import "../modules/lez_registry_ui/qml/KnownTags.js" as Tags
+
+TestCase {
+    name: "store"
+    Theme { id: th }
+    function row(program, kind, seq, o) {
+        var r = { kind: kind, program: program, author: "a" + seq, name: "n-" + program, version: "1", author_label: "A", tags: [], idl_cid: "", source_cid: null,
+            no_program: false, registered_at_ms: 1000 * seq, updated_at_ms: 1000 * seq, seq: seq }
+        for (var k in o) r[k] = o[k]
+        return r
+    }
+    function ids(gs) { return gs.map(function (g) { return g.program }).join(",") }
+    function shelf(ss, id) { return ss.filter(function (s) { return s.id === id })[0] }
+
+    function test_verdict_names_match_theme() { compare(Store.verdictNames, th.verdictNames) }
+
+    function test_group_with_and_without_third_party() {
+        var gs = Store.group([row("p", "third-party", 9, { verdict: "stale" }), row("p", "deployer", 2, { verdict: "match" }), row("q", "deployer", 5)])
+        compare(gs.length, 2)
+        compare(ids(gs), "q,p")                                   // newest face first: q seq 5, p's face is the deployer, seq 2
+        var p = gs[1]
+        compare(p.face.kind, "deployer"); compare(p.claimOnly, false); compare(p.size, 2)
+        compare(p.others.length, 1); compare(p.others[0].kind, "third-party")
+        compare(Store.verdictOf(p.others[0]), "stale")             // the claim keeps its own verdict
+        compare(p.verdict, "match")                                // the face's verdict, not the claim's
+        compare(gs[0].others.length, 0); compare(gs[0].size, 1)
+    }
+    function test_third_party_only() {
+        var gs = Store.group([row("t", "third-party", 3, { author: "zed" }), row("t", "third-party", 7, { author: "amy" }), row("t", "third-party", 7, { author: "bob" })])
+        compare(gs.length, 1)
+        compare(gs[0].claimOnly, true)
+        compare(gs[0].face.author, "amy")                          // highest seq, tie: author A to Z
+        compare(gs[0].others.map(function (r) { return r.author }).join(","), "bob,zed")
+    }
+    function test_no_verdict_key_old_core() {
+        var rows = [row("a", "deployer", 1), row("b", "deployer", 2)]
+        compare(Store.hasVerdict(rows), false)
+        compare(Store.verdictOf(rows[0]), undefined)
+        var ss = Store.shelves(Store.group(rows))
+        compare(shelf(ss, "verified"), undefined)                   // no Verified shelf at all
+        compare(Store.ledger(rows).verified, null)
+    }
+    function test_unknown_verdict_never_match() {
+        compare(Store.verdictOf({ verdict: "quantum" }), "unverified")
+        compare(Store.verdictOf({ verdict: "MATCH" }), "unverified")
+        compare(Store.verdictOf({ verdict: "" }), "unverified")
+        compare(Store.verdictOf({ verdict: null }), undefined)
+        var ss = Store.shelves(Store.group([row("a", "deployer", 1, { verdict: "quantum" })]))
+        compare(shelf(ss, "verified").count, 0)                     // shown (rows carry verdicts) and empty
+        compare(Store.ledger([row("a", "deployer", 1, { verdict: "quantum" })]).verified, 0)
+    }
+    function test_tag_normalisation() {
+        compare(Tags.fold(" Token "), "token"); compare(Tags.fold("ERC20"), "token"); compare(Tags.fold("fungible_token"), "token")
+        compare(Tags.fold("Fungible Token"), "token"); compare(Tags.fold("DAO"), "governance"); compare(Tags.fold("tools"), "infrastructure")
+        compare(Tags.fold("registry"), "infrastructure"); compare(Tags.fold("demo"), "example"); compare(Tags.fold("whatever"), ""); compare(Tags.fold(undefined), "")
+        compare(Tags.known(["DeFi", "amm", "token"]), ["token", "defi"])   // tile order, each once
+        compare(Tags.known("token"), []); compare(Tags.known(undefined), [])
+        compare(Tags.tiles.map(function (t) { return t.tag }), ["token", "defi", "governance", "identity", "wallet", "infrastructure", "example"])
+    }
+    function test_tag_tiles() {
+        var gs = Store.group([row("a", "deployer", 1, { tags: ["Token", "defi"] }), row("b", "deployer", 2, { tags: ["weird"] }), row("c", "deployer", 3, { tags: [] }),
+            row("d", "deployer", 4, { tags: ["DEX"] }), row("d", "third-party", 9, { tags: ["token"] })])   // the claim's tags do not decide d's category
+        var ts = Store.tagTiles(gs)
+        compare(ts.map(function (t) { return t.tag + ":" + t.count }).join(","), "token:1,defi:2,other:2")
+        compare(ids(ts[1].groups), "d,a")
+        compare(ts[0].rule, "Tagged token by their authors")
+        compare(Store.tagTiles([]).length, 0)
+    }
+    function test_shelf_membership_and_order() {
+        var rows = [row("a", "deployer", 1, { verdict: "match", idl_cid: "x" }), row("b", "deployer", 4, { verdict: "unverified", idl_cid: "y", source_cid: "s" }),
+            row("c", "deployer", 4, { verdict: "match", source_cid: "s" }), row("n", "deployer", 8, { verdict: "match", idl_cid: "z", no_program: true }),
+            row("t", "third-party", 6, { verdict: "match", idl_cid: "w" })]
+        var ss = Store.shelves(Store.group(rows))
+        compare(ss.map(function (s) { return s.id }).join(","), "recent,verified,idl,source")   // the fixed order
+        compare(ids(shelf(ss, "recent").groups), "n,t,b,c,a")           // seq desc, tie (b, c): name, then program id. Date order: no_program not last
+        compare(ids(shelf(ss, "verified").groups), "t,c,a,n")           // newest first, the no_program card last
+        compare(ids(shelf(ss, "idl").groups), "t,b,a,n")
+        compare(ids(shelf(ss, "source").groups), "b,c")
+        compare(shelf(ss, "idl").count, 4)
+        compare(shelf(ss, "verified").rule, "A rebuild on this machine matched")
+        compare(shelf(ss, "recent").rule, "Newest first")
+    }
+    function test_empty_shelves_are_hidden_but_verified_stays() {
+        var ss = Store.shelves(Store.group([row("a", "deployer", 1, { verdict: "unverified" })]))
+        compare(ss.map(function (s) { return s.id }).join(","), "recent,verified")   // idl and source: empty, hidden
+        compare(shelf(ss, "verified").count, 0)
+    }
+    function test_sorts_are_deterministic() {
+        var rows = [row("z", "deployer", 5, { name: "Beta" }), row("y", "deployer", 5, { name: "alpha" }), row("x", "deployer", 5, { name: "alpha", updated_at_ms: 99999 }), row("w", "deployer", 1, { name: "Zed" })]
+        var gs = Store.group(rows)
+        compare(ids(gs), "x,y,z,w")                                   // seq 5 x3: name (alpha, alpha, Beta), tie on name: program id
+        compare(ids(Store.sortGroups(gs, "name")), "x,y,z,w")
+        compare(ids(Store.sortGroups(gs, "updated")), "x,y,z,w")      // x was updated last, then the seq 5000 tie, then w
+        compare(ids(Store.group(rows.slice().reverse())), ids(gs))     // input order changes nothing
+        compare(ids(Store.sortGroups(gs, "nonsense")), "x,y,z,w")      // unknown mode: still a defined order (name, program)
+    }
+    function test_empty_registry() {
+        compare(Store.group([]).length, 0); compare(Store.group(undefined).length, 0)
+        compare(Store.shelves([]).length, 0); compare(Store.tagTiles([]).length, 0)
+        var l = Store.ledger([]); compare(l.programs, 0); compare(l.authors, 0); compare(l.verified, null); compare(l.newestMs, 0)
+    }
+    function test_ledger_counts_facts() {
+        var l = Store.ledger([row("a", "deployer", 1, { author: "x", verdict: "match" }), row("a", "third-party", 2, { author: "y" }), row("b", "deployer", 3, { author: "x", verdict: "stale" })])
+        compare(l.programs, 2); compare(l.entries, 3); compare(l.authors, 2); compare(l.verified, 1); compare(l.newestMs, 3000)
+    }
+    function test_short_id() { compare(Store.shortId("7Xb9kQe2mWvRt4Yp8LdN3sHcZu5JfGaVxTq6BkMr1ZkA"), "7Xb9...1ZkA"); compare(Store.shortId("abc"), "abc"); compare(Store.shortId(undefined), "") }
+}

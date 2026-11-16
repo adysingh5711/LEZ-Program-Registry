@@ -1,0 +1,109 @@
+// Store model helpers (ADR-30): pure functions, no UI, no module call. They turn the entry rows of listEntries and
+// searchEntries into program groups and shelves. Every rule is a fact about the rows that a reader can recompute:
+// no popularity, no rating, no score. Every order ends in the program ID, so equal input gives equal output.
+// A row is the entry fields plus `no_program` and, from a core that has them, `verdict`.
+.pragma library
+.import "KnownTags.js" as Tags
+
+function str(v) { return v === undefined || v === null ? "" : String(v) }
+function num(v) { return typeof v === "number" && isFinite(v) ? v : 0 }
+// "7Xb9...1ZkA": the short program ID of a card
+function shortId(p) { p = str(p); return p.length > 12 ? p.slice(0, 4) + "..." + p.slice(-4) : p }
+
+// Same names as Theme.verdictNames (ADR-26); a test keeps the two lists equal.
+var verdictNames = ["match", "mismatch", "stale", "build-failed", "source-unavailable", "unverified"]
+// undefined when the row carries no verdict (an older core). An unknown name is "unverified", never "match".
+function verdictOf(row) {
+    var v = row ? row.verdict : undefined
+    if (v === undefined || v === null) return undefined
+    return verdictNames.indexOf(v) >= 0 ? v : "unverified"
+}
+function hasVerdict(rows) { return rows.some(function (r) { return verdictOf(r) !== undefined }) }
+
+function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0 }   // not localeCompare: its order depends on the machine
+// newest registration first, then the claim's author, so two claims with one seq still have one order
+function newerRow(a, b) { return num(b.seq) - num(a.seq) || cmp(str(a.author), str(b.author)) }
+
+// Group rows by program. The face is the deployer row (the newest if the core sent two), else the newest third-party row
+// (`claimOnly`). Every other row of the program is an "other description" with its own verdict. Groups sort by face, newest first.
+function group(rows) {
+    var by = {}, order = []
+    ;(rows || []).forEach(function (r) {
+        var p = str(r.program)
+        if (!by[p]) { by[p] = []; order.push(p) }
+        by[p].push(r)
+    })
+    var groups = order.map(function (p) {
+        var rs = by[p].slice().sort(function (a, b) { return ((a.kind === "deployer" ? 0 : 1) - (b.kind === "deployer" ? 0 : 1)) || newerRow(a, b) })
+        var face = rs[0]
+        return { program: p, face: face, others: rs.slice(1), size: rs.length, claimOnly: face.kind !== "deployer",
+            noProgram: face.no_program === true, verdict: verdictOf(face), name: str(face.name), seq: num(face.seq) }
+    })
+    return sortGroups(groups, "newest")
+}
+
+// "newest": highest seq of the face. "name": A to Z, ignoring case. "updated": face updated_at_ms. Ties: name, then program ID.
+function sortGroups(groups, mode) {
+    var key = { newest: function (a, b) { return b.seq - a.seq },
+        name: function () { return 0 },
+        updated: function (a, b) { return num(b.face.updated_at_ms) - num(a.face.updated_at_ms) } }[mode] || function () { return 0 }
+    return groups.slice().sort(function (a, b) {
+        return key(a, b) || cmp(a.name.toLowerCase(), b.name.toLowerCase()) || cmp(a.name, b.name) || cmp(a.program, b.program)
+    })
+}
+
+// A shelf that is not ordered by date: newest first, but a program with no code on chain goes last.
+function stable(groups) {
+    var base = sortGroups(groups, "newest")
+    return base.filter(function (g) { return !g.noProgram }).concat(base.filter(function (g) { return g.noProgram }))
+}
+
+// The shelves, in their fixed order, each with the rule that decides it. `verified` appears only when rows carry a
+// verdict (an older core has none), and then even when empty, so the page can say how to fill it.
+// A shelf is hidden (left out) when empty, except `verified`. Membership is a fact about the face of the group.
+function shelves(groups) {
+    var carries = groups.some(function (g) { return g.verdict !== undefined })
+    var all = [
+        { id: "recent", title: "Recently registered", rule: "Newest first", dated: true,
+            pick: function () { return true } },
+        { id: "verified", title: "Verified on this machine", rule: "A rebuild on this machine matched", needsVerdict: true,
+            pick: function (g) { return g.verdict === "match" } },
+        { id: "idl", title: "With an interface", rule: "The entry names an IDL",
+            pick: function (g) { return str(g.face.idl_cid) !== "" } },
+        { id: "source", title: "Source archived on Logos Storage", rule: "The source archive is on Logos Storage",
+            pick: function (g) { return str(g.face.source_cid) !== "" } }
+    ]
+    var out = []
+    all.forEach(function (s) {
+        if (s.needsVerdict && !carries) return
+        var gs = groups.filter(s.pick)
+        gs = s.dated ? sortGroups(gs, "newest") : stable(gs)
+        if (gs.length === 0 && !s.needsVerdict) return
+        out.push({ id: s.id, title: s.title, rule: s.rule, groups: gs, count: gs.length })
+    })
+    return out
+}
+
+// The tag tiles: one per known tag that a face carries, in tile order, then "Other" for faces with none. A face with
+// two known tags is in two tiles. Tiles with no program are left out. The rule line is the tile's own: "Tagged token by their authors".
+function tagTiles(groups) {
+    var by = {}
+    groups.forEach(function (g) {
+        var ks = Tags.known(g.face.tags)
+        if (ks.length === 0) ks = ["other"]
+        ks.forEach(function (k) { (by[k] = by[k] || []).push(g) })
+    })
+    return Tags.tiles.concat([Tags.other]).filter(function (t) { return by[t.tag] }).map(function (t) {
+        return { tag: t.tag, title: t.title, rule: t.tag === "other" ? "No known tag" : "Tagged " + t.tag + " by their authors", groups: stable(by[t.tag]), count: by[t.tag].length }
+    })
+}
+
+// Facts counted from the loaded rows: programs, authors, how many programs a rebuild here matched (null when no row
+// carries a verdict), and the newest registration time in ms (0 when empty).
+function ledger(rows) {
+    var gs = group(rows), authors = {}
+    ;(rows || []).forEach(function (r) { authors[str(r.author)] = true })
+    return { programs: gs.length, entries: (rows || []).length, authors: Object.keys(authors).length,
+        verified: hasVerdict(rows || []) ? gs.filter(function (g) { return g.verdict === "match" }).length : null,
+        newestMs: (rows || []).reduce(function (m, r) { return Math.max(m, num(r.registered_at_ms)) }, 0) }
+}

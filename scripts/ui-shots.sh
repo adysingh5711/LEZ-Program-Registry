@@ -47,5 +47,11 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=f
 QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" QML_IMPORT_PATH="$qd/lib/qt-6/qml" \
   "$qd/bin/qmltestrunner" -input "$here/ui-keys.qml" 2>&1 | tee "$out/log-keys" || true
 grep -q "^Totals: .* 0 failed" "$out/log-keys" || fail=1
+# The store helpers (scripts/ui-store-check.qml, QtTest): grouping, faces, shelves, known tags, ordering. No UI.
+rm -f "$out/log-store"
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=false;qt.text.*=false" \
+QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" QML_IMPORT_PATH="$qd/lib/qt-6/qml" \
+  "$qd/bin/qmltestrunner" -input "$here/ui-store-check.qml" 2>&1 | tee "$out/log-store" || true
+grep -q "^Totals: .* 0 failed" "$out/log-store" || fail=1
 echo "$(ls "$out"/*.png | wc -l | tr -d ' ') shots in $out; $(ls "$docs"/*.png | wc -l | tr -d ' ') in $docs"
 exit $fail
