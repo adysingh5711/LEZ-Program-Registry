@@ -1,4 +1,4 @@
-// Empty state: the lattice behind a title and one muted line (DESIGN.md pattern rule 3: nothing else on it).
+// Empty state: the lattice behind a title and one muted line (DESIGN.md pattern rule 3: nothing else on it), and when `command` is set a copy block with a solid fill under them.
 import QtQuick
 
 Item {
@@ -7,6 +7,7 @@ Item {
     property string title
     property string line
     property color lineColor: theme.textMuted
+    property string command: ""          // a command to copy under the line (the empty registry: how to fill it); nothing when empty
     clip: true
 
     Image {
@@ -37,5 +38,6 @@ Item {
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
         }
+        CopyBlock { visible: e.command !== ""; theme: e.theme; width: parent.width; command: e.command }
     }
 }

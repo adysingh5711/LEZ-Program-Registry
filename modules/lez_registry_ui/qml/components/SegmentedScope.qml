@@ -1,17 +1,18 @@
-// "Search in": which entry field the query matches. One hairline box, the chosen segment filled `raised` (hover: a 1 px underline, no fill). Deliberately
+// A small choice among a few words (default "Search in": which entry field the query matches; also Cards | Table). One hairline box, the chosen segment filled `raised` (hover: a 1 px underline, no fill). Deliberately
 // unlike the top navigation (text with a gold underline). One tab stop; Left and Right move the choice, as in a radio group.
 import QtQuick
 
 Row {
     id: s
     required property QtObject theme
+    property string label: "Search in"       // the word before the box, and the name of the group
     property var values: ["name", "author", "tag"]
     property string current: values[0]
     signal picked(string value)
     spacing: theme.s2
     activeFocusOnTab: true
     Accessible.role: Accessible.Grouping   // a group of the three radio buttons below, not a radio button that holds radio buttons
-    Accessible.name: "Search in"
+    Accessible.name: label
     Accessible.description: "Currently " + current
     Accessible.focusable: true
 
@@ -24,7 +25,7 @@ Row {
 
     Text {
         anchors.verticalCenter: parent.verticalCenter
-        text: "Search in"
+        text: s.label
         color: theme.textMuted
         font.pixelSize: theme.sizeSmall
     }

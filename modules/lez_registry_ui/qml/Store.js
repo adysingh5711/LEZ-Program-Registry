@@ -113,12 +113,15 @@ function tagTiles(groups) {
     })
 }
 
-// Facts counted from the loaded rows: programs, authors, how many programs a rebuild here matched (null when no row
+// Facts counted from the loaded rows: programs, authors, programs whose face names an IDL (the "With an interface" shelf), programs
+// whose face names a source archive, how many programs a rebuild here matched (null when no row
 // carries a verdict), and the newest registration time in ms (0 when empty).
 function ledger(rows) {
     var gs = group(rows), authors = {}
     ;(rows || []).forEach(function (r) { authors[str(r.author)] = true })
     return { programs: gs.length, entries: (rows || []).length, authors: Object.keys(authors).length,
+        withIdl: gs.filter(function (g) { return str(g.face.idl_cid) !== "" }).length,
+        archived: gs.filter(function (g) { return str(g.face.source_cid) !== "" }).length,
         verified: hasVerdict(rows || []) ? gs.filter(function (g) { return g.verdict === "match" }).length : null,
         newestMs: (rows || []).reduce(function (m, r) { return Math.max(m, num(r.registered_at_ms)) }, 0) }
 }

@@ -117,6 +117,10 @@ TestCase {
     function test_ledger_counts_facts() {
         var l = Store.ledger([row("a", "deployer", 1, { author: "x", verdict: "match" }), row("a", "third-party", 2, { author: "y" }), row("b", "deployer", 3, { author: "x", verdict: "stale" })])
         compare(l.programs, 2); compare(l.entries, 3); compare(l.authors, 2); compare(l.verified, 1); compare(l.newestMs, 3000)
+        compare(l.withIdl, 0); compare(l.archived, 0)   // row() names no IDL and no source archive
+        var l2 = Store.ledger([row("a", "deployer", 1, { idl_cid: "i", source_cid: "s" }), row("a", "third-party", 2, { idl_cid: "j" }), row("b", "third-party", 3, { idl_cid: "k" }), row("c", "deployer", 4, { source_cid: "t" })])
+        compare(l2.withIdl, 2); compare(l2.archived, 2)   // counted on the face of each program: a's deployer entry and b's claim have an IDL, a's and c's have a source
+        compare(l2.verified, null)                         // no row carries a verdict
     }
     function test_short_id() { compare(Store.shortId("7Xb9kQe2mWvRt4Yp8LdN3sHcZu5JfGaVxTq6BkMr1ZkA"), "7Xb9...1ZkA"); compare(Store.shortId("abc"), "abc"); compare(Store.shortId(undefined), "") }
 

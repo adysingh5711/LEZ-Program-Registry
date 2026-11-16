@@ -1,5 +1,6 @@
 // LEZ Program Registry view. QML-only: every call to the Core Module goes through call() below.
-// Screens: SearchPage and EntryPage (the registry view), SettingsPage and AboutPage, switched from the header.
+// Screens: SearchPage (the store home, the results as cards or the table) and EntryPage (the registry view), SettingsPage and AboutPage,
+// switched from the header.
 import QtQuick
 import "components"
 
@@ -40,6 +41,9 @@ Item {
     property string view: "registry"      // registry | settings | about
     readonly property bool registry: view === "registry"
     readonly property bool split: width >= theme.splitWidth
+    // The detail pane: with a program open, or (the table, wide) always, as before. The store home and the cards use the whole width until a program is open.
+    readonly property bool detailShown: registry && (selected !== "" || (split && search.mode === "table"))
+    readonly property bool sideBySide: split && detailShown
 
     Rectangle { anchors.fill: parent; color: theme.page }
 
@@ -51,27 +55,31 @@ Item {
         onPicked: function (v) { root.view = v }
     }
 
+    // The author icons (ADR-29): ONE queue for the whole app, here, so it outlives the cards that ask for icons and nothing is asked twice.
+    IconLoader { id: iconLoader; core: root.call }
+
     SearchPage {
         id: search
         theme: root.tokens
         core: root.call
+        icons: iconLoader
         selected: root.selected
         detailVerdict: detail.trust
         visible: root.registry && (root.split || root.selected === "")
         anchors { left: parent.left; top: header.bottom; bottom: parent.bottom }
-        width: root.split ? Math.round(parent.width * 0.4) : parent.width
+        width: root.sideBySide ? Math.round(parent.width * 0.4) : parent.width
         onOpened: function (program) { root.selected = program }
         onOpenSettings: root.view = "settings"
     }
-    Rectangle { visible: root.registry && root.split; x: search.width; y: header.height; width: 1; height: parent.height - header.height; color: theme.edge }
+    Rectangle { visible: root.sideBySide; x: search.width; y: header.height; width: 1; height: parent.height - header.height; color: theme.edge }
     EntryPage {
         id: detail
         theme: root.tokens
         core: root.call
         program: root.selected
-        showBack: !root.split
-        visible: root.registry && (root.split || root.selected !== "")
-        anchors { left: root.split ? search.right : parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; leftMargin: root.split ? 1 : 0 }
+        showBack: !root.split || search.mode === "cards"   // the table keeps its list beside the entry; the cards close the pane with Back
+        visible: root.detailShown
+        anchors { left: root.sideBySide ? search.right : parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; leftMargin: root.sideBySide ? 1 : 0 }
         onBack: root.selected = ""
         onOpenSettings: root.view = "settings"
     }

@@ -5,7 +5,7 @@ pointers to the source and the IDL, and the settings needed to rebuild the progr
 A CLI, a Rust SDK and a Logos Core Module with a Basecamp UI read it.
 They can also rebuild the source and check that it matches the code on chain.
 
-![The registry list, with a trust mark and word on each row](docs/screenshots/01-search.png)
+![The store home: a ledger of facts, shelves of program cards, tag tiles](docs/screenshots/01-search.png)
 ![Entry page with a verified program](docs/screenshots/04-entry-verified.png)
 ![Entry page where the rebuild does not match the chain](docs/screenshots/07-entry-mismatch.png)
 

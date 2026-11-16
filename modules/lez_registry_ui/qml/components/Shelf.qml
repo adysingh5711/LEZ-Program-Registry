@@ -10,6 +10,7 @@ Column {
     required property var shelf
     property var icons: null
     property bool fromCache: false
+    property string selectedProgram: ""      // the open program (split layout): its card is the filled one
     property int maxRows: 1                  // a shelf shows one row; a page that wants more says so
     signal opened(string program)
     signal seeAll(string shelfId)
@@ -21,7 +22,7 @@ Column {
     readonly property bool more: shelf.count > shown.length
     spacing: theme.s3
 
-    SectionTitle { theme: s.theme; width: parent.width; text: s.shelf.title; count: String(s.shelf.count) }
+    SectionTitle { theme: s.theme; width: parent.width; text: s.shelf.title; count: String(s.shelf.count); ground: s.theme.page }
     Text {
         width: parent.width
         text: s.shelf.rule
@@ -51,6 +52,7 @@ Column {
                 icons: s.icons
                 fromCache: s.fromCache
                 compact: s.compact
+                selected: s.selectedProgram !== "" && modelData.program === s.selectedProgram
                 width: s.compact ? s.width : Math.floor((s.width - (s.cols - 1) * s.gap) / s.cols)
                 onActivated: function (program) { s.opened(program) }
             }

@@ -8,8 +8,8 @@
 // Icon: only a deployer entry's author icon is the face of a program (`icons.peek` of the face's listing_cid). A claim-only card
 // draws the program mark and is never asked for a listing. With an author icon, a 20 px program mark sits beside the short ID.
 // The tile is the same in all six verdicts. Trust follows ADR-28: a cache answer (`fromCache`) says "on file" and has no state colour.
-// No verdict key (older core): no trust mark. States: hover = edge outline (plate) or the hover wash (row), keyboard focus = a 2 px
-// ring, no selected state yet. Keyboard: Tab, Enter and Space open it. No shadow, no stripe, no pattern behind text.
+// No verdict key (older core): no trust mark. States: hover = edge outline (plate) or the hover wash (row), selected (the open program) = the raised fill and a strong outline,
+// keyboard focus = a 2 px ring. Keyboard: Tab, Enter and Space open it. No shadow, no stripe, no pattern behind text.
 import QtQuick
 import "../Store.js" as Store
 
@@ -19,6 +19,7 @@ Item {
     required property var group              // one element of Store.group(rows): { program, face, others, size, claimOnly, noProgram, verdict }
     property var icons: null                 // an IconLoader, or null (no icons: every card draws its mark)
     property bool fromCache: false
+    property bool selected: false            // the program open in the detail pane (split layout): the one filled card, as the open row of the table
     signal activated(string program)
 
     readonly property var face: group.face
@@ -28,7 +29,9 @@ Item {
     readonly property string verdictWord: Store.verdictWord(verdict, fromCache)
     readonly property string kindText: group.claimOnly ? "Claim by " + Store.str(face.author_label) : (tight ? "Deployer" : "Deployer entry") + " · " + Store.str(face.author_label)
     readonly property string idText: Store.shortId(group.program)
-    readonly property string extra: group.noProgram ? "no program on chain" : group.size > 1 ? "+" + (group.size - 1) + (group.size === 2 ? " other description" : " other descriptions") : ""
+    // The facts after the short ID: a claim-only program says so (no deployer entry wrote it), then no code on chain, then the other descriptions.
+    readonly property string extra: (group.claimOnly ? ["no deployer entry"] : []).concat(group.noProgram ? ["no program on chain"] : [],
+        group.size > 1 ? ["+" + (group.size - 1) + (group.size === 2 ? " other description" : " other descriptions")] : []).join(", ")
     readonly property string cid: group.claimOnly ? "" : Store.str(face.listing_cid)
     readonly property var icon: { if (!icons || cid === "") return null; icons.version; var l = icons.peek(cid); return l ? l.icon : null }
     readonly property int iconSize: compact ? 40 : 48
@@ -40,6 +43,7 @@ Item {
         + (group.claimOnly ? "claim, no deployer entry" : "deployer entry")
         + (verdictWord !== "" ? ", " + verdictWord + (fromCache ? ", from the local index, not live" : "") : "")
         + (group.noProgram ? ", no program on chain" : "") + (group.size > 1 ? ", " + (group.size - 1) + " other " + (group.size === 2 ? "description" : "descriptions") : "")
+        + (selected ? ", open" : "")
     Accessible.onPressAction: activated(group.program)
     Keys.onReturnPressed: activated(group.program)
     Keys.onEnterPressed: activated(group.program)
@@ -54,9 +58,9 @@ Item {
     Rectangle {   // the plate (wide) or the hover wash and hairline (compact)
         anchors.fill: parent
         radius: theme.radius
-        color: c.compact ? (hover.hovered ? theme.rowHover : "transparent") : theme.panel
-        border.width: c.compact ? 0 : theme.hairline
-        border.color: hover.hovered ? theme.edgeStrong : theme.edge
+        color: c.selected ? theme.rowSelected : c.compact ? "transparent" : theme.panel
+        border.width: c.compact && !c.selected ? 0 : theme.hairline
+        border.color: hover.hovered || c.selected ? theme.edgeStrong : theme.edge
     }
     Rectangle { visible: c.compact; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: theme.hairline; color: theme.edge }
 

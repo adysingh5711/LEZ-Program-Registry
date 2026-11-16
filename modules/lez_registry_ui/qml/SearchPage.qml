@@ -1,16 +1,27 @@
-// Search and list. Calls listEntries / searchEntries through the funnel in Main.qml (`core`). No ranking, no score.
+// The registry view: the store home, the results as program cards, and the table. Calls listEntries / searchEntries through the funnel
+// in Main.qml (`core`). No ranking, no score. One state, shared by all three: the query, the scope, the chips, the loaded rows.
+//   - Cards (default), nothing typed or chosen: the store home (StoreHome.qml: ledger strip, shelves, tag tiles).
+//   - Cards, a query, a chip, "See all" of a shelf or a tag tile: the results, one card per program (Store.group), all of them.
+//   - Table: today's list, one row per entry (EntryRow), with or without a query. The same filters apply.
+// The Cards | Table choice is kept in memory only: a saved choice would need a new key in the core's config file (SettingsPage writes that
+// file through the core), which is not a trivial change.
 import QtQuick
 import "components"
+import "Store.js" as Store
 
 Item {
     id: p
     required property Theme theme
     required property var core            // Main.qml's call(method, args, done)
     property string selected: ""          // program ID shown in the detail pane
+    property var icons: null              // the IconLoader of Main.qml (created once there, so it outlives the cards), or null: program marks only
     property string detailVerdict: ""     // the open entry's verdict from the detail pane: it wins for the selected row
     signal opened(string program)
     signal openSettings()
 
+    property string mode: "cards"         // cards | table (in memory: see the header)
+    property string shelfId: ""           // "See all" of a shelf of the home: the results are that shelf
+    property string tileTag: ""           // a tag tile of the home: the results are the programs with that known tag
     property string field: "name"         // which entry field the query matches
     property var entries: []
     property var source: "live"
@@ -18,7 +29,7 @@ Item {
     property string error: ""
     property string refreshError: ""      // a Refresh that failed while rows were already listed: they stay, the count line says so
     property bool refreshing: false       // the running load is a Refresh (full: true)
-    readonly property string query: input.text.trim()
+    readonly property string query: bar.text.trim()
     readonly property bool looksLikeId: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(query)
     property int seq: 0                   // drops replies from an older request
     // The open entry's row: the deployer's row for that program ID (the detail shows that entry). A search by author or tag may
@@ -35,15 +46,45 @@ Item {
     property bool idlOnly: false
     property bool verifiedOnly: false
     readonly property bool verifiedActive: verifiedOnly && hasVerdict
+    readonly property bool chosen: shelfId !== "" || tileTag !== ""
     readonly property bool filtered: deployerOnly || idlOnly || verifiedActive
-    readonly property var shown: entries.filter(function (e) {
+    readonly property bool fromCache: typeof source === "object"
+    readonly property var baseRows: entries.filter(function (e) {
         return (!deployerOnly || e.kind === "deployer") && (!idlOnly || !!e.idl_cid) && (!verifiedActive || e.verdict === "match")
     })
-    function clearAll() { input.text = ""; deployerOnly = false; idlOnly = false; verifiedOnly = false }
-    // "/" jumps to the search field from anywhere in this page; Esc clears the query, then the filters.
+    readonly property var baseGroups: Store.group(baseRows)
+    // The shelf or the tag tile that "See all" or a tile chose, from the programs the chips leave. null when none is chosen or it is empty now.
+    readonly property var picked: {
+        var ps = shelfId !== "" ? Store.shelves(baseGroups).filter(function (x) { return x.id === shelfId })
+               : tileTag !== "" ? Store.tagTiles(baseGroups).filter(function (x) { return x.tag === tileTag }) : []
+        return ps.length > 0 ? ps[0] : null
+    }
+    readonly property var groups: chosen ? (picked ? picked.groups : []) : baseGroups   // one card each, in the order to draw
+    readonly property var shown: {   // the rows behind them: what the table lists
+        if (!chosen) return baseRows
+        var keep = {}
+        groups.forEach(function (g) { keep[g.program] = true })
+        return baseRows.filter(function (e) { return keep[e.program] === true })
+    }
+    // The store home: Cards mode with nothing typed and nothing chosen.
+    readonly property bool browsing: mode === "cards" && query === "" && !filtered && !chosen
+    function clearAll() { bar.text = ""; deployerOnly = false; idlOnly = false; verifiedOnly = false; shelfId = ""; tileTag = "" }
+    // The tile or the "See all" link that was pressed is gone once the results show: keyboard focus goes to the link back to the home.
+    function inStore() { for (var q = p.Window.window ? p.Window.window.activeFocusItem : null; q; q = q.parent) if (q === store.contentItem) return true; return false }
+    function showShelf(id) { var f = inStore(); tileTag = ""; shelfId = id; if (f) Qt.callLater(function () { allShelves.forceActiveFocus() }) }
+    function showTag(tag) { var f = inStore(); shelfId = ""; tileTag = tag; if (f) Qt.callLater(function () { allShelves.forceActiveFocus() }) }
+    function firstCard() {
+        function find(it) { for (var k = 0; k < it.children.length; k++) { var c = it.children[k]; if (c.visible && c.activeFocusOnTab === true && (c.group !== undefined || c.modelData !== undefined)) return c; var d = find(c); if (d) return d } return null }
+        return find(store.contentItem)
+    }
+    function focusContent() { if (mode === "table") list.forceActiveFocus(); else { var c = firstCard(); if (c) c.forceActiveFocus() } }
+    // "/" jumps to the search field from anywhere in this page; Esc clears the query, then the filters, then a chosen shelf or tag.
     Keys.onPressed: function (ev) {
-        if (ev.key === Qt.Key_Slash && !ev.modifiers) { input.forceActiveFocus(); ev.accepted = true }
-        else if (ev.key === Qt.Key_Escape && (query !== "" || filtered)) { if (query !== "") input.text = ""; else { deployerOnly = false; idlOnly = false; verifiedOnly = false } ev.accepted = true }
+        if (ev.key === Qt.Key_Slash && !ev.modifiers) { bar.input.forceActiveFocus(); ev.accepted = true }
+        else if (ev.key === Qt.Key_Escape && (query !== "" || filtered || chosen)) {
+            if (query !== "") bar.text = ""; else if (filtered) { deployerOnly = false; idlOnly = false; verifiedOnly = false } else { shelfId = ""; tileTag = "" }
+            ev.accepted = true
+        }
     }
 
     // load(true) is Refresh: `full: true` reads every row from the chain (rows with no local record keep the name and version of
@@ -74,43 +115,35 @@ Item {
     Component.onCompleted: load()
     Timer { id: debounce; interval: 250; onTriggered: p.load() }
 
+    readonly property int bodyMax: 1200                    // the store holds its measure on a very wide panel
+    readonly property int bodyW: Math.min(bodyMax, width - 2 * theme.s5)
+    readonly property int totalPrograms: Store.group(entries).length
+    // The count line. Cards count programs, Table counts entries; the home has no count line (its ledger strip says it).
+    readonly property string countText: {
+        if (loading) return refreshing ? "Refreshing from the chain" : "Reading the chain"
+        if (error !== "") return "The registry could not be read"
+        if (refreshError !== "") return "Refresh failed, the earlier list is shown. " + refreshError.slice(0, 120) + (refreshError.length > 120 ? "…" : "")
+        if (mode === "table") return (filtered || chosen ? shown.length + " of " + entries.length : entries.length) + (entries.length === 1 ? " entry" : " entries")
+        if (browsing) return ""
+        return (filtered || chosen ? groups.length + " of " + totalPrograms : groups.length) + (groups.length === 1 && !(filtered || chosen) ? " program" : " programs")
+            + (shown.length !== groups.length ? " (" + shown.length + (shown.length === 1 ? " entry)" : " entries)") : "")
+    }
+
     Column {
         id: top
-        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: theme.s5; rightMargin: theme.s5; topMargin: theme.s4 }
+        x: p.mode === "table" ? theme.s5 : Math.round((parent.width - width) / 2)
+        y: theme.s4
+        width: p.mode === "table" ? parent.width - 2 * theme.s5 : p.bodyW
         spacing: theme.s2
 
-        Rectangle {
-            id: box
+        SearchBar {
+            id: bar
+            theme: p.theme
+            field: p.field
             width: parent.width
-            height: theme.controlHeight
-            radius: theme.radius
-            color: theme.raised
-            border.width: input.activeFocus ? 2 : 1
-            border.color: input.activeFocus ? theme.goldBright : theme.edgeStrong
-            TextInput {
-                id: input
-                anchors { fill: parent; leftMargin: theme.s3; rightMargin: theme.s3 }
-                verticalAlignment: TextInput.AlignVCenter
-                color: theme.text
-                font.pixelSize: theme.sizeBody
-                clip: true
-                selectByMouse: true
-                selectionColor: theme.gold
-                selectedTextColor: theme.goldInk
-                activeFocusOnTab: true
-                Keys.onDownPressed: list.forceActiveFocus()
-                Keys.onReturnPressed: if (p.looksLikeId) p.opened(p.query); else { debounce.stop(); p.load() }
-                onTextChanged: debounce.restart()
-                Accessible.name: "Search programs"
-            }
-            Text {
-                anchors { fill: parent; leftMargin: theme.s3 }
-                verticalAlignment: Text.AlignVCenter
-                visible: input.text === ""
-                text: "Search by " + p.field + ", or paste a program ID"
-                color: theme.textFaint
-                font.pixelSize: theme.sizeBody
-            }
+            onDown: p.focusContent()
+            onSubmitted: if (p.looksLikeId) p.opened(p.query); else { debounce.stop(); p.load() }
+            onTextChanged: debounce.restart()
         }
         Flow {   // scope, filters and Clear share one wrapping row: never a horizontal scroll
             width: parent.width
@@ -121,26 +154,23 @@ Item {
                 onPicked: function (v) { p.field = v; if (p.query !== "") p.load() }
             }
             FilterChip { theme: p.theme; text: "Deployer only"; on: p.deployerOnly; onToggled: p.deployerOnly = !p.deployerOnly }
-            // Rows carry the IDL CID, not whether the file can be fetched: the chip says "Has IDL", the plate says "IDL available".
-            FilterChip { theme: p.theme; text: "Has IDL"; on: p.idlOnly; onToggled: p.idlOnly = !p.idlOnly }
+            // Rows carry the IDL CID, not whether the file can be fetched: the chip says "With an interface", the plate says "IDL available".
+            FilterChip { theme: p.theme; text: "With an interface"; on: p.idlOnly; onToggled: p.idlOnly = !p.idlOnly }
             FilterChip { visible: p.hasVerdict; theme: p.theme; text: "Verified here"; on: p.verifiedActive; onToggled: p.verifiedOnly = !p.verifiedOnly }
-            Action { visible: p.query !== "" || p.filtered; theme: p.theme; text: "Clear"; link: true; bordered: false; flat: true; implicitHeight: 28; onTriggered: p.clearAll() }
+            Action { visible: p.query !== "" || p.filtered || p.chosen; theme: p.theme; text: "Clear"; link: true; bordered: false; flat: true; implicitHeight: 28; onTriggered: p.clearAll() }
         }
         Flow {   // count line, then Refresh
             width: parent.width
-            spacing: theme.s2
+            spacing: theme.s3
             Text {
+                visible: p.countText !== ""
                 width: Math.min(implicitWidth, parent.width)
                 topPadding: 6
                 color: p.error !== "" || p.refreshError !== "" ? theme.info : theme.textMuted   // a failed read is "an attempt failed, nothing concluded": info, as in the error panel
                 font.pixelSize: theme.sizeSmall
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText   // core errors carry remote text
-                text: p.loading ? (p.refreshing ? "Refreshing from the chain" : "Reading the chain")
-                    : p.error !== "" ? "The registry could not be read"
-                    : p.refreshError !== "" ? "Refresh failed, the earlier list is shown. " + p.refreshError.slice(0, 120) + (p.refreshError.length > 120 ? "…" : "")
-                    : (p.filtered ? p.shown.length + " of " + p.entries.length + (p.entries.length === 1 ? " entry" : " entries") : p.entries.length + (p.entries.length === 1 ? " entry" : " entries"))
-                      + (typeof p.source === "object" ? ". Not live: entries and verdicts are from the local index, " + theme.age(p.source.cache_age_secs) + " old." : "")
+                text: p.countText
             }
             Action {   // Refresh: the list is read again from the chain. Busy while it runs; the same row of Tab stops as Clear
                 visible: !p.looksLikeId && !(p.error !== "" && p.entries.length === 0)
@@ -150,6 +180,27 @@ Item {
                 Accessible.name: p.refreshing ? "Refreshing the list from the chain" : "Refresh the list from the chain"
                 link: true; bordered: false; flat: true; implicitHeight: 28
                 onTriggered: if (!p.loading) p.load(true)
+            }
+        }
+        Rectangle {   // a cache answer (ADR-28): said once, in words, above the cards or the rows. The cache is a record, not a read.
+            visible: p.fromCache && !p.looksLikeId && p.entries.length > 0
+            width: parent.width
+            height: note.implicitHeight + 2 * theme.s2
+            radius: theme.radius
+            color: "transparent"
+            border.width: theme.hairline
+            border.color: theme.edgeStrong
+            Accessible.role: Accessible.StaticText
+            Accessible.name: "Not live. " + note.text
+            Text {
+                id: note
+                x: theme.s3; y: theme.s2
+                width: parent.width - 2 * theme.s3
+                wrapMode: Text.Wrap
+                color: theme.textMuted
+                font.pixelSize: theme.sizeSmall
+                textFormat: Text.PlainText
+                text: p.fromCache ? "Not live: the programs and verdicts below are from the local index, " + theme.age(p.source.cache_age_secs) + " old. Refresh to read the chain." : ""
             }
         }
     }
@@ -165,10 +216,101 @@ Item {
         onTriggered: p.opened(p.query)
     }
 
+    // Cards: the home, or the results as cards. Scrolls as one page; the shelves are not scrollers.
+    Flickable {
+        id: store
+        anchors { left: parent.left; right: parent.right; top: rule.bottom; bottom: parent.bottom }
+        visible: p.mode === "cards" && !p.looksLikeId && p.error === "" && p.groups.length > 0
+        clip: true
+        contentWidth: width
+        contentHeight: body.height + 2 * theme.s5
+        boundsBehavior: Flickable.StopAtBounds
+        Accessible.role: Accessible.Pane
+        Accessible.name: p.browsing ? "Store home" : "Programs" + (p.fromCache ? ", from the local index, not live" : "")
+
+        Column {
+            id: body
+            x: Math.round((store.width - width) / 2)
+            y: theme.s5
+            width: p.bodyW
+            spacing: theme.s5
+
+            StoreHome {
+                visible: p.browsing
+                theme: p.theme
+                width: parent.width
+                rows: p.shown
+                groups: p.groups
+                icons: p.icons
+                fromCache: p.fromCache
+                selectedProgram: p.selected
+                onOpened: function (program) { p.opened(program) }
+                onSeeAll: function (id) { p.showShelf(id) }
+                onTagPicked: function (tag) { p.showTag(tag) }
+            }
+            Column {   // results
+                visible: !p.browsing
+                width: parent.width
+                spacing: theme.s3
+                Action {   // back to the home from a chosen shelf or tile
+                    id: allShelves
+                    visible: p.chosen
+                    theme: p.theme
+                    text: "All shelves"
+                    link: true; flat: true; bordered: false; implicitHeight: 28
+                    onTriggered: p.clearAll()
+                }
+                SectionTitle { visible: p.chosen && p.picked !== null; theme: p.theme; width: parent.width; text: p.picked ? p.picked.title : ""; count: p.picked ? String(p.picked.count) : ""; ground: p.theme.page }
+                Text {
+                    visible: p.chosen && p.picked !== null
+                    width: parent.width
+                    text: p.picked ? p.picked.rule : ""
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: theme.textMuted
+                    font.pixelSize: theme.sizeSmall
+                }
+                CardGrid {
+                    theme: p.theme
+                    width: parent.width
+                    groups: p.groups
+                    icons: p.icons
+                    fromCache: p.fromCache
+                    selectedProgram: p.selected
+                    onOpened: function (program) { p.opened(program) }
+                }
+            }
+        }
+        Rectangle {   // thin scroll indicator in the palette
+            visible: store.visibleArea.heightRatio < 1
+            x: store.width - 4; width: 3; radius: 1.5
+            y: store.visibleArea.yPosition * store.height
+            height: store.visibleArea.heightRatio * store.height
+            color: theme.edgeStrong
+        }
+    }
+    // Keyboard focus moving to a card or tile below the fold scrolls it into view.
+    Connections {
+        target: p.Window.window
+        ignoreUnknownSignals: true
+        function onActiveFocusItemChanged() {
+            var it = p.Window.window ? p.Window.window.activeFocusItem : null
+            if (!it || !store.visible) return
+            for (var q = it; q; q = q.parent) {
+                if (q !== store.contentItem) continue
+                var y = it.mapToItem(store.contentItem, 0, 0).y
+                if (y < store.contentY) store.contentY = Math.max(0, y - theme.s3)
+                else if (y + it.height > store.contentY + store.height) store.contentY = Math.min(store.contentHeight - store.height, y + it.height - store.height + theme.s3)
+                return
+            }
+        }
+    }
+
+    // Table: today's list, one row for each entry.
     ListView {
         id: list
         anchors { left: parent.left; right: parent.right; top: rule.bottom; bottom: parent.bottom }
-        visible: !p.looksLikeId
+        visible: p.mode === "table" && !p.looksLikeId
         clip: true
         model: p.shown
         activeFocusOnTab: true
@@ -177,7 +319,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         Keys.onReturnPressed: if (currentItem) p.opened(p.shown[currentIndex].program)
         Accessible.role: Accessible.List
-        Accessible.name: "Registry entries" + (typeof p.source === "object" ? ", from the local index, not live" : "")
+        Accessible.name: "Registry entries" + (p.fromCache ? ", from the local index, not live" : "")
 
         delegate: EntryRow {
             required property var modelData
@@ -188,7 +330,7 @@ Item {
             selected: p.selectedRow === index
             focusRing: list.activeFocus && list.currentIndex === index
             trustColumn: p.hasVerdict
-            fromCache: typeof p.source === "object"
+            fromCache: p.fromCache
             detailVerdict: p.detailVerdict
             idText: p.shortId(modelData.program)
             onActivated: { list.currentIndex = index; p.opened(modelData.program) }
@@ -203,9 +345,10 @@ Item {
         }
     }
 
-    PlaceholderRows {   // first load, or the retry after an error: rows stand in, nothing blank
+    PlaceholderRows {   // first load, or the retry after an error: rows or cards stand in, nothing blank
         visible: !p.looksLikeId && p.loading && p.entries.length === 0
         theme: p.theme
+        kind: p.mode === "cards" ? "cards" : "rows"
         anchors { left: parent.left; right: parent.right; top: rule.bottom; bottom: parent.bottom }
     }
 
@@ -219,11 +362,18 @@ Item {
     }
 
     EmptyState {
+        id: empty
+        readonly property bool none: p.entries.length === 0 && p.query === "" && p.mode === "cards"   // a registry with nothing in it yet
         visible: !p.looksLikeId && !p.loading && p.error === "" && p.shown.length === 0
         theme: p.theme
         anchors { left: parent.left; right: parent.right; top: rule.bottom; bottom: parent.bottom }
-        title: p.entries.length > 0 ? "No entry matches these filters" : p.query === "" ? "No entries yet" : "No entry matches"
-        line: p.entries.length > 0 ? "Clear the filters to see the other " + p.entries.length + (p.entries.length === 1 ? " entry." : " entries.") : p.query === "" ? "Registered programs appear here." : "Try another " + p.field + ", or paste a program ID."
+        title: none ? "No programs registered yet"
+            : p.entries.length > 0 || p.chosen ? (p.mode === "cards" ? "No program matches these filters" : "No entry matches these filters")
+            : p.query === "" ? "No entries yet" : p.mode === "cards" ? "No program matches" : "No entry matches"
+        command: none ? "lez-registry apply --author <your account> --dry-run" : ""   // the one way to fill an empty registry: a command to copy (writes go through the CLI, ADR-12)
+        line: none ? "Registered programs appear here. Register one from the command line, then refresh."
+            : p.entries.length > 0 ? "Clear the filters to see the other " + (p.mode === "cards" ? p.totalPrograms + (p.totalPrograms === 1 ? " program." : " programs.") : p.entries.length + (p.entries.length === 1 ? " entry." : " entries."))
+            : p.query === "" ? "Registered programs appear here." : "Try another " + p.field + ", or paste a program ID."
         Action {
             visible: p.entries.length > 0
             theme: p.theme

@@ -350,20 +350,21 @@ disc, and a failed read or an unavailable optional part is a ring with a bar and
 Header, always visible: the wordmark on the left, the three tabs (Registry, Settings, About) on the right. The tabs
 are text on a solid chip, the active one marked, so no pattern sits behind a control. The tabs are exposed as tabs and the active one as selected.
 
-1. Registry list (`SearchPage`, with `EntryRow`). One search field (raised fill, `edgeStrong` border, gold focus
+1. Registry (`SearchPage`: the store home, the results as cards, the table with `EntryRow`). One search field (`SearchBar`: raised fill, `edgeStrong` border, gold focus
    ring). Under it one wrapping row: "Search in" with a segmented scope control (`SegmentedScope`: Name, Author,
    Tag; a hairline box, the chosen segment filled `raised`, so it is not mistaken for the top navigation), then
-   filter chips (`FilterChip`: Deployer only, Has IDL (the row names an IDL CID; whether it can be fetched shows only on the entry), and Verified here only when rows carry a `verdict`),
+   filter chips (`FilterChip`: Deployer only, With an interface (the row names an IDL CID; whether it can be fetched shows only on the entry), and Verified here only when rows carry a `verdict`),
    then Clear when a query or filter is on. A chip is 28 px and outlined (hover strengthens the outline, never fills it); on, it takes `text` colour, the `raised` fill
    and a small cross. A hovered scope segment gets a 1 px underline, no fill. Filters work on the loaded rows with no core call. The count line reads "5 entries" or
-   "3 of 5 entries", plus ". Not live: entries and verdicts are from the local index, 2 h old." for a cache answer (the age format
-   of the plate: s, min, h, d). After the count line sits a "Refresh from the chain" link (`Action`, link style with no side padding, so its text sits on the text edge; a Tab stop after Clear). It calls
+   "3 of 5 entries" in Table mode, and "3 programs", "3 programs (5 entries)" or "2 of 9 programs" in Cards mode (the home has none: its ledger says
+   it). A cache answer adds one hairline banner under the toolbar, in both modes: "Not live: the programs and verdicts below are from the local index, 2 h old.
+   Refresh to read the chain." (the age format of the plate: s, min, h, d). After the count line sits a "Refresh from the chain" link (`Action`, link style with no side padding, so its text sits on the text edge; a Tab stop after Clear). It calls
    `listEntries` or `searchEntries` again with `full: true`, the one call that re-reads every row from the chain (rows with no
    local record otherwise keep the name and version of the first read, ADR-28). While it runs the count line says "Refreshing
    from the chain", the link reads "Refreshing" at 60% opacity and keeps keyboard focus, and the rows stay. A failed refresh keeps the
    earlier rows and puts an `info`-coloured sentence with the first 120 characters of the error, without its "error: " prefix (PlainText) in the count line; the
    link is then the retry. With no rows at all, the error panel and its Retry stand in. "/" focuses the field. Esc clears
-   the query, then the filters. Down moves to the list.
+   the query, then the chips, then a chosen shelf or tile. Down moves to the cards or the list.
    A row is two lines: name (h2) and version, then a kind diamond (solid: deployer, outlined: third party), author
    and short program ID. A fixed trust column on the right holds the mark and word of the row's `verdict`. No `verdict` key
    (an older core) draws no column at all. An unknown name draws as unverified. A cache answer draws in the neutral
@@ -374,6 +375,18 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
    makes a second filled row. The keyboard focus ring (2 px `goldBright`, inset) differs from both. Third-party rows
    on the entry page follow the same rule, with the lozenge in the page margin.
    A pasted program ID shows the one primary action "Look up program {short}".
+   Cards and Table: the same rows, grouped by program or one row for each entry. Cards is the default. In Cards mode with nothing typed and no chip on, the
+   panel is the store home (`StoreHome`): a ledger strip of counts taken from the loaded rows (programs, entries, programs with an interface, programs with
+   a source archive, and "verified on this machine" only when rows carry a verdict; "matched on file" for a cache answer), the shelves of the store model in their
+   fixed order (`Shelf` of `ProgramCard`s, one row and "See all (n)", each printing its rule), one tile for each known tag, and one sentence
+   ("Anyone can describe any program ..."). There is no hero, no carousel, no ranking and no editor's pick. With a query, a chip, "See all" or a tag tile
+   the panel is the results: one card for each program in a wrapping grid (one column of compact cards under 560 px), under "All shelves" and the shelf's
+   title and rule when a shelf or tile was chosen. A card's face is its deployer entry, else the newest claim ("Claim by ..."); a search lists the
+   programs of the rows that matched, so the face is the best matching row. Cards open the entry by program ID, as a row does. In the split layout the open
+   program's card is the one filled card. Table mode is the list below, unchanged, with the master and detail panes. The Tab order is the search field, the
+   scope, the chips, Clear, Refresh, then the cards or tiles in reading order; Down from the field moves to the first card or row; a card opens with
+   Enter or Space; an old core with no `verdict` key draws no trust mark, no Verified shelf and no verified count. States: loading draws card outlines
+   (`PlaceholderRows`, kind cards), an empty registry draws "No programs registered yet" with a copy block, an error draws the error panel.
 2. Entry detail (`EntryPage`). Top to bottom:
    - Back to list (when the list and detail do not sit side by side).
    - In a third-party view only, a banner (see the third-party rule below).

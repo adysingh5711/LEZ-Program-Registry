@@ -8,10 +8,11 @@ Column {
     required property QtObject theme
     property string text
     property string count: ""
+    property color ground: theme.panel      // the surface the ornament sits on (the store page is `page`, the entry page `panel`)
     topPadding: theme.s4
     spacing: theme.s3
 
-    Ornament { theme: s.theme; width: parent.width }
+    Ornament { theme: s.theme; width: parent.width; ground: s.ground }
     Row {
         spacing: theme.s2
         Text {

@@ -1,5 +1,5 @@
 // Keyboard check of the search page and the entry page (scripts/ui-shots.sh runs it with qmltestrunner): Tab order, scope
-// arrows, chips, "/" and Esc; then the copy buttons (2 s confirm, clipboard text) and a third-party row opening its entry.
+// arrows, chips, "/" and Esc; the store home (cards, tiles, See all, the table); then the copy buttons (2 s confirm, clipboard text) and a third-party row opening its entry.
 import QtQuick
 import QtTest
 import "../modules/lez_registry_ui/qml"
@@ -121,6 +121,7 @@ Item {
         function test_zz_rows() {
             var sp = find(m, function (c) { return c.deployerOnly !== undefined })
             var inp = find(sp, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined })
+            sp.mode = "table"   // the rows below are the table's: the cards have their own checks at the end
             sp.clearAll(); wait(600)
             inp.text = "tp"; wait(700)
             compare(sp.shown.length, 1)
@@ -232,6 +233,52 @@ Item {
             var st = find(m, function (c) { return c.savedDraft !== undefined })
             var before = win.listCalls; st.save(); wait(100)
             compare(st.saved, "Saved"); verify(win.listCalls > before)
+        }
+        // The store home (Cards, the default): Tab reaches the search box, the chips, Refresh, then the cards; Enter opens a
+        // card; a tag tile and "See all" show results as cards; Esc goes back to the home; the table mode brings the rows back.
+        function test_zzzzzzzz_home_cards() {
+            var sp = find(m, function (c) { return c.deployerOnly !== undefined })
+            var inp = find(sp, function (c) { return c.cursorPosition !== undefined && c.selectByMouse !== undefined })
+            m.selected = ""; sp.selected = ""; sp.mode = "cards"; sp.clearAll(); wait(700)
+            verify(sp.browsing)
+            var home = find(sp, function (c) { return c.facts !== undefined && c.shelves !== undefined })
+            verify(home.visible); compare(home.facts.programs, 4); compare(home.facts.entries, 4)
+            compare(home.shelves[0].id, "recent")
+            compare(find(sp, function (c) { return c.text === "With an interface" && c.toggled !== undefined }).on, false)   // the chip is named as the shelf is
+            // Tab order after Refresh: the first card, in reading order
+            var refreshLink = find(sp, function (c) { return c.text === "Refresh from the chain" })
+            refreshLink.forceActiveFocus(); keyClick(Qt.Key_Tab)
+            var card = find(sp, function (c) { return c.group !== undefined && c.activeFocus })
+            verify(card); compare(card.group.program, home.shelves[0].groups[0].program)
+            // Enter opens the entry of that card (the same signal as a row: the program ID)
+            var opened = []
+            sp.opened.connect(function (p) { opened.push(p) })
+            keyClick(Qt.Key_Return); compare(opened, [card.group.program])
+            compare(m.selected, card.group.program); m.selected = ""; sp.selected = ""; wait(50)   // the entry replaced the list at this width: back to it
+            // Down from the search box moves into the cards
+            inp.forceActiveFocus(); keyClick(Qt.Key_Down)
+            verify(find(sp, function (c) { return c.group !== undefined && c.activeFocus }) !== null)
+            // A chip: results as cards; the count line says programs
+            sp.idlOnly = true; wait(50)
+            verify(!sp.browsing); compare(sp.groups.length, 3)
+            var counts = find(sp, function (c) { return c.text === "3 of 4 programs" })
+            verify(counts)
+            sp.idlOnly = false; verify(sp.browsing)
+            // A tag tile: p0..p3 carry no tags, so only "Other" exists; choosing it lists all four, and Esc goes back to the home
+            var tile = find(sp, function (c) { return c.modelData !== undefined && c.modelData.tag === "other" && c.activeFocusOnTab === true })
+            verify(tile); tile.forceActiveFocus(); keyClick(Qt.Key_Return)
+            compare(sp.tileTag, "other"); verify(!sp.browsing); compare(sp.groups.length, 4); wait(50)
+            verify(find(sp, function (c) { return c.text === "All shelves" && c.activeFocus }))   // focus moved to the way back
+            keyClick(Qt.Key_Escape); compare(sp.tileTag, ""); verify(sp.browsing)
+            // See all of a shelf
+            sp.showShelf("recent"); verify(!sp.browsing); compare(sp.picked.title, "Recently registered")
+            sp.clearAll()
+            // Table: one row for each entry again, the same rows; the count line says entries
+            sp.mode = "table"; wait(100)
+            compare(sp.mode, "table"); verify(!sp.browsing)
+            verify(find(sp, function (c) { return c.text === "4 entries" }))
+            verify(find(sp, function (c) { return c.row !== undefined && c.row.program === "p0" }).visible)
+            sp.mode = "cards"; wait(100); verify(sp.browsing)
         }
     }
 }

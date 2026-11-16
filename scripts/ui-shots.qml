@@ -3,7 +3,8 @@
 // Mock ids: pA is a match; "v-<verdict>" gives one of the six verdicts; "v-oldcore" and "v-oldcore-unverified" have no
 // `verdict` and no `local_result` (older core); "v-quantum" has a verdict name this UI does not know; "v-match-cache" is a
 // cache answer; "tp-oldcore" is an entry whose third-party view gets no answer from localMark; "hostile" is a match with markup in every chain text. List rows: the default list mixes rows with and without
-// the `verdict` key and one unknown name; searching "nokey" returns rows from an older core (no key at all); searching "cache" returns a cache answer (the other lists are live); "cacheslow", "cachefail" and "cache" then answer a Refresh with nothing, an error and a live list.
+// the `verdict` key and one unknown name; searching "nokey" returns rows from an older core (no key at all); the store home states
+// are `homeMode` values ("noicons", "empty", "loading", "error", "cache", "oldcore": see home() below); searching "tp" returns the third-party row only; searching "cache" returns a cache answer (the other lists are live); "cacheslow", "cachefail" and "cache" then answer a Refresh with nothing, an error and a live list.
 import QtQuick
 import "ui-icon-fixtures.js" as Fx
 
@@ -16,6 +17,8 @@ Item {
     property string tag: args[3]
     property string docs: args[4]
     property string mode: args[5] || "full"   // full: every screen. matrix: the list and six verdicts, for the narrow widths. cards: scripts/ui-cards.qml
+
+    property string homeMode: ""   // the state of the list with no query (the store home): "", noicons, empty, loading, error, cache, oldcore
 
     readonly property string pA: "7Xb9kQe2mWvRt4Yp8LdN3sHcZu5JfGaVxTq6BkMr1ZkA"
     readonly property string pB: "3RcDf8LmQw2YtHn6VxKp9ZsBe4JaGuTq5MrNb7WkXvEh"
@@ -73,13 +76,27 @@ Item {
             // are in the list with the verdict their detail shows; the third-party row (no verdict key) is Carol's entry on pB.
             var rows = [[pA, "deployer"], [pB, "deployer"], [pB, "third-party"], ["v-quantum", "deployer"], ["v-mismatch", "deployer"], ["v-match", "deployer"],
                 ["v-stale", "deployer"], ["v-build-failed", "deployer"], ["v-source-unavailable", "deployer"], ["v-unverified", "deployer"]]
+            var hm = args.name ? "" : homeMode
+            if (hm === "loading") return                                                // never answers: the home loading state
+            if (hm === "error") { done("error: sequencer unreachable: connection refused"); return }
+            // What each program says about itself: tags for the tiles, a source archive, an IDL or not, and a registration order
+            var tagsOf = { "7Xb9kQe2mWvRt4Yp8LdN3sHcZu5JfGaVxTq6BkMr1ZkA": ["token"], "3RcDf8LmQw2YtHn6VxKp9ZsBe4JaGuTq5MrNb7WkXvEh": ["defi", "dex"], "v-quantum": ["identity"],
+                "v-mismatch": ["governance"], "v-match": ["wallet", "token"], "v-stale": ["infra"], "v-build-failed": ["example"], "v-source-unavailable": ["not-on-the-list"], "v-unverified": [] }
+            var archived = { "7Xb9kQe2mWvRt4Yp8LdN3sHcZu5JfGaVxTq6BkMr1ZkA": 1, "v-match": 1, "v-mismatch": 1 }
+            var noIdl = { "v-stale": 1, "v-build-failed": 1, "v-unverified": 1 }
             var es = rows.map(function (r, i) {
                 var m = meta(r[0]), e = entry(r[1], r[0], r[1] === "deployer" ? m[0] : tpName(r[0]), r[1] === "deployer" ? m[1] : "Carol")
+                e.tags = r[1] === "deployer" ? tagsOf[r[0]] : ["example"]; e.seq = 4 + 2 * i
+                if (archived[r[0]] && r[1] === "deployer") { e.source_cid = "zDvZRsourceArchiveCid"; e.source_sha256 = hex64 }
+                if (noIdl[r[0]]) { e.idl_cid = ""; e.idl_sha256 = null }
                 if (args.name !== "nokey" && i !== 2) e.verdict = verdictOf(r[0])   // i = 2: the key is missing. v-quantum: an unknown name
                 if (r[1] === "third-party") { e.no_program = false; e.idl_cid = ""; e.listing_cid = "cid-tp"; e.listing_sha256 = hex64; e.icon_cached = false }   // no IDL: the "IDL available" chip drops it. Its own icon is never a card's face
                 else if (pointers[r[0]]) { e.listing_cid = pointers[r[0]]; e.listing_sha256 = hex64; e.icon_cached = r[0] === pA }
                 return e
             })
+            if (hm === "empty") es = []
+            if (hm === "oldcore") es.forEach(function (e) { delete e.verdict })
+            if (hm === "noicons") es.forEach(function (e) { e.listing_cid = ""; e.listing_sha256 = ""; e.icon_cached = false })
             if (args.name === "tp") es = es.filter(function (e) { return e.kind === "third-party" })   // only third-party rows: "Deployer only" empties the list
             if (args.name === "zzz") es = []
             if (args.name === "carol") { var cr = entry("third-party", "v-match", tpName("v-match"), "Carol"); cr.verdict = "unverified"; es = [cr] }   // a search by author: the deployer's row (v-match is a match) is not in the list
@@ -90,7 +107,7 @@ Item {
             // (the busy state), "cachefail" answers it with an error, "cache" with a live list.
             if (args.full === true && args.name === "cacheslow") return
             if (args.full === true && args.name === "cachefail") { done("error: sequencer unreachable: connection refused"); return }
-            done({ source: /^cache/.test(args.name || "") && args.full !== true ? { cache_age_secs: 7300 } : "live", count: es.length, entries: es })
+            done({ source: (/^cache/.test(args.name || "") || hm === "cache") && args.full !== true ? { cache_age_secs: 7300 } : "live", count: es.length, entries: es })
         } else if (method === "resolveProgram") {
             if (args.program === "nothing") { done({ registered: false, entry: null, kind: null, freshness: "no-program", third_party_count: 0, header_immutable: false, unsupported_layout: null, idl: { status: "not-configured" }, source: "live", label: { text: "x", kind: "unregistered", freshness: "no-program", verified: false } }); return }
             if (args.program === "nourl") { done("error: no sequencer URL is set: set sequencer_url (Settings in the app, `lez-registry config` in the CLI)"); return }
@@ -183,15 +200,25 @@ Item {
     function typeInto(name, text) { var t = find(view, function (c) { return c.name === name && c.placeholder !== undefined }); if (t) t.text = text }
     function third(sel) { return function () { go(sel)(); opener.restart() } }
     function go(sel, v) { return function () { view.view = v || "registry"; view.selected = sel } }
+    // The registry page, and its two modes. `tbl(f)` and `crd(f)` run f in the Table or the Cards mode with the default list (homeMode ""),
+    // then reload it, so a step never shows the rows of the one before. `home(m)` is the store home in the state `m`.
+    function pg() { return find(view, function (c) { return c.refreshing !== undefined && c.deployerOnly !== undefined }) }
+    function tbl(f) { return function () { homeMode = ""; pg().clearAll(); pg().mode = "table"; f(); pg().load() } }
+    function crd(f) { return function () { homeMode = ""; pg().clearAll(); pg().mode = "cards"; f(); pg().load() } }
+    function home(m) { return function () { homeMode = m; pg().clearAll(); pg().mode = "cards"; go("")(); pg().load() } }
+    function tagTile(t) { return function () { pg().showTag(t) } }
+    function shelf(id) { return function () { pg().showShelf(id) } }
     readonly property int tall: 1900
     readonly property var full: [
-        ["01-list", 800, "01-search", function () { search(""); go("")() }],
-        ["02-list-empty", 800, "", function () { search("zzz") }],
-        ["03-list-error", 800, "", function () { search("boom") }],
-        ["03b-list-loading", 800, "", function () { search("slowlist") }],   // placeholder rows, "Reading the chain"
-        ["03c-list-error-no-url", 800, "", function () { search("nourl") }],
-        ["03d-list-error-other", 800, "", function () { search("weird") }],  // generic sentence, raw text as PlainText
-        ["04-entry-verified", tall, "04-entry-verified", function () { search(""); go(pA)() }],
+        ["01-list", 800, "01-search", home("")],                                      // the store home (README 01-search.png)
+        ["01b-list-table", 800, "", tbl(function () { search(""); go("")() })],        // the table: today's list
+        ["01c-results-cards", 800, "", crd(function () { search("counter"); go("")() })],   // a query: one card for each program
+        ["02-list-empty", 800, "", crd(function () { search("zzz") })],
+        ["03-list-error", 800, "", crd(function () { search("boom") })],
+        ["03b-list-loading", 800, "", crd(function () { search("slowlist") })],   // placeholder rows, "Reading the chain"
+        ["03c-list-error-no-url", 800, "", crd(function () { search("nourl") })],
+        ["03d-list-error-other", 800, "", crd(function () { search("weird") })],  // generic sentence, raw text as PlainText
+        ["04-entry-verified", tall, "04-entry-verified", crd(function () { search(""); go(pA)() })],
         ["04b-entry-idl-available", tall, "02-entry-idl-available", go("plain")],
         ["05-entry-idl-unavailable", tall, "03-entry-idl-unavailable", go(pB)],
         ["06-entry-stale-idl-unresolvable", tall, "", go("stale")],
@@ -209,8 +236,8 @@ Item {
         ["06n-entry-third-party-own-match", tall, "", third("v-mismatch")],   // deployer: mismatch. Carol's entry: match
         ["06o-entry-third-party-stale", tall, "", third("v-stale")],         // deployer and entry: stale
         ["06p-entry-third-party-old-core", tall, "", third("tp-oldcore")],   // localMark cannot answer: unverified, nothing checked
-        ["06q-list-author-search", 800, "", function () { search("carol"); go("v-match")() }],   // only Carol's row, open on v-match: it must say "Not verified", not the deployer's "Verified match"
-        ["06l-list-old-core", 800, "", function () { search("nokey"); go("")() }],
+        ["06q-list-author-search", 800, "", tbl(function () { search("carol"); go("v-match")() })],   // only Carol's row, open on v-match: it must say "Not verified", not the deployer's "Verified match"
+        ["06l-list-old-core", 800, "", tbl(function () { search("nokey"); go("")() })],
         ["07-entry-cached-unknown", tall, "", go("cached")],
         ["08-entry-hostile-text", tall, "", go("hostile")],
         ["09-entry-loading", 800, "", go("slow")],
@@ -230,16 +257,33 @@ Item {
     // matrix: the list and the six verdicts, shot at 360, 560, 720 and 1000 px wide (360 only has to not break).
     readonly property int mtall: width < 600 ? 2700 : 2100
     readonly property var matrix: [
-        ["list", 900, "", function () { search(""); go("")() }],
-        ["list-selected", 900, "", function () { search(""); go(pB)() }],             // open entry: split layouts only. Detail verdict wins on its row
-        ["list-cache", 900, "", function () { search("cache"); go("")() }],
-        ["list-cache-refreshing", 900, "", refresh("cacheslow")],   // Refresh pressed, no answer yet: "Refreshing from the chain", the link says "Refreshing", rows stay
-        ["list-cache-refresh-failed", 900, "", refresh("cachefail")],   // the earlier rows stay, a red line says the refresh failed
-        ["list-cache-refreshed", 900, "", refresh("cache")],   // live again: the plain count line
-        ["list-old-core", 900, "", function () { search("nokey"); go("")() }],   // no verdict key: no trust column, no "Verified here" chip
-        ["list-author-search", 900, "", function () { search("carol"); go("v-match")() }],   // Carol's row selected, own verdict "Not verified" beside the deployer's match
-        ["list-filtered", 900, "", function () { search(""); go("")(); filt(false, true, true) }],   // two active chips, the count line says "of"
-        ["list-filtered-empty", 900, "", function () { search("tp"); go("")(); filt(true, false, false) }],
+        ["list", 900, "", tbl(function () { search(""); go("")() })],
+        ["list-selected", 900, "", tbl(function () { search(""); go(pB)() })],             // open entry: split layouts only. Detail verdict wins on its row
+        ["list-cache", 900, "", tbl(function () { search("cache"); go("")() })],
+        ["list-cache-refreshing", 900, "", tbl(refresh("cacheslow"))],   // Refresh pressed, no answer yet: "Refreshing from the chain", the link says "Refreshing", rows stay
+        ["list-cache-refresh-failed", 900, "", tbl(refresh("cachefail"))],   // the earlier rows stay, a red line says the refresh failed
+        ["list-cache-refreshed", 900, "", tbl(refresh("cache"))],   // live again: the plain count line
+        ["list-old-core", 900, "", tbl(function () { search("nokey"); go("")() })],   // no verdict key: no trust column, no "Verified here" chip
+        ["list-author-search", 900, "", tbl(function () { search("carol"); go("v-match")() })],   // Carol's row selected, own verdict "Not verified" beside the deployer's match
+        ["list-filtered", 900, "", tbl(function () { search(""); go("")(); filt(false, true, true) })],   // two active chips, the count line says "of"
+        ["list-filtered-empty", 900, "", tbl(function () { search("tp"); go("")(); filt(true, false, false) })],
+        // The store (Cards, the default): the home in each state, then the results as cards. Part B4 and B5.
+        ["home", 1700, "", home("")],
+        ["home-noicons", 1700, "", home("noicons")],             // no program names a listing: every card draws its program mark
+        ["home-old-core", 1700, "", home("oldcore")],            // no `verdict` key: no trust mark, no Verified shelf, no verified count
+        ["home-cache", 1700, "", home("cache")],                 // a cache answer: "Not live" banner, verdict words say "on file"
+        ["home-empty", 900, "", home("empty")],
+        ["home-loading", 900, "", home("loading")],
+        ["home-error", 900, "", home("error")],
+        ["home-selected", 1700, "", function () { home("")(); go(pB)() }],   // split widths: the open program's card is the filled one
+        ["results-cards", 1500, "", crd(function () { search("counter"); go("")() })],
+        ["results-cards-chips", 900, "", crd(function () { search(""); go("")(); filt(false, true, true) })],   // two chips on: "of" in the count line
+        ["results-cards-tag", 900, "", crd(function () { go("")(); tagTile("token")() })],
+        ["results-cards-shelf", 900, "", crd(function () { go("")(); shelf("source")() })],
+        ["results-cards-claim", 900, "", crd(function () { search("tp"); go("")() })],      // a program with a third-party description only: "Claim by Carol"
+        ["results-cards-cache", 1500, "", crd(function () { search("cache"); go("")() })],
+        ["results-cards-empty", 900, "", crd(function () { search("zzz"); go("")() })],
+        ["results-table", 900, "", tbl(function () { search("counter"); go("")() })],        // the same query as a table: one row for each entry
         ["entry-match", mtall, "", go("v-match")],
         ["entry-mismatch", mtall, "", go("v-mismatch")],
         ["entry-stale", mtall, "", go("v-stale")],
@@ -254,15 +298,15 @@ Item {
         ["settings-fresh", 1500, "", fresh(true)],
         ["settings-dirty", 1500, "", function () { fresh(false)(); typeInto("Sequencer URL", "http://127.0.0.1:3041") }],
         ["entry-long-id", mtall, "", go(pA)],   // a real 44-char program ID: verify command and ID fields break evenly
-        ["list-error", 900, "", function () { search("boom"); go("")() }],
-        ["list-loading", 900, "", function () { search("slowlist"); go("")() }],   // after list-error: that left no rows, so placeholders stand in
+        ["list-error", 900, "", tbl(function () { search("boom"); go("")() })],
+        ["list-loading", 900, "", tbl(function () { search("slowlist"); go("")() })],   // after list-error: that left no rows, so placeholders stand in
         ["entry-loading", 900, "", go("slow")],
         ["entry-error", 900, "", go("bad")],
         ["entry-error-no-url", 900, "", go("nourl")],
         ["entry-unsupported-layout", 900, "", go("layout")],
         ["entry-idl-invalid", mtall, "", go(pB)],
         ["entry-hostile", mtall, "", go("hostile")],
-        ["list-focus", 900, "", function () { search(""); go("")(); focusList() }]   // last: keyboard focus ring on the current row
+        ["list-focus", 900, "", tbl(function () { search(""); go("")(); focusList() })]   // last: keyboard focus ring on the current row
     ]
     // cards: the program card and the shelf (scripts/ui-cards.qml is the view), at 360, 560 and 1000 px
     readonly property var cards: [
