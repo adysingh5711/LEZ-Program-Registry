@@ -19,8 +19,13 @@ More screens: [IDL available](docs/screenshots/02-entry-idl-available.png),
 [IDL unavailable](docs/screenshots/03-entry-idl-unavailable.png),
 [settings](docs/screenshots/05-settings.png), [about](docs/screenshots/06-about.png).
 The design rules are in [modules/lez_registry_ui/DESIGN.md](modules/lez_registry_ui/DESIGN.md).
-`scripts/ui-shots.sh` redraws all of these from a mocked core. The same UI in the real Basecamp 0.3.2 app, on a local
-stack: [list](docs/screenshots/basecamp-list.png), [entry](docs/screenshots/basecamp-entry-source-unavailable.png),
+`scripts/ui-shots.sh` redraws all of these from a mocked core. The store UI in the real Basecamp 0.3.2 app, on a local
+stack: [home](docs/screenshots/basecamp-home.png), [entry with an author icon](docs/screenshots/basecamp-card-detail.png),
+[listing text and links](docs/screenshots/basecamp-listing.png), [table beside an entry](docs/screenshots/basecamp-table-entry.png),
+[registrations](docs/screenshots/basecamp-registrations.png), [hostile text](docs/screenshots/basecamp-hostile-text.png),
+[dead listing pointer](docs/screenshots/basecamp-dead-listing.png), [storage node down](docs/screenshots/basecamp-storage-down.png)
+([home](docs/screenshots/basecamp-storage-down-home.png)). The earlier list UI there:
+[list](docs/screenshots/basecamp-list.png), [entry](docs/screenshots/basecamp-entry-source-unavailable.png),
 [third-party entry](docs/screenshots/basecamp-third-party.png), [error](docs/screenshots/basecamp-error.png).
 
 ## Quickstart
@@ -139,7 +144,9 @@ Rebuild verification needs a container runtime, so it is desktop only. Details: 
 - The UI draws all six trust states: match, mismatch, stale, build failed, source unavailable and not verified.
   The screenshots above come from an offscreen render against a mocked core. In Basecamp 0.3.2, on the local stack,
   four were seen with real verdict records: match, mismatch (a third-party entry), source unavailable and not
-  verified. Stale and build failed were not seen in the app. See [docs/integrate.md](docs/integrate.md#what-was-tested).
+  verified, plus "match on file" from the local index. Stale and build failed were not seen in the app. The store UI
+  (home, cards, Table, entry tabs, author icons drawn on a Canvas, listings) ran there on 2026-11-16 with the
+  eleven-method Core Module. See [docs/integrate.md](docs/integrate.md#what-was-tested).
 - Windows and Android modules are not built.
 - A sequencer that lies about state is not defended against.
 - Out of scope: a trust score or curation, a hosted indexer or verifier, and payments.

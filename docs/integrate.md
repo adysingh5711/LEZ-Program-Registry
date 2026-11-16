@@ -338,14 +338,47 @@ Tested:
     because rows carry the CID and not whether the file can be fetched.
   To make the app's storage node reach a local storage node, put a `bootstrap-node` entry (the local node's SPR) in
   `$HOME/.logos_storage/config.json` before you start Basecamp.
+- Basecamp 0.3.2 again on 2026-11-16, with the store UI and the eleven-method Core Module (`getListing`, rows with
+  `listing_cid` and `icon_cached`). Both portable `.lgx` were built fresh and installed with Install Local Package, core
+  first. `tests/load.sh` passed on the dev `.lgx` first. The local stack held 10 programs and 13 entries: the registry
+  with a 128 x 128 icon, a token with an icon, text and two links, a text-only listing, a dead listing pointer, an
+  untagged entry, an entry with markup, reordering characters and long words, two third-party entries (one with its
+  own icon), a program with only a third-party entry, and an IDL hash that does not match. Seen in the app:
+  - The home: the ledger strip, the shelves, the tag tiles, and a tag tile opening its shelf. "See all" was shown but
+    not clicked, and the filter chips were not used in this run.
+  - Author icons drawn on the Canvas from `getListing` pixels on cards (48 px), on the entry (from 128 px) and on a
+    third-party row (40 px, a 64 px icon). Cards without a listing draw the program mark. The `.js` imports load under
+    the plugin sandbox. No QML error or "Blocked URL" line in the app log.
+  - Search results as cards and as a table, "Name A to Z", a card to its entry and back, Back to list.
+  - The five tabs: Overview with the listing text and links (shown as text, a copy icon each, never opened),
+    Interface (the IDL read through the app's storage node), Source and build, Versions, Registrations with each
+    entry's own verdict. The facts column beside the entry at 1472 px and under it at 800 px. A copy icon put the
+    link in the clipboard.
+  - The dead listing pointer: "The listing file is not available from storage now." The rest of the entry is intact.
+  - Markup and long words as plain text. Reordering characters had effect before the fix below, and none after it.
+  - The verdicts match, source unavailable, mismatch (a third-party entry) and not verified. A wrong sequencer URL
+    gave "Not live" with "Match on file", and a failed Refresh kept the rows and said so.
+  - The storage node stopped and the listing cache cleared: the cards draw the program mark, the entry gives the
+    fixed listing sentence and "IDL unavailable", and the verdict stays.
+  - Keyboard: "/", Esc (query, third-party entry, entry), Tab across cards with the page scrolling, Right on the tabs.
+  - Window sizes 800, 1472 and 1512 px.
+  Five defects found there are fixed (`fix(ui): defects seen in Basecamp 0.3.2`): a tab picked below the fold threw
+  the page back to the top; reordering characters in an author label, a description or a tag reordered the text; Esc
+  did nothing on an entry opened from a card; switching apps drew a focus ring; Settings kept the form it read at start.
+  The fixed UI was reinstalled. Four of the fixes were seen in the app after that. The focus ring fix was not (see below).
 
 Not tested:
 
 - Stale and build failed in Basecamp. The other four verdicts were seen there. The Core Module read the
   `verified.json` in its own config folder (`$XDG_CONFIG_HOME/lez-registry/`), copied there from the CLI run.
 - The compact layout (panel under 560 px) in Basecamp: the app window does not go below 800 px.
-- Keyboard use inside Basecamp. Synthetic key events reached the UI, but Tab order and shortcuts were checked
-  only offscreen (`scripts/ui-keys.qml`).
+- The whole keyboard map inside Basecamp. "/", Esc, Tab and Right on the tabs were used there. The rest of the order
+  and the other keys were checked only offscreen (`scripts/ui-keys.qml`).
+- The "Cannot reach the sequencer" panel with the store UI. With a wrong URL the app kept its local index, so the
+  panel did not show. The panel for a missing sequencer URL was seen.
+- The app-switch focus ring fix was checked by reading the code and in the offscreen run only. Switching apps for
+  the check would have taken the focus from the user's own windows.
+- An entry without an IDL: the CLI refuses `register` without one, so every entry in the run names an IDL.
 - The mocked core in `check.qml` has not been given the new `label.verdict` and `local_result` fields.
 - `Resolve.qml` does not show `label.verdict` yet. It still reads `label.verified` and shows a line only for a match, so a failure
   shows no line at all. Follow the rules in [Local verdict](#local-verdict) in your own app.

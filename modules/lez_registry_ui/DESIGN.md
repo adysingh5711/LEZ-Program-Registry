@@ -19,7 +19,9 @@ is the window width minus 96 px (the sidebar and the margins). The module cannot
 
 Seen in Basecamp 0.3.2 on macOS: the window does not go below 800 px, so the panel is never under about 704 px
 there, and the compact layout (under 560 px) appears only in the offscreen harness. The split layout and the
-single-pane layout with "Back to list" were both seen in the app.
+single-pane layout with "Back to list" were both seen in the app. The store version (home, cards, Table, entry tabs) was seen there
+on 2026-11-16 at 800, 1472 and 1512 px. At 800 px there are two card columns and the facts column is under the entry. At 1472 px there
+are three columns and the facts column is beside the entry.
 
 Design target: about 700 to 1500 px and wider, with a maximum content width so that lines stay short on
 a large display. The panel is narrower only in a hidden developer grid of Basecamp (two or three
@@ -271,6 +273,12 @@ An author can supply an icon in a listing (ADR-29). The core sends decoded RGBA 
 because the Basecamp host blocks `file:`, `data:` and `image:` sources for a UI module. `qml/Icons.js` decodes the base64 by hand
 (`Qt.atob` corrupts binary data there) and `ProgramIcon` draws the pixels on a Canvas with `drawImage` of an image data object
 (`putImageData` draws nothing in the host). A 128 px icon takes about 14 ms.
+
+Seen in Basecamp 0.3.2 on 2026-11-16, on the local stack. The `.js` imports load under the plugin sandbox. Author icons draw on the
+Canvas at 48 px on a card, at the entry's header size from a 128 px fetch, and at 40 px on a third-party row. Transparent pixels show the
+panel colour. The 20 px program mark sits beside the short ID when a card has an author icon. With the storage node stopped and no
+cached listing, the cards draw the program mark. The entry then says "The listing file is not available from storage now." The verdict
+and the metadata stay.
 
 - `IconLoader` asks for a listing only when a card or page needs it, never in a list call, one call at a time. A card asks for 64 px,
   the entry page for 128. A row with no `listing_cid` is never asked. After two `not-found` or `storage-unavailable` answers for one cid it
@@ -526,7 +534,7 @@ the facts column and the entry body hold a measure of about 640 px for text.
 ## Interaction and accessibility
 
 - Every control is reachable by keyboard. Focus ring: 2 px `goldBright`, 2 px offset (inset on rows and cards). It is drawn after keyboard use and not after a
-  pointer press (`Theme.keyNav`, set in `Main.qml`: a key press, or a focus change no pointer press just caused, turns it on; a pointer press turns it off), so a click leaves no ring. Focus itself is
+  pointer press (`Theme.keyNav`, set in `Main.qml`: a key press, or a focus change no pointer press just caused, turns it on; a pointer press turns it off), so a click leaves no ring. Switching to another app and back is not keyboard use: the focus goes to nothing and back to the same item, and that draws no ring. Focus itself is
   never dropped: a pressed tile or "See all" hands it to "All shelves", Back to the card that opened the entry, and a Clear or Esc that removes the focused item to the first card or the search box.
 - The five tabs of the entry page are one Tab stop (the open tab); Left, Right, Home and End move between them.
 - Controls are 36 px high. Smaller by design: filter chips (28 px) and copy icons (32 px). Hover is a fill or a mark, never a
@@ -538,7 +546,9 @@ the facts column and the entry body hold a measure of about 640 px for text.
   (`Qt.styleHints.reducedMotion`) and a caller can set it; while it is true the seal does not settle and the knob does not slide (`motionSeal` and `motionFast` read 0). The seal settles for a live match
   only: a cache answer (neutral), a failure and every other verdict never animate, whatever the setting.
 - Text is selectable where it is data (IDs, hashes, commands). Selection colour is gold (`selectionColor: theme.gold`,
-  `selectedTextColor: theme.goldInk`). Chain text is always plain text, never rich text.
+  `selectedTextColor: theme.goldInk`). Chain text is always plain text, never rich text. `Main.decode` also removes control characters and
+  the characters that reorder text (U+202A to U+202E, U+2066 to U+2069) from every string of a core reply. Before this, Basecamp drew the
+  author label `<i>` U+202E `lebal</i>` as "<i></i>label".
 - Loading shows "Reading the chain" in `textMuted` with static placeholders. Errors from the core (strings starting
   `error: `) get a plain sentence first and the core's text second, with Retry.
 
@@ -551,7 +561,7 @@ Everything is reachable and operable by keyboard; `scripts/ui-keys.qml` walks th
 | Tab, Shift+Tab | the whole view | reading order. Registry: the header tabs (Registry, Settings, About), the search field, "Search in", the chips, Clear (when drawn), Refresh, "Show as", "Sort by" (when drawn), then the cards, "See all" links and tag tiles shelf by shelf (a tile or card is one stop). Entry: Back to list, the copy icons and buttons, the open tab (the five tabs are one stop), then the panel's content. Under 560 px each section header is a stop |
 | / | the registry view | focuses the search field (typed in the field it is a character) |
 | Esc | the registry view | clears the query, then the chips, then a chosen shelf or tile; the focus is kept (it goes to the first card or the search box when the focused item went away) |
-| Esc | the entry | from a third-party entry back to the deployer's entry; otherwise Back, when the entry replaced the list |
+| Esc | the entry | from a third-party entry back to the deployer's entry; otherwise Back, when the entry replaced the list (an entry opened from a card takes the focus, so Esc works after a click too) |
 | Down | the search field | the first card (Cards) or the list (Table) |
 | Up, Down | the table | the previous or next row; Enter opens it |
 | Enter, Space | a card, a tag tile, "See all", a chip, a button, a tab, a section header, a copy icon | the control's one action; a card opens its entry |
@@ -562,6 +572,11 @@ Everything is reachable and operable by keyboard; `scripts/ui-keys.qml` walks th
 Not built: arrow keys between cards. Tab already visits every card once, in reading order, so a grid needs no second way.
 
 The focus ring is drawn after keyboard use only (see Interaction), and focus is never dropped.
+
+Seen in Basecamp 0.3.2 with real key events on 2026-11-16: "/" moves to the search field. Esc clears the query. Esc goes from a
+third-party entry to the deployer's entry, and from an entry back to the cards. The card that opened the entry gets the focus. Tab moves
+the ring across the cards and the page scrolls to it. Right opens the next tab. Not tried there: Shift+Tab, Home, End, Up and Down in the
+table, and Space.
 
 Accessible names and roles of the store parts:
 
