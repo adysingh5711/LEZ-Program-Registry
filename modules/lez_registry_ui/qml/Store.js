@@ -18,6 +18,21 @@ function verdictOf(row) {
     if (v === undefined || v === null) return undefined
     return verdictNames.indexOf(v) >= 0 ? v : "unverified"
 }
+// The word of a verdict on a card or a row (ADR-26). A cache answer is a record, not a read: the word says "on file" (an
+// unverified row has nothing on file, so that stays). "" when there is no verdict (an older core).
+var verdictWords = { "match": "Verified match", "mismatch": "Does not match", "stale": "Stale", "build-failed": "Build failed",
+    "source-unavailable": "Source unavailable", "unverified": "Not verified" }
+var verdictWordsOnFile = { "match": "Match on file", "mismatch": "Mismatch on file", "stale": "Stale on file", "build-failed": "Build failed on file",
+    "source-unavailable": "Unavailable on file", "unverified": "Not verified" }
+function verdictWord(v, fromCache) { return !v ? "" : (fromCache ? verdictWordsOnFile : verdictWords)[v] || "" }
+
+// The first line of a description that has text, trimmed: the one-liner of a card. Plain text only (the caller draws PlainText).
+function oneLiner(d) {
+    var ls = str(d).split(/\r?\n/)
+    for (var i = 0; i < ls.length; i++) { var t = ls[i].trim(); if (t !== "") return t }
+    return ""
+}
+
 function hasVerdict(rows) { return rows.some(function (r) { return verdictOf(r) !== undefined }) }
 
 function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0 }   // not localeCompare: its order depends on the machine

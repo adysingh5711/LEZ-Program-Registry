@@ -156,6 +156,7 @@ on the band is `danger` at 4.4, against the 3.0 needed.
 | `contentMax` | 880 | width of the entry page body |
 | `splitWidth` | 1000 | window width from which list and detail sit side by side |
 | `compactWidth` | 560 | panel width below which fields, the plate and command blocks stack |
+| `cardMinWidth` / `cardHeight` | 300 / 132 | the program card plate; a shelf under `compactWidth` draws compact rows instead |
 | `sealSm` / `sealMd` / `sealLg` | 14 / 24 / 56 | trust mark sizes: rows and badges, spare, the plate |
 | `motionSeal` | 260 | the one authored settle, in ms |
 | `motionFast` | 120 | the toggle knob, in ms |
@@ -242,7 +243,8 @@ Rules:
 ## The program mark
 
 `components/ProgramMark.qml` draws it, `qml/ProgramMark.js` decides it (pure functions, so a test can check them). It is in the
-code now, but no screen uses it yet: the card, the entry page and the store home come in later steps.
+code now. The program card uses it as its fallback icon and as the 20 px mark beside the short ID of a card with an author icon;
+the entry page and the store home come in later steps.
 
 - The ID is hashed (FNV-1a, then a murmur3 finaliser, two words) into a 5 x 5 grid mirrored about the vertical axis. The
   centre is always a solid lozenge, so no mark is blank. The 14 free cells take 2 bits each: empty, outline lozenge, solid
@@ -250,12 +252,31 @@ code now, but no screen uses it yet: the card, the entry page and the store home
 - Gold tones only: `gold` for solid lozenges, `goldBright` for the centre, `goldDim` for outlines and chevrons, on a `panel` tile
   with a 1 px `edge` border and the 2 px corner. There is no hue from the ID. Colour stays with status.
 - Drawn with `QtQuick.Canvas`, no raster. The `size` is free (checked from 12 to 56 and at 72). Under 24 px, the identity-mark
-  size is 20, every filled cell is a solid lozenge (full gold or dim gold), so the figure stays legible.
+  size is 20, every filled cell is a solid lozenge (full gold or dim gold) drawn at 0.85 of its cell, so neighbours do not touch at the tips and two
+  20 px marks can be told apart.
 - Screen readers: a graphic named "Program mark, drawn from the program ID", or skipped (`decorative`) when the caller names the program.
 - Never in a Table row, never behind text, never with a verdict colour or seal on it (rules 1, 3 and 6 above).
 - `scripts/ui-marks.qml` renders 24 sample IDs at 20, 40 and 72 px and one ID at eight sizes (`program-marks.png`, in the
   out dir of `scripts/ui-shots.sh`). `scripts/ui-store-check.qml` pins three vectors (a change to the hash redraws every
   mark), checks the symmetry and the centre, and asserts that 200 generated IDs draw 200 different marks.
+
+## Author icons
+
+An author can supply an icon in a listing (ADR-29). The core sends decoded RGBA pixels (`getListing`: `icon: {w, h, rgba}`, base64),
+because the Basecamp host blocks `file:`, `data:` and `image:` sources for a UI module. `qml/Icons.js` decodes the base64 by hand
+(`Qt.atob` corrupts binary data there) and `ProgramIcon` draws the pixels on a Canvas with `drawImage` of an image data object
+(`putImageData` draws nothing in the host). A 128 px icon takes about 14 ms.
+
+- `IconLoader` asks for a listing only when a card or page needs it, never in a list call, one call at a time. A card asks for 64 px,
+  the entry page for 128. A row with no `listing_cid` is never asked. After two `not-found` or `storage-unavailable` answers for one cid it
+  is never asked again. Any failure, any unknown word and `none` draw the program mark; a card never shows a reason, a spinner or a
+  broken frame.
+- Only a deployer entry's icon is the face of a card. A claim-only card draws the program mark and never asks for a listing. A third-party
+  entry's own icon belongs to that claim's own row, with "Claim by ..." beside it.
+- The tile is the same in all six verdicts. No seal, ring, tint or badge is drawn on an icon, and an icon never changes a trust state.
+  It never stands alone: the name, kind word and author label are in the same block.
+- `scripts/ui-icons-check.qml` checks the decoder against a vector with bytes above 127 and 0, reads Canvas pixels back, and checks the
+  queue rules. `scripts/ui-cards.qml` is the page that `scripts/ui-shots.sh` renders at 360, 560 and 1000 px.
 
 ## Trust label rendering
 
@@ -462,6 +483,10 @@ All in `qml/components/`; each takes `required property QtObject theme`.
 | `CopyBlock` | a command in the data face with a Copy command button |
 | `ErrorPanel` | plain reason, technical text, Retry and Open Settings |
 | `PlaceholderRows` | static loading rows and the detail outline |
+| `ProgramIcon` | the icon tile: the author's icon drawn on a Canvas when there is a valid one, else `ProgramMark`. Same tile in all six verdicts. Never placed without the author label or kind word beside it |
+| `ProgramCard` | one program of the store: a 300 x 132 plate (icon 48, name and version, short ID, a two-line one-liner, kind and author, trust mark and word) or, in a narrow shelf, an 80 px row with a 40 px icon. Keyboard focusable |
+| `Shelf` | the ornament and serif title with a count, one rule line, one row of cards (`floor(width / 300)` columns, three rows when narrow) and "See all (n)" |
+| `IconLoader` | the listing queue: one `getListing` call at a time, `icon_cached` rows first, answers kept by cid, no more asks after two storage failures |
 | `IdlPanel` | instruction list and JSON, or the unavailable panel |
 
 Smaller parts: `Mark` (the lozenge shapes), `Badge`, `KindBadge`, `FreshnessBadge`, `EmptyState`, `Action` (button

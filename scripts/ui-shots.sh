@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Offscreen render of modules/lez_registry_ui/qml/Main.qml against a mocked core: every screen and state at 1280 px
 # (wide) and 800 px (narrow), plus the list and the six trust verdicts at 360, 560, 720 and 1000 px (w360 ... w1000;
-# 360 only has to not break). Prints QML warnings and exits non-zero on any. All PNGs go to the out dir; the seven
+# 360 only has to not break), plus the program card and the shelf at 360, 560 and 1000 (cards). Prints QML warnings and exits non-zero on any. All PNGs go to the out dir; the seven
 # README shots (wide) are also written to docs/screenshots/.
 #   Also runs examples/qml-resolve/check.qml (the docs/integrate.md sample) and examples/integration-module/check.qml.
 #   scripts/ui-shots.sh [out dir]      default: $TMPDIR/lez-ui-shots
@@ -17,6 +17,13 @@ for w in 1280:wide 800:narrow 360:w360 560:w560 720:w720 1000:w1000; do
   QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" QML_IMPORT_PATH="$qd/lib/qt-6/qml" \
     "$qd/bin/qml" "$here/ui-shots.qml" -- "file://$here/../modules/lez_registry_ui/qml/Main.qml" "${w%%:*}" "$out" "${w##*:}" "$docs" "$mode" 2>&1 | tee "$out/log-${w##*:}" || true
   if grep -v "does not support createPlatformOpenGLContext" "$out/log-${w##*:}" | grep -q .; then fail=1; fi
+done
+# The program card and the shelf (scripts/ui-cards.qml, in ui-shots.qml's "cards" mode): w360-cards-*.png, w560-cards-*.png and w1000-cards-*.png.
+for w in 360 560 1000; do
+  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=false;qt.text.*=false" \
+  QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" QML_IMPORT_PATH="$qd/lib/qt-6/qml" \
+    "$qd/bin/qml" "$here/ui-shots.qml" -- "file://$here/ui-cards.qml" "$w" "$out" "w$w" "$docs" cards 2>&1 | tee "$out/log-cards$w" || true
+  if grep -v "does not support createPlatformOpenGLContext" "$out/log-cards$w" | grep -q .; then fail=1; fi
 done
 # The six trust seals at 14, 24 and 56 px, in colour and in greyscale (scripts/ui-seals.qml): trust-seals*.png, also copied to docs/screenshots/.
 rm -f "$out/log-seals"
@@ -47,6 +54,12 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=f
 QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" QML_IMPORT_PATH="$qd/lib/qt-6/qml" \
   "$qd/bin/qmltestrunner" -input "$here/ui-keys.qml" 2>&1 | tee "$out/log-keys" || true
 grep -q "^Totals: .* 0 failed" "$out/log-keys" || fail=1
+# The author icon path (scripts/ui-icons-check.qml, QtTest): base64 decoder, Canvas pixels, fallback mark, the listing queue, card icon rules.
+rm -f "$out/log-icons"
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=false;qt.text.*=false" \
+QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" QML_IMPORT_PATH="$qd/lib/qt-6/qml" \
+  "$qd/bin/qmltestrunner" -input "$here/ui-icons-check.qml" 2>&1 | tee "$out/log-icons" || true
+grep -q "^Totals: .* 0 failed" "$out/log-icons" || fail=1
 # The program mark (scripts/ui-marks.qml): 24 sample IDs at 20, 40 and 72 px and one ID at eight sizes, in colour: program-marks.png in the out dir.
 rm -f "$out/log-marks" "$out/program-marks.png"
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=false;qt.text.*=false" \

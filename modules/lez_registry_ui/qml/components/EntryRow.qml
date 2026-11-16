@@ -9,6 +9,7 @@
 // goes; keyboard focus = a 2 px ring. So a parked mouse never makes a second filled row: at most one row has a fill.
 // Chain text (name, version, author) is PlainText.
 import QtQuick
+import "../Store.js" as Store
 
 Item {
     id: r
@@ -29,16 +30,7 @@ Item {
         if (selected && detailVerdict !== "" && row.kind === "deployer") return detailVerdict   // the detail verdict is the deployer entry's: a third-party row keeps its own
         return theme.verdictNames.indexOf(row.verdict) >= 0 ? row.verdict : "unverified"
     }
-    readonly property var words: ({
-        "match": "Verified match", "mismatch": "Does not match", "stale": "Stale", "build-failed": "Build failed",
-        "source-unavailable": "Source unavailable", "unverified": "Not verified"
-    })
-    // A cache answer is a record, not a read: the word says "on file" (nothing on file for an unverified row, so that stays).
-    readonly property var wordsOnFile: ({
-        "match": "Match on file", "mismatch": "Mismatch on file", "stale": "Stale on file", "build-failed": "Build failed on file",
-        "source-unavailable": "Unavailable on file", "unverified": "Not verified"
-    })
-    readonly property string verdictWord: verdict === "" ? "" : (fromCache ? wordsOnFile : words)[verdict]
+    readonly property string verdictWord: Store.verdictWord(verdict, fromCache)   // ADR-28: a cache answer says "on file"
     readonly property string kindWord: row.kind === "deployer" ? "deployer entry" : "third-party entry"
     readonly property int trustWidth: !trustColumn ? 0 : compact ? theme.sealSm : fromCache ? 168 : 132
 

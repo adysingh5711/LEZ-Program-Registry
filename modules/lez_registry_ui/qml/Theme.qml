@@ -90,6 +90,8 @@ QtObject {
     readonly property int splitWidth: 1000        // list and detail side by side from this window width
     readonly property int compactWidth: 560        // panel width below which fields stack and rows take two lines
     readonly property int headerHeight: 56         // thin chrome: the host already titles the tab
+    readonly property int cardMinWidth: 300       // a program card (the plate) is at least this wide, and cardHeight high
+    readonly property int cardHeight: 132
     readonly property int sealSm: 14               // trust mark in rows and badges
     readonly property int sealMd: 24
     readonly property int sealLg: 56               // the seal in the trust plate

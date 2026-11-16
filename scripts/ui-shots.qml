@@ -5,6 +5,7 @@
 // cache answer; "tp-oldcore" is an entry whose third-party view gets no answer from localMark; "hostile" is a match with markup in every chain text. List rows: the default list mixes rows with and without
 // the `verdict` key and one unknown name; searching "nokey" returns rows from an older core (no key at all); searching "cache" returns a cache answer (the other lists are live); "cacheslow", "cachefail" and "cache" then answer a Refresh with nothing, an error and a live list.
 import QtQuick
+import "ui-icon-fixtures.js" as Fx
 
 Item {
     id: win
@@ -14,7 +15,7 @@ Item {
     property string out: args[2]
     property string tag: args[3]
     property string docs: args[4]
-    property string mode: args[5] || "full"   // full: every screen. matrix: the list and six verdicts, for the narrow widths
+    property string mode: args[5] || "full"   // full: every screen. matrix: the list and six verdicts, for the narrow widths. cards: scripts/ui-cards.qml
 
     readonly property string pA: "7Xb9kQe2mWvRt4Yp8LdN3sHcZu5JfGaVxTq6BkMr1ZkA"
     readonly property string pB: "3RcDf8LmQw2YtHn6VxKp9ZsBe4JaGuTq5MrNb7WkXvEh"
@@ -25,7 +26,23 @@ Item {
             idl_cid: "zDvZRwzmCounterIdlCid", idl_sha256: "00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff",
             source_url: "https://example.org/lez/counter", source_commit: "0123456789abcdef0123456789abcdef01234567", source_cid: null, source_sha256: null,
             build: { builder: "risczero/risc0-guest-builder:r0.1.88", manifest_path: "program/Cargo.toml", bin: "counter", features: "", locked: true },
-            registered_at_ms: 1760000000000, updated_at_ms: 1761000000000, revision: 3, seq: 4 }
+            registered_at_ms: 1760000000000, updated_at_ms: 1761000000000, revision: 3, seq: 4,
+            listing_cid: "", listing_sha256: "", icon_cached: false }
+    }
+    // Listing pointers of the list rows (getListing, docs/integrate.md "Listing and icon"): a program that has an icon, one whose
+    // storage does not have the file, one hash mismatch, one with the storage node down, one whose icon fails but whose text stays,
+    // one second icon. Other programs name no listing. The answers are in `listings`.
+    readonly property var pointers: ({ "7Xb9kQe2mWvRt4Yp8LdN3sHcZu5JfGaVxTq6BkMr1ZkA": "cid-gradient", "3RcDf8LmQw2YtHn6VxKp9ZsBe4JaGuTq5MrNb7WkXvEh": "cid-not-found",
+        "v-quantum": "cid-hash-mismatch", "v-mismatch": "cid-down", "v-match": "cid-icon-fails", "v-stale": "cid-checker" })
+    function listing(cid, size) {
+        var L = { status: "available", reason: null, icon: null, icon_status: "none", icon_reason: null, description: "A description from the author's listing.", links: [], screenshots: 0, cached: false }
+        if (cid === "cid-gradient") { L.icon = Fx.icon("gradient", size); L.icon_status = "ok"; L.cached = true }
+        else if (cid === "cid-checker" || cid === "cid-tp") { L.icon = Fx.icon("checker", size); L.icon_status = "ok" }
+        else if (cid === "cid-icon-fails") { L.icon_status = "invalid"; L.icon_reason = "The icon is not a PNG that this version reads." }
+        else if (cid === "cid-not-found") { L.status = "not-found"; L.reason = "storage has no such content"; L.description = "" }
+        else if (cid === "cid-hash-mismatch") { L.status = "hash-mismatch"; L.reason = "the file does not match the hash on chain"; L.description = "" }
+        else if (cid === "cid-down") { L.status = "storage-unavailable"; L.reason = "no storage node answers"; L.description = "" }
+        return { listing: L }
     }
     // The six verdicts of docs/integrate.md "Local verdict": ids "v-<verdict>" (and pA, a match) map to a verdict name.
     function verdictOf(program) { return program === pA ? "match" : program.indexOf("v-") === 0 ? program.slice(2).replace(/-cache$/, "") : "unverified" }   // "v-match-cache": a match answered from the cache
@@ -46,6 +63,7 @@ Item {
             "v-quantum": ["hello-e2e-1794725817", "Dana"], "v-mismatch": ["ledger", "Eve"], "v-match": ["orbit", "Fay"], "v-stale": ["vault", "Gus"],
             "v-build-failed": ["relay", "Hana"], "v-source-unavailable": ["beacon", "Ivo"], "v-unverified": ["tally", "Jo"] }[program] || ["counter", "Alice"]
     }
+    readonly property string hex64: "00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff"
     function tpName(program) { return program === pB ? "guestbook notes" : meta(program)[0] + " notes" }
     function mock(method, args, done) {
         if (method === "resolveProgram" && args.program === "slow") return          // never answers: the loading state
@@ -58,7 +76,8 @@ Item {
             var es = rows.map(function (r, i) {
                 var m = meta(r[0]), e = entry(r[1], r[0], r[1] === "deployer" ? m[0] : tpName(r[0]), r[1] === "deployer" ? m[1] : "Carol")
                 if (args.name !== "nokey" && i !== 2) e.verdict = verdictOf(r[0])   // i = 2: the key is missing. v-quantum: an unknown name
-                if (r[1] === "third-party") { e.no_program = false; e.idl_cid = "" }   // no IDL: the "IDL available" chip drops it
+                if (r[1] === "third-party") { e.no_program = false; e.idl_cid = ""; e.listing_cid = "cid-tp"; e.listing_sha256 = hex64; e.icon_cached = false }   // no IDL: the "IDL available" chip drops it. Its own icon is never a card's face
+                else if (pointers[r[0]]) { e.listing_cid = pointers[r[0]]; e.listing_sha256 = hex64; e.icon_cached = r[0] === pA }
                 return e
             })
             if (args.name === "tp") es = es.filter(function (e) { return e.kind === "third-party" })   // only third-party rows: "Deployer only" empties the list
@@ -96,6 +115,8 @@ Item {
                 idl: idl, source: args.program === "cached" || args.program === "v-match-cache" ? { cache_age_secs: 7300 } : "live", label: lab }
             if (!old) { lab.verdict = v; reply.local_result = localResult(v, args.program) }
             done(reply)
+        } else if (method === "getListing") {
+            done(listing(args.cid, args.size || 128))
         } else if (method === "localMark") {   // docs/integrate.md "Local verdict": { mark, verdict, result }, key program:author when `author` is given
             if (args.author === undefined) { done({ mark: null, verdict: verdictOf(args.program), result: localResult(verdictOf(args.program), args.program) }); return }
             if (args.program === "tp-oldcore") { done("error: unknown method `localMark`"); return }   // a core that cannot answer for an author
@@ -243,7 +264,13 @@ Item {
         ["entry-hostile", mtall, "", go("hostile")],
         ["list-focus", 900, "", function () { search(""); go("")(); focusList() }]   // last: keyboard focus ring on the current row
     ]
-    readonly property var plan: mode === "matrix" ? matrix : full
+    // cards: the program card and the shelf (scripts/ui-cards.qml is the view), at 360, 560 and 1000 px
+    readonly property var cards: [
+        ["cards-shelves", width < 600 ? 1700 : 1200, "", function () {}],
+        ["cards-on-file", width < 600 ? 1700 : 1200, "", function () { view.fromCache = true }],   // a cache answer: "on file" words, no state colour
+        ["cards-focus", width < 600 ? 1700 : 1200, "", function () { view.fromCache = false; view.focusFirst() }]
+    ]
+    readonly property var plan: mode === "cards" ? cards : mode === "matrix" ? matrix : full
     property int at: 0
     function shot() {
         var st = plan[at++]

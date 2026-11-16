@@ -21,6 +21,14 @@ TestCase {
 
     function test_verdict_names_match_theme() { compare(Store.verdictNames, th.verdictNames) }
 
+    function test_verdict_words_and_one_liner() {
+        th.verdictNames.forEach(function (v) { verify(Store.verdictWord(v, false) !== ""); verify(Store.verdictWord(v, true) !== "") })
+        compare(Store.verdictWord("match", false), "Verified match"); compare(Store.verdictWord("match", true), "Match on file")
+        compare(Store.verdictWord("unverified", true), "Not verified")            // nothing on file for it: the word stays
+        compare(Store.verdictWord(undefined, false), ""); compare(Store.verdictWord("quantum", false), "")   // no verdict, no word
+        compare(Store.oneLiner("\n  \r\nFirst line.  \nSecond."), "First line."); compare(Store.oneLiner(undefined), ""); compare(Store.oneLiner(" \n "), "")
+    }
+
     function test_group_with_and_without_third_party() {
         var gs = Store.group([row("p", "third-party", 9, { verdict: "stale" }), row("p", "deployer", 2, { verdict: "match" }), row("q", "deployer", 5)])
         compare(gs.length, 2)
