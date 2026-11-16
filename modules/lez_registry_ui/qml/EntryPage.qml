@@ -385,9 +385,9 @@ Item {
                                 CopyIconButton { theme: p.theme; payload: p.program; what: "short program ID"; anchors.verticalCenter: parent.verticalCenter }
                             }
                             Text {
-                                visible: ident.authorIcon && !p.viewing
+                                visible: ident.authorIcon
                                 width: parent.width
-                                text: "Icon supplied by the author of this entry."
+                                text: p.viewing ? "Icon supplied by this third party, not by the deployer." : "Icon supplied by the author of this entry."
                                 color: theme.textMuted; font.pixelSize: theme.sizeSmall; wrapMode: Text.Wrap
                             }
                         }
@@ -483,7 +483,7 @@ Item {
                             Text {
                                 visible: lst.said !== ""
                                 width: Math.min(parent.width, 640)
-                                text: "From the author's listing"
+                                text: p.viewing ? "From this third party's listing, not the deployer's" : "From the author's listing"
                                 color: theme.text; font.pixelSize: theme.sizeBody; font.weight: Font.DemiBold
                             }
                             Text {

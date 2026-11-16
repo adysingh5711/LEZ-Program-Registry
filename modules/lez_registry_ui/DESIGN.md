@@ -412,7 +412,7 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
      lining figures) and version (data face), the kind badge with the author label ("Claim by ..." in a third-party view), the short
      program ID with a copy icon, and, when an author icon is shown, the 20 px program mark beside the ID and the caption "Icon supplied by
      the author of this entry." The icon never stands without the author label and the kind word beside it, and never changes a trust state.
-     A third-party entry's own icon is drawn at 40 px beside "Claim by ..."; the big tile stays the program mark.
+     A third-party entry's own icon is drawn at 40 px beside "Claim by ..." with the caption "Icon supplied by this third party, not by the deployer."; the big tile stays the program mark. Its listing text is headed "From this third party's listing, not the deployer's".
    - The trust plate (`TrustPlate`), first and above the fold even at a 600 px window height. A plain panel
      with a 1 px `edgeStrong` border and no shadow. Inside it: the verdict block (`TrustLabel`: the seal on a lattice
      band, the title in the state colour, the sentence); a rule; "Described by" (author, kind badge, one sentence on
