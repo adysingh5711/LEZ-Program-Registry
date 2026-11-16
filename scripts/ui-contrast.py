@@ -27,8 +27,8 @@ print("\nStatus text on its own 14% wash, over panel (also the plate) and raised
 for n in ["gold", "ok", "caution", "danger", "info", "unknown"]:
     bgs = [mix(H[n], .14, b) for b in (H["panel"], H["raised"], surf["rowHover on page"])]
     print(f"| {n} | " + " | ".join(cell(H[n], b, 4.5) for b in bgs) + " |")
-band = mix(H["gold"], .12, H["panel"])              # trust-plate band: lattice at patternEmpty over the plate, worst case
-print("\nTrust marks, non-text (needs 3.0): colour on page, panel, raised, rowHover on page, and the plate band (panel plus lattice at 12%)\n\n| Mark colour | page | panel | raised | rowHover | band |\n|---|---|---|---|---|---|")
+band = mix(H["gold"], .22, H["panel"])              # trust-plate band: lattice at patternBand over the plate, worst case
+print("\nTrust marks, non-text (needs 3.0): colour on page, panel, raised, rowHover on page, and the plate band (panel plus lattice at 22%)\n\n| Mark colour | page | panel | raised | rowHover | band |\n|---|---|---|---|---|---|")
 for n in ["gold", "ok", "caution", "danger", "info", "unknown"]:
     print(f"| {n} | " + " | ".join(cell(H[n], b, 3.0) for b in (H["page"], H["panel"], H["raised"], surf["rowHover on page"], band)) + " |")
 print("\nBoundaries (needs 3.0)\n\n| Pair | ratio |\n|---|---|")

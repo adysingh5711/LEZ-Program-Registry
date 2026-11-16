@@ -107,4 +107,5 @@ QtObject {
     readonly property url sealImage: Qt.resolvedUrl("assets/seal.svg")
     readonly property real patternHeader: 0.16
     readonly property real patternEmpty: 0.12
+    readonly property real patternBand: 0.22       // lattice in the trust-plate band: one quiet strength for all six verdicts, never bound to the verdict
 }

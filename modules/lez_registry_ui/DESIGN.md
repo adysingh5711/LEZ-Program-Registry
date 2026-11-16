@@ -79,11 +79,8 @@ When gold is everywhere it stops reading as royal.
 when a text pair is under 4.5:1 or a mark or boundary pair is under 3:1. Run it whenever a colour changes.
 AA needs 4.5:1 for text under 24 px and 3:1 for large text and for non-text boundaries and marks. Every
 cell passes. `rowHover` is `raised` at 55% over the surface under the row (page or panel). The plate band is
-the panel with the lattice at 12% over it, the worst case behind a mark.
-
-Decided in ADR-30, not in the code yet: the plate band moves to 22% (`patternBand`). The same formula
-gives these mark ratios on the band at 22%: gold 4.9, ok 5.8, caution 4.7, danger 4.4, info 5.1, unknown 5.4.
-All pass 3.0. The script and the band column below change together with the token.
+the panel with the lattice at 22% (`patternBand`, ADR-30) over it, the worst case behind a mark. The worst mark
+on the band is `danger` at 4.4, against the 3.0 needed.
 
 **Text on each surface (needs 4.5)**
 
@@ -112,16 +109,16 @@ All pass 3.0. The script and the band column below change together with the toke
 | info | 6.0 | 5.1 | 5.8 |
 | unknown | 6.3 | 5.4 | 6.1 |
 
-**Trust marks, non-text (needs 3.0): colour on page, panel, raised, rowHover on page, and the plate band (panel plus lattice at 12%)**
+**Trust marks, non-text (needs 3.0): colour on page, panel, raised, rowHover on page, and the plate band (panel plus lattice at 22%)**
 
 | Mark colour | page | panel | raised | rowHover | band |
 |---|---|---|---|---|---|
-| gold | 8.2 | 7.5 | 6.5 | 7.3 | 6.0 |
-| ok | 9.6 | 8.8 | 7.6 | 8.6 | 7.1 |
-| caution | 7.8 | 7.1 | 6.2 | 6.9 | 5.8 |
-| danger | 7.3 | 6.7 | 5.8 | 6.5 | 5.4 |
-| info | 8.6 | 7.8 | 6.8 | 7.6 | 6.3 |
-| unknown | 9.0 | 8.3 | 7.1 | 8.0 | 6.7 |
+| gold | 8.2 | 7.5 | 6.5 | 7.3 | 4.9 |
+| ok | 9.6 | 8.8 | 7.6 | 8.6 | 5.8 |
+| caution | 7.8 | 7.1 | 6.2 | 6.9 | 4.7 |
+| danger | 7.3 | 6.7 | 5.8 | 6.5 | 4.4 |
+| info | 8.6 | 7.8 | 6.8 | 7.6 | 5.1 |
+| unknown | 9.0 | 8.3 | 7.1 | 8.0 | 5.4 |
 
 **Boundaries (needs 3.0)**
 
@@ -154,8 +151,8 @@ All pass 3.0. The script and the band column below change together with the toke
 | `motionSeal` | 260 | the one authored settle, in ms |
 | `motionFast` | 120 | the toggle knob, in ms |
 | `patternHeader` | 0.16 | opacity of the chevrons behind the wordmark |
-| `patternEmpty` | 0.12 | opacity of the lattice in an empty state and an "IDL unavailable" panel. Today also the plate band |
-| `patternBand` | 0.22 | decided in ADR-30, not in the code yet: opacity of the lattice in the plate band, the same for all six verdicts |
+| `patternEmpty` | 0.12 | opacity of the lattice in an empty state and an "IDL unavailable" panel |
+| `patternBand` | 0.22 | opacity of the lattice in the trust-plate band (ADR-30), the same for all six verdicts: it is not bound to the verdict |
 | `verdictNames` | match, mismatch, stale, build-failed, source-unavailable, unverified | the six verdict names (ADR-26). Any other name draws as unverified |
 
 ### Type
@@ -204,7 +201,7 @@ QML rectangles (a 6 px square turned 45 degrees, about 8 px point to point).
 |---|---|---|---|
 | `chevrons.svg` | stacked heraldic chevrons, tiled | the header band, behind the title | `patternHeader` 0.16 |
 | `guilloche.svg` | fine rosette of looped lines | right edge of the header on wide panels, bleeding out of frame, and the crest column of the About screen | 0.8 as drawn, clip it |
-| `lozenge-lattice.svg` | damask lozenge lattice, tiled | the background of an empty state or "IDL unavailable" panel, and the band behind the state mark in the trust plate | `patternEmpty` 0.12. The plate band moves to `patternBand` 0.22 (ADR-30) |
+| `lozenge-lattice.svg` | damask lozenge lattice, tiled | the background of an empty state or "IDL unavailable" panel, and the band behind the state mark in the trust plate | `patternEmpty` 0.12 in an empty state and an IDL panel, `patternBand` 0.22 in the plate band (ADR-30) |
 | none (drawn) | the program mark: a small symmetric figure of lozenges drawn from the 32 bytes of the program ID | the fallback icon of a card and of the entry page, and a small identity mark beside a program ID (ADR-30, not built yet) | gold lines and fills on `panel`, no opacity token |
 | none (drawn) | a 1 px hairline with one 8 px lozenge at its centre | the rule above a major section title | the hairline is the usual `edge` line, the lozenge is a gold outline, no fill pattern |
 | `seal.svg` | toothed seal, guilloche ring, lozenge, check | the match mark at 56 px in the plate, the about screen, the app icon | full |

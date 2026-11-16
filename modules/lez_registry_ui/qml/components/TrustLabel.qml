@@ -65,11 +65,11 @@ Item {
     Accessible.name: title + ". " + sentence
 
     // sealSlot: the lozenge lattice band of ADR-27, the only pattern on the plate. It sits behind the mark, clipped, at
-    // patternEmpty, and the verdict and its sentence are beside it on the plain panel, so no text is over a pattern.
+    // patternBand, and the verdict and its sentence are beside it on the plain panel, so no text is over a pattern.
     // The band is the same quiet gold for all six verdicts on purpose: it carries no state, so a failure never gets a
     // calmer or a livelier band than a match, and the state stays in the mark's shape, the word and the colour. (A
     // stronger band for match would make the plate lean towards success; none for failures would make the band read as
-    // a reward.) Mark-on-band contrast is checked by scripts/ui-contrast.py (band = gold at patternEmpty over the plate).
+    // a reward.) Mark-on-band contrast is checked by scripts/ui-contrast.py (band = gold at patternBand over the plate).
     Item {
         id: sealSlot
         readonly property int pad: t.compact ? theme.s1 : theme.s2
@@ -80,7 +80,7 @@ Item {
             width: sealSlot.width + 48; height: width
             source: theme.patternLattice
             fillMode: Image.Tile
-            opacity: theme.patternEmpty
+            opacity: theme.patternBand
         }
         Rectangle { anchors.fill: parent; color: "transparent"; radius: theme.radius; border.width: theme.hairline; border.color: theme.edge }
         TrustSeal { id: seal; anchors.centerIn: parent; theme: t.theme; verdict: t.verdict; neutral: t.cachedMatch; size: t.theme.sealLg; label: t.title; decorative: true }
