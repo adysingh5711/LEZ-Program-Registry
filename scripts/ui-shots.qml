@@ -324,6 +324,9 @@ Item {
         ["entry-listing-mismatch", mtall, "", go("v-quantum")],  // hash mismatch: "not shown"
         ["entry-tab-interface", mtall, "", tab(pA, "interface")],
         ["entry-tab-source", mtall, "", tab(pA, "source")],
+        ["entry-tab-versions", mtall, "", tab(pA, "versions")],
+        ["entry-tab-registrations", mtall, "", tab(pA, "registrations")],      // the deployer's entry, then Carol and Dave, each with its own verdict
+        ["entry-tab-registrations-claim", mtall, "", function () { tab(pA, "registrations")(); opener.restart() }],   // Carol's entry open, back on the Registrations tab
         ["list-error", 900, "", tbl(function () { search("boom"); go("")() })],
         ["list-loading", 900, "", tbl(function () { search("slowlist"); go("")() })],   // after list-error: that left no rows, so placeholders stand in
         ["entry-loading", 900, "", go("slow")],

@@ -419,6 +419,11 @@ are text on a solid chip, the active one marked, so no pattern sits behind a con
      screenshots (counted, not drawn). A listing that cannot be used is one fixed sentence ("The listing file is not available from
      storage now."); a failed icon is "The icon is not shown: ..." and the text stays; no pointer is "No listing." None of it blocks the
      page or touches the plate. Then the tags as quiet chips and the honest facts (IDL present or not, source archived or not, repository, commit).
+   - Versions: "Current version V, registered T, revision N", and one sentence that the registry keeps only the current version. No history is drawn.
+   - Registrations (`RegistrationsList`): the deployer's entry first, then the descriptions by others, newest registration first (the rule
+     is printed). Each row: a 40 px tile, name and version, the kind badge with the author ("Claim by ..."), its own verdict (read
+     for that author, never the deployer's), the registration time and, for others, what differs from the deployer entry (name, version,
+     tags, description, image ID). A row opens that entry (the third-party view); Esc returns to the deployer's entry.
 3. IDL panel (`IdlPanel`). Available: an instruction list (name and arguments, at most 8 rows, then "N more in the IDL
    below"), then "Show the full IDL" or "Show less" and a copy icon for the JSON. The JSON is in a `raised` block,
    data face, collapsed at 320 px. Names and types are shown only if they are plain identifiers; anything else is

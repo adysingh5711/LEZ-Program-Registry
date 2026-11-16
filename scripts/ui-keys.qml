@@ -331,8 +331,21 @@ Item {
             find(ep, function (c) { return c.objectName === "verifyHere" }).triggered(); wait(50)
             compare(ep.tab, "source")
             compare(find(ep, function (c) { return c.objectName === "verifyBlock" }).command, "lez-registry verify p0")
+            // Versions: the current version, said plainly, and that nothing earlier is kept
+            ep.showTab("versions")
+            var cv = find(ep, function (c) { return c.objectName === "currentVersion" })
+            verify(cv.text.indexOf("Current version 1, registered 2025-10-09 08:53 UTC, revision\u00a03") === 0)
+            verify(find(ep, function (c) { return c.text !== undefined && String(c.text).indexOf("keeps only the current version") >= 0 }))
             // The plate is the deployer's match whatever the listing says
             compare(plate.verdict, "match")
+            // Registrations: the deployer first, then the others newest first, each with its own verdict
+            ep.showTab("registrations"); wait(100)
+            var rows = []
+            var collect = function (it) { for (var k = 0; k < it.children.length; k++) { var c = it.children[k]; if (c.objectName === "deployerRow" || c.objectName === "thirdPartyRow") rows.push(c); collect(c) } }
+            collect(ep)
+            compare(rows.length, 3); compare(rows[0].objectName, "deployerRow")
+            compare(rows[0].verdict, "match"); compare(rows[1].verdict, "mismatch")   // Carol's own record, from localMark with her author
+            verify(rows[1].modelData.author_label === "Carol" || rows[1].modelData.author_label === "Dave")
             // A listing that fails: one fixed sentence, no raw reason, the plate is untouched
             m.selected = ""; wait(50); win.listCid = "down"; m.selected = "p0"; wait(600)
             lb = find(ep, function (c) { return c.objectName === "listingBlock" })
