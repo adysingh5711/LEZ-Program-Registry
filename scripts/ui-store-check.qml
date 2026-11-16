@@ -5,6 +5,7 @@ import QtTest
 import "../modules/lez_registry_ui/qml"
 import "../modules/lez_registry_ui/qml/Store.js" as Store
 import "../modules/lez_registry_ui/qml/KnownTags.js" as Tags
+import "../modules/lez_registry_ui/qml/ProgramMark.js" as PM
 
 TestCase {
     name: "store"
@@ -110,4 +111,36 @@ TestCase {
         compare(l.programs, 2); compare(l.entries, 3); compare(l.authors, 2); compare(l.verified, 1); compare(l.newestMs, 3000)
     }
     function test_short_id() { compare(Store.shortId("7Xb9kQe2mWvRt4Yp8LdN3sHcZu5JfGaVxTq6BkMr1ZkA"), "7Xb9...1ZkA"); compare(Store.shortId("abc"), "abc"); compare(Store.shortId(undefined), "") }
+
+    // ---- the program mark: the hash and the grid it draws (components/ProgramMark.qml draws exactly PM.grid) ----
+    readonly property string b58: "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+    function randomId(state) {   // 44 base58 characters from a seeded generator: the same ids on every run
+        var s = ""
+        for (var k = 0; k < 44; k++) { state.x = (Math.imul(state.x, 1664525) + 1013904223) >>> 0; s += b58[(state.x >>> 16) % 58] }
+        return s
+    }
+    function test_mark_vectors_are_pinned() {   // a change here redraws every program's mark on every machine
+        compare(PM.key("7Xb9kQe2mWvRt4Yp8LdN3sHcZu5JfGaVxTq6BkMr1ZkA"), "3020312021332330121020302")
+        compare(PM.key("3RcDf8LmQw2YtHn6VxKp9ZsBe4JaGuTq5MrNb7WkXvEh"), "1131121312312130131030103")
+        compare(PM.key(""), "0303023132332332303231213")
+    }
+    function test_mark_is_stable_symmetric_and_never_blank() {
+        var st = { x: 7 }
+        for (var i = 0; i < 50; i++) {
+            var id = randomId(st), g = PM.grid(id)
+            compare(g.length, 25); compare(PM.grid(id), g); compare(PM.key(id), PM.key(id))
+            compare(g[12], PM.SOLID)                                   // the centre is always a lozenge
+            for (var r = 0; r < 5; r++) for (var c = 0; c < 5; c++) {
+                verify(g[r * 5 + c] >= 0 && g[r * 5 + c] <= 3)
+                compare(g[r * 5 + c], g[r * 5 + 4 - c])                // mirror-symmetric about the vertical axis
+            }
+        }
+        compare(PM.grid(undefined), PM.grid("")); compare(PM.grid(null).length, 25)
+    }
+    function test_marks_of_200_ids_are_all_different() {
+        var st = { x: 99 }, seen = {}, n = 0
+        for (var i = 0; i < 200; i++) { var k = PM.key(randomId(st)); verify(!seen[k], "two ids drew the same mark: " + k); seen[k] = true; n++ }
+        compare(n, 200)
+        verify(PM.key("a") !== PM.key("b")); verify(PM.key("a") !== PM.key("a "))   // one character changes the mark
+    }
 }

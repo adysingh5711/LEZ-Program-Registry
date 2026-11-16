@@ -31,6 +31,8 @@ band = mix(H["gold"], .22, H["panel"])              # trust-plate band: lattice 
 print("\nTrust marks, non-text (needs 3.0): colour on page, panel, raised, rowHover on page, and the plate band (panel plus lattice at 22%)\n\n| Mark colour | page | panel | raised | rowHover | band |\n|---|---|---|---|---|---|")
 for n in ["gold", "ok", "caution", "danger", "info", "unknown"]:
     print(f"| {n} | " + " | ".join(cell(H[n], b, 3.0) for b in (H["page"], H["panel"], H["raised"], surf["rowHover on page"], band)) + " |")
+print("\nProgram mark tones on the mark tile (panel), non-text (needs 3.0)\n\n| Tone | on panel |\n|---|---|")
+for n in ["gold", "goldBright", "goldDim"]: print(f"| {n} `{H[n]}` | {cell(H[n], H['panel'], 3.0)} |")
 print("\nBoundaries (needs 3.0)\n\n| Pair | ratio |\n|---|---|")
 for b in ("page", "panel", "raised"): print(f"| edgeStrong on {b} | {cell(H['edgeStrong'], H[b], 3.0)} |")
 print(f"| goldInk on gold | {cell(H['goldInk'], H['gold'], 4.5)} |\n| goldInk on goldBright | {cell(H['goldInk'], H['goldBright'], 4.5)} |")

@@ -47,7 +47,14 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=f
 QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" QML_IMPORT_PATH="$qd/lib/qt-6/qml" \
   "$qd/bin/qmltestrunner" -input "$here/ui-keys.qml" 2>&1 | tee "$out/log-keys" || true
 grep -q "^Totals: .* 0 failed" "$out/log-keys" || fail=1
-# The store helpers (scripts/ui-store-check.qml, QtTest): grouping, faces, shelves, known tags, ordering. No UI.
+# The program mark (scripts/ui-marks.qml): 24 sample IDs at 20, 40 and 72 px and one ID at eight sizes, in colour: program-marks.png in the out dir.
+rm -f "$out/log-marks" "$out/program-marks.png"
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=false;qt.text.*=false" \
+QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" QML_IMPORT_PATH="$qd/lib/qt-6/qml" \
+  "$qd/bin/qml" "$here/ui-marks.qml" -- "$out" 2>&1 | tee "$out/log-marks" || true
+if grep -v "does not support createPlatformOpenGLContext" "$out/log-marks" | grep -q .; then fail=1; fi
+[ -s "$out/program-marks.png" ] || { echo "ui-marks.qml wrote no image" >&2; fail=1; }
+# The store helpers and the program mark's hash (scripts/ui-store-check.qml, QtTest): grouping, faces, shelves, known tags, ordering, mark distinctness. No UI.
 rm -f "$out/log-store"
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_RULES="qt.qpa.*=false;qt.text.*=false" \
 QT_PLUGIN_PATH="$qb/lib/qt-6/plugins:$qd/lib/qt-6/plugins:$qs/lib/qt-6/plugins" QML_IMPORT_PATH="$qd/lib/qt-6/qml" \

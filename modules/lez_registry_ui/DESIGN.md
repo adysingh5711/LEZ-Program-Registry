@@ -58,6 +58,7 @@ All tokens live in `qml/Theme.qml` as read-only properties. This table mirrors t
 | gold | `#CBA860` | the one accent: link, primary action, selected row marker, seal |
 | goldBright | `#E0C283` | hover and keyboard focus ring |
 | goldInk | `#12131F` | text on a gold fill |
+| goldDim | `#84704B` | the quieter gold of the program mark: gold at 60% over `panel`, opaque, used on `panel` only |
 | ok | `#7FCBA4` | verification matches the live image ID |
 | caution | `#E8955E` | stale: the entry or read is older than the live state |
 | danger | `#EE8393` | mismatch: the rebuilt image differs from the live one |
@@ -119,6 +120,14 @@ on the band is `danger` at 4.4, against the 3.0 needed.
 | danger | 7.3 | 6.7 | 5.8 | 6.5 | 4.4 |
 | info | 8.6 | 7.8 | 6.8 | 7.6 | 5.1 |
 | unknown | 9.0 | 8.3 | 7.1 | 8.0 | 5.4 |
+
+**Program mark tones, non-text (needs 3.0), on the mark tile (`panel`)**
+
+| Tone | on panel |
+|---|---|
+| gold `#CBA860` | 7.5 |
+| goldBright `#E0C283` | 9.8 |
+| goldDim `#84704B` | 3.5 |
 
 **Boundaries (needs 3.0)**
 
@@ -202,7 +211,7 @@ QML rectangles (a 6 px square turned 45 degrees, about 8 px point to point).
 | `chevrons.svg` | stacked heraldic chevrons, tiled | the header band, behind the title | `patternHeader` 0.16 |
 | `guilloche.svg` | fine rosette of looped lines | right edge of the header on wide panels, bleeding out of frame, and the crest column of the About screen | 0.8 as drawn, clip it |
 | `lozenge-lattice.svg` | damask lozenge lattice, tiled | the background of an empty state or "IDL unavailable" panel, and the band behind the state mark in the trust plate | `patternEmpty` 0.12 in an empty state and an IDL panel, `patternBand` 0.22 in the plate band (ADR-30) |
-| none (drawn) | the program mark: a small symmetric figure of lozenges drawn from the 32 bytes of the program ID | the fallback icon of a card and of the entry page, and a small identity mark beside a program ID (ADR-30, not built yet) | gold lines and fills on `panel`, no opacity token |
+| none (drawn) | the program mark: a small symmetric figure of lozenges drawn from the program ID | the fallback icon of a card and of the entry page, and a small identity mark beside a program ID (ADR-30) | gold lines and fills on `panel`, no opacity token. Built: `components/ProgramMark.qml`, drawn from `qml/ProgramMark.js` |
 | none (drawn) | a 1 px hairline with one 8 px lozenge at its centre | the rule above a major section title | the hairline is the usual `edge` line, the lozenge is a gold outline, no fill pattern |
 | `seal.svg` | toothed seal, guilloche ring, lozenge, check | the match mark at 56 px in the plate, the about screen, the app icon | full |
 
@@ -229,6 +238,24 @@ Rules:
    program draws the same mark on every machine and an author cannot choose it. It is the icon of a card
    with no valid author icon. Beside an author icon it stays as a small mark next to the program ID (ADR-29).
    An author icon has the same frame in all six verdicts. No seal and no state colour is drawn on it.
+
+## The program mark
+
+`components/ProgramMark.qml` draws it, `qml/ProgramMark.js` decides it (pure functions, so a test can check them). It is in the
+code now, but no screen uses it yet: the card, the entry page and the store home come in later steps.
+
+- The ID is hashed (FNV-1a, then a murmur3 finaliser, two words) into a 5 x 5 grid mirrored about the vertical axis. The
+  centre is always a solid lozenge, so no mark is blank. The 14 free cells take 2 bits each: empty, outline lozenge, solid
+  lozenge, chevron. The same ID gives the same mark on every machine, and no author can choose it.
+- Gold tones only: `gold` for solid lozenges, `goldBright` for the centre, `goldDim` for outlines and chevrons, on a `panel` tile
+  with a 1 px `edge` border and the 2 px corner. There is no hue from the ID. Colour stays with status.
+- Drawn with `QtQuick.Canvas`, no raster. The `size` is free (checked from 12 to 56 and at 72). Under 24 px, the identity-mark
+  size is 20, every filled cell is a solid lozenge (full gold or dim gold), so the figure stays legible.
+- Screen readers: a graphic named "Program mark, drawn from the program ID", or skipped (`decorative`) when the caller names the program.
+- Never in a Table row, never behind text, never with a verdict colour or seal on it (rules 1, 3 and 6 above).
+- `scripts/ui-marks.qml` renders 24 sample IDs at 20, 40 and 72 px and one ID at eight sizes (`program-marks.png`, in the
+  out dir of `scripts/ui-shots.sh`). `scripts/ui-store-check.qml` pins three vectors (a change to the hash redraws every
+  mark), checks the symmetry and the centre, and asserts that 200 generated IDs draw 200 different marks.
 
 ## Trust label rendering
 

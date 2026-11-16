@@ -23,6 +23,7 @@ QtObject {
     readonly property color gold: "#CBA860"
     readonly property color goldBright: "#E0C283"  // hover, focus ring
     readonly property color goldInk: "#12131F"      // text on a gold fill
+    readonly property color goldDim: "#84704B"      // gold at 60% over panel: the quieter tone of the program mark (opaque, for use on panel only)
 
     // Status: objective facts, never a rank (C-7). Always drawn with a mark shape and a word, never colour alone.
     readonly property color ok: "#7FCBA4"          // verified match
