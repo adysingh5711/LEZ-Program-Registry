@@ -19,7 +19,7 @@ Column {
     signal tagPicked(string tag)
 
     readonly property var facts: Store.ledger(rows)
-    readonly property var shelves: Store.shelves(groups)
+    readonly property var shelves: Store.shelves(groups, fromCache)
     readonly property var tiles: Store.tagTiles(groups)
     readonly property bool compact: width < theme.compactWidth
     readonly property var cells: {

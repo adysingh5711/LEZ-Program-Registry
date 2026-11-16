@@ -94,6 +94,8 @@ TestCase {
         compare(shelf(ss, "idl").count, 4)
         compare(shelf(ss, "verified").rule, "A rebuild on this machine matched")
         compare(shelf(ss, "recent").rule, "Newest first")
+        var sc = shelf(Store.shelves(Store.group(rows), true), "verified")   // a cache answer: "on file", never "verified"
+        compare(sc.title, "Matched on file"); verify(/local index/.test(sc.rule)); compare(ids(sc.groups), "t,c,a,n")
     }
     function test_empty_shelves_are_hidden_but_verified_stays() {
         var ss = Store.shelves(Store.group([row("a", "deployer", 1, { verdict: "unverified" })]))

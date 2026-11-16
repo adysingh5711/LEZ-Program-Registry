@@ -58,7 +58,7 @@ Item {
     readonly property var baseGroups: query !== "" || filtered ? Store.withFaces(baseRows, allRows) : Store.group(baseRows)
     // The shelf or the tag tile that "See all" or a tile chose, from the programs the chips leave. null when none is chosen or it is empty now.
     readonly property var picked: {
-        var ps = shelfId !== "" ? Store.shelves(baseGroups).filter(function (x) { return x.id === shelfId })
+        var ps = shelfId !== "" ? Store.shelves(baseGroups, fromCache).filter(function (x) { return x.id === shelfId })
                : tileTag !== "" ? Store.tagTiles(baseGroups).filter(function (x) { return x.tag === tileTag }) : []
         return ps.length > 0 ? ps[0] : null
     }
@@ -187,7 +187,7 @@ Item {
             FilterChip { theme: p.theme; text: "Deployer only"; on: p.deployerOnly; onToggled: p.deployerOnly = !p.deployerOnly }
             // Rows carry the IDL CID, not whether the file can be fetched: the chip says "With an interface", the plate says "IDL available".
             FilterChip { theme: p.theme; text: "With an interface"; on: p.idlOnly; onToggled: p.idlOnly = !p.idlOnly }
-            FilterChip { visible: p.hasVerdict; theme: p.theme; text: "Verified here"; on: p.verifiedActive; onToggled: p.verifiedOnly = !p.verifiedOnly }
+            FilterChip { visible: p.hasVerdict; theme: p.theme; text: p.fromCache ? "Matched on file" : "Verified here"; on: p.verifiedActive; onToggled: p.verifiedOnly = !p.verifiedOnly }
             Action { visible: p.query !== "" || p.filtered || p.chosen; theme: p.theme; text: "Clear"; link: true; bordered: false; flat: true; implicitHeight: 28; onTriggered: p.clearAll() }
         }
         Flow {   // count line, Refresh, then the Cards | Table choice

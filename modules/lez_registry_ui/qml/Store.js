@@ -78,12 +78,14 @@ function stable(groups) {
 // The shelves, in their fixed order, each with the rule that decides it. `verified` appears only when rows carry a
 // verdict (an older core has none), and then even when empty, so the page can say how to fill it.
 // A shelf is hidden (left out) when empty, except `verified`. Membership is a fact about the face of the group.
-function shelves(groups) {
+// `fromCache`: the verdicts are as of the local index (ADR-28), so the verified shelf says "on file", never "verified".
+function shelves(groups, fromCache) {
     var carries = groups.some(function (g) { return g.verdict !== undefined })
     var all = [
         { id: "recent", title: "Recently registered", rule: "Newest first", dated: true,
             pick: function () { return true } },
-        { id: "verified", title: "Verified on this machine", rule: "A rebuild on this machine matched", needsVerdict: true,
+        { id: "verified", title: fromCache ? "Matched on file" : "Verified on this machine",
+            rule: fromCache ? "A rebuild on this machine matched, as of the local index. Not checked live" : "A rebuild on this machine matched", needsVerdict: true,
             pick: function (g) { return g.verdict === "match" } },
         { id: "idl", title: "With an interface", rule: "The entry names an IDL",
             pick: function (g) { return str(g.face.idl_cid) !== "" } },
