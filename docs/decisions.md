@@ -5,9 +5,9 @@ Final decisions only.
 ## G0: gate before the on-chain program (2026-11-14)
 
 Evidence comes from our own spikes on a local standalone sequencer at LEZ
-`v0.4.0-rc3`. All ADR-01 to ADR-30 are in this file. This gate resolves ADR-01,
+`v0.4.0-rc3`. All ADR-01 to ADR-31 are in this file. This gate resolves ADR-01,
 keeps ADR-02 and ADR-05, and adds ADR-15 to ADR-24. ADR-14 and ADR-25 come
-from later build work and sit at the end, and so do ADR-26 to ADR-30.
+from later build work and sit at the end, and so do ADR-26 to ADR-31.
 
 ### ADR-01 Framework and IDL (resolved): actor guest on `lee_core`, IDL from stock SPEL
 
@@ -1021,3 +1021,64 @@ Consequences:
   rank.
 - A program with no known tag is found under "Other" and by search.
 - Not built yet. The UI design note carries the band and the sixth place.
+
+## Upgrade (2026-12-11)
+
+### ADR-31 LEZ v0.4.1 upgrade
+
+What happened: LEZ `v0.4.1` was released on 2026-11-30. SPEL `v0.8.1` pins it.
+We moved from `v0.4.0-rc3`, risc0 3.0.5 and SPEL `80a677c`. The public
+surface is kept: the eleven Core Module methods, the CLI commands, flags and
+JSON, the SDK API and the program's instruction set.
+
+| Pin | Before | After |
+|---|---|---|
+| LEZ | `v0.4.0-rc3` | `v0.4.1` (`34782113`) |
+| risc0-zkvm | 3.0.5 | 3.1.0 |
+| risc0-binfmt, zkos-v1compat (SDK) | 3.0.2, =2.2.2 | 3.0.6, =2.2.3 |
+| SPEL | `refactor/lez-v0.4.x` at `80a677c` | `v0.8.1` (`2258072`) |
+| Rust toolchain, builder image | 1.98.1, `r0.1.91.1` | unchanged |
+
+Decision: bump the pins and fix only what the compiler and the tests showed.
+
+- Authority is now declared per actor, and passes only as explicit grants.
+  In rc3 a program's hop inherited the signatures of the transaction root. In
+  v0.4.1 `ReceiveInput.is_authorized` is a method over `grants`, and a sync
+  message carries only the grants its sender attaches. The registry's chain
+  (author actor, Root, slot `(P, REG)`) needs the grant over `P` at the last
+  hop for a deployer entry. The guest wrapper now attaches every grant the hop
+  holds to the message it forwards (`SyncMessage::with_grants`). The rules in
+  `registry_core` did not change: the same hops, the same `Unauthorized` check.
+  The test runner declares the signers as `Authority::Signer`.
+- The wallet no longer exposes `get_account_public_signing_key`. `keys_available`
+  asks `get_account_initial_key`. The SDK and the CLI keep their signatures.
+- Signatures now bind to the zone, and `sequencer_service setup` salts the
+  genesis, so a local chain made by rc3 cannot be reused. `scripts/lez-local.sh`
+  needs no change. The public dev funder secret in `scripts/deploy.sh` and
+  `scripts/deploy-fixture.sh` is now `10a26a9a...`, imported with
+  `wallet account import public --secret`. It is the first funded account of
+  the local network config.
+- New image id `3d08f8512a18d3cbc46d4ae646186399a8414702505ec59a2f2cb5a909efb9c0`
+  (the guest lockfile moved to risc0-zkvm 3.1.0, `lee_core` v0.4.1 and the
+  wrapper change). Nothing was deployed outside a local sequencer, so the
+  header freeze (ADR-13) is not affected.
+- Cycles per operation rose by about 10 to 17% (`docs/cycles.md`). A deployer
+  register is 160,109 cycles, a third-party register 294,203, still far below
+  the 10,000,000 cap.
+- The loader now caps a deployed program at 8 `PT_LOAD` segments and 4 MiB of
+  loadable memory (`MAX_LOAD_SEGMENTS`, `MAX_LOADABLE_MEMORY`). The registry
+  ELF has 4 and 309,260 bytes. A cached image is also charged for its loadable
+  memory in v0.4.1. The fee numbers in `docs/cycles.md` do not include that
+  charge.
+- SPEL v0.8.1 writes the state type of an IDL as `state_types` (a list) and
+  refuses an IDL with a `state` field. `idl/registry.json` still has the old
+  key, so `scripts/check-idl.sh` reports a difference. This is a file format
+  change of SPEL. The messages, events and types in the IDL are identical.
+  Open: regenerate the file with `scripts/check-idl.sh --write` after review.
+
+Consequences:
+
+- Everything built and tested here ran against v0.4.1 only. The rc3 numbers in
+  older ADRs describe rc3.
+- The note that rc3 accepts a transaction outside its validity window and never
+  runs it (ADR-17) was measured on rc3 and was not measured again.
