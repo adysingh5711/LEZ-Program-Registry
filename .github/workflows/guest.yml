@@ -1,7 +1,8 @@
 name: guest
 
 # Reproducibility of the registry guest (Req 26): the pinned risc0 builder container must give the
-# committed image id on x86_64 and on arm64 Linux. A different id on one architecture fails the job.
+# committed image id. The builder image is linux/amd64 and rzup has no aarch64 Linux build, so x86_64 is the only
+# runner (ubuntu-24.04-arm failed at the rzup install: "Unsupported architecture: linux/aarch64").
 on:
   push:
     branches: [main]
@@ -13,12 +14,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        runner: [ubuntu-24.04]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Install risc0 tools at the pinned version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}  # rzup: stay under the anonymous GitHub API rate limit
         run: |
           . ./pins.conf
           curl -fsSL https://risczero.com/install | bash

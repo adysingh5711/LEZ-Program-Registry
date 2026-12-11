@@ -29,6 +29,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
+      # program/tests executes the committed guest through the risc0 executor, which spawns r0vm (RISC0_VERSION).
+      # GITHUB_TOKEN keeps rzup under the anonymous GitHub API rate limit.
+      - name: Install r0vm at the pinned version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          . ./pins.conf
+          curl -fsSL https://risczero.com/install | bash
+          "$HOME/.risc0/bin/rzup" install r0vm "$RISC0_VERSION"
+          echo "$HOME/.risc0/bin" >> "$GITHUB_PATH"
       - run: cargo test --workspace
 
   # idl/registry.json must equal what stock SPEL (SPEL_REV in pins.conf) generates from the program.

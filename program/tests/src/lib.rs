@@ -111,7 +111,11 @@ impl Runner {
             .iter()
             .map(|a| {
                 let id = lid(*a);
-                let authority = if auth.contains(&id) { Authority::Signer } else { Authority::None };
+                let authority = if auth.contains(&id) {
+                    Authority::Signer
+                } else {
+                    Authority::None
+                };
                 (Actor::new(id, spk), authority)
             })
             .collect();

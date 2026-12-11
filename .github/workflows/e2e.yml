@@ -77,6 +77,8 @@ jobs:
 
       # Same install as guest.yml: cargo-risczero drives the fixture and verify builds in the builder container.
       - name: Install risc0 tools at the pinned version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}  # rzup: stay under the anonymous GitHub API rate limit
         run: |
           curl -fsSL https://risczero.com/install | bash
           echo "$HOME/.risc0/bin" >> "$GITHUB_PATH"
@@ -175,6 +177,8 @@ jobs:
 
       # Same install as the e2e job and guest.yml.
       - name: Install risc0 tools at the pinned version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}  # rzup: stay under the anonymous GitHub API rate limit
         working-directory: ${{ runner.temp }}/clean
         run: |
           . ./pins.conf
