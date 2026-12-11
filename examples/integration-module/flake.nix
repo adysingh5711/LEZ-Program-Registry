@@ -8,7 +8,7 @@
 
   inputs = {
     # Same builder tag as modules/lez_registry_ui (MODULE_BUILDER_TAG in pins.conf).
-    logos-module-builder.url = "github:logos-co/logos-module-builder/0.3.3";
+    logos-module-builder.url = "github:logos-co/logos-module-builder/0.4.0";
     # Input name must equal the dependency name in metadata.json. In your own repo, point this at the
     # lez_registry flake you build or fetch; here it is the sibling directory of this checkout.
     lez_registry = {

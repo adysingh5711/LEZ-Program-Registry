@@ -8,8 +8,8 @@
 
   inputs = {
     logos-module-builder = {
-      url = "github:logos-co/logos-module-builder/0.3.3";
-      # LEZ v0.4.1 needs rustc 1.98.1. The overlay locked by builder 0.3.3 stops at 1.98.0.
+      url = "github:logos-co/logos-module-builder/0.4.0";
+      # LEZ v0.4.1 needs rustc 1.98.1. The overlay locked by builder 0.4.0 stops at 1.98.0.
       inputs.rust-overlay.follows = "rust-overlay";
     };
     rust-overlay = {
@@ -19,7 +19,7 @@
     # Input name must equal the dependency name in metadata.json. The typed client is generated from it;
     # the .lgx of storage_module is installed into Basecamp on its own. STORAGE_MODULE_TAG in pins.conf.
     storage_module = {
-      url = "github:logos-co/logos-storage-module/v3.0.2";
+      url = "github:logos-co/logos-storage-module/v3.1.1";
       inputs.logos-module-builder.follows = "logos-module-builder";
     };
     nixpkgs.follows = "logos-module-builder/nixpkgs";

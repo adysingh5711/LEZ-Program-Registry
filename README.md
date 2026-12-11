@@ -120,8 +120,8 @@ From `pins.conf`:
 | Rust toolchain | `1.98.1` |
 | Builder image tag | `r0.1.91.1` |
 | SPEL | `v0.8.1` |
-| Module builder | `0.3.3` |
-| Storage module | `v3.0.2` |
+| Module builder | `0.4.0` |
+| Storage module | `v3.1.1` |
 
 ## Network use and telemetry
 

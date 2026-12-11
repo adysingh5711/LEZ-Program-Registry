@@ -12,7 +12,7 @@ crate-type = ["staticlib"]
 
 # Cargo.lock is cut from the root lockfile, so the LEZ versions stay equal. To refresh it, stage the
 # SDK the path dep below points at, then resolve against it:
-#   nix build github:logos-co/logos-module-builder/0.3.3#rust-sdk-src -o modules/lez_registry/logos-rust-sdk-src
+#   nix build github:logos-co/logos-module-builder/0.4.0#rust-sdk-src -o modules/lez_registry/logos-rust-sdk-src
 #   (cd modules/lez_registry/rust-lib && cargo metadata --format-version 1 >/dev/null)
 [dependencies]
 serde_json = "1"

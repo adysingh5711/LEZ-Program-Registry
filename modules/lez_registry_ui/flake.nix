@@ -8,7 +8,7 @@
 
   inputs = {
     # MODULE_BUILDER_TAG in pins.conf.
-    logos-module-builder.url = "github:logos-co/logos-module-builder/0.3.3";
+    logos-module-builder.url = "github:logos-co/logos-module-builder/0.4.0";
     # Input name must equal the dependency name in metadata.json.
     lez_registry = {
       url = "path:../lez_registry";
