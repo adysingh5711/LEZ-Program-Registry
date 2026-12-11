@@ -23,9 +23,10 @@ string(JSON MODULE_NAME GET ${METADATA_JSON} name)
 # The LEZ wallet crate pulls in pcsc-sys (keycard support). A Rust staticlib drops the link flag of
 # pcsc-sys, and the macOS link allows undefined symbols, so name the PCSC framework here.
 # Linux links pcsclite (metadata.json adds it to the Linux build through nix.platforms).
+# LEZ v0.4.1 also pulls in system-configuration (libp2p network watcher), same reason: name its framework.
 set(PCSC_LIBS "")
 if(APPLE)
-    set(PCSC_LIBS "-Wl,-framework,PCSC")
+    set(PCSC_LIBS "-Wl,-framework,PCSC" "-Wl,-framework,SystemConfiguration")
 elseif(UNIX)
     set(PCSC_LIBS pcsclite)
 endif()
