@@ -20,17 +20,17 @@ tar = "0.4"
 # Scratch tree for `cargo vendor` in archive().
 tempfile = "3"
 # LEZ client types and the sequencer JSON-RPC client (jsonrpsee) at the tag in pins.conf; no second HTTP client.
-sequencer_service_rpc = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3", features = ["client"] }
-sequencer_service_protocol = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3" }
+sequencer_service_rpc = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.1", features = ["client"] }
+sequencer_service_protocol = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.1" }
 # In-process image id, the loader's own computation (P3-07). Same versions as the LEZ workspace.
-risc0-binfmt = "3.0.2"
-risc0-zkos-v1compat = "=2.2.2"
+risc0-binfmt = "3.0.6"
+risc0-zkos-v1compat = "=2.2.3"
 # Keeps the guest panic text off stderr during a simulation (QuietStderr). Already in the tree.
 libc = "0.2"
 tokio = { version = "1", features = ["rt", "time"] }
 # The LEZ wallet crate is the only send path (ADR-17): it simulates, measures the fee, signs and co-signs the payer.
-wallet = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3" }
-lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3" }
+wallet = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.1" }
+lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.1" }
 
 [features]
 # MemChain, an in-memory Chain for unit tests of other crates.
@@ -40,4 +40,4 @@ test-util = []
 # Hand-built PNGs for the icon check tests (already in the tree through png and tar).
 crc32fast = "1"
 flate2 = "1"
-lee = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3" }
+lee = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.1" }

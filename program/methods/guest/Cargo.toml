@@ -12,7 +12,7 @@ name = "registry"
 path = "src/main.rs"
 
 [dependencies]
-lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone.git", tag = "v0.4.0-rc3", default-features = false }
+lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone.git", tag = "v0.4.1", default-features = false }
 registry_core = { path = "../../registry_core" }
 borsh = { version = "1", features = ["derive"] }
 

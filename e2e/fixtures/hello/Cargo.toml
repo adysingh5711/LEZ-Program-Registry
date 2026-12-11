@@ -1,4 +1,4 @@
-# Test fixture: copy of the LEZ v0.4.0-rc3 hello_world example (examples/program_deployment).
+# Test fixture: copy of the LEZ v0.4.1 hello_world example (examples/program_deployment).
 # Standalone package (own workspace) so the registry workspace never builds it for the host.
 [package]
 name = "hello"
@@ -11,6 +11,6 @@ name = "hello"
 path = "src/main.rs"
 
 [dependencies]
-lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone.git", tag = "v0.4.0-rc3", default-features = false }
+lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone.git", tag = "v0.4.1", default-features = false }
 
 [workspace]

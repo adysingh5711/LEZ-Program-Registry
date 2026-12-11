@@ -9,7 +9,7 @@
   inputs = {
     logos-module-builder = {
       url = "github:logos-co/logos-module-builder/0.3.3";
-      # LEZ v0.4.0-rc3 needs rustc 1.98.1. The overlay locked by builder 0.3.3 stops at 1.98.0.
+      # LEZ v0.4.1 needs rustc 1.98.1. The overlay locked by builder 0.3.3 stops at 1.98.0.
       inputs.rust-overlay.follows = "rust-overlay";
     };
     rust-overlay = {
@@ -89,12 +89,12 @@
         in pkgs.runCommand "rapidsnark-0.0.8" { src = pkgs.fetchzip asset; } "mkdir -p $out && cp $src/lib/* $out/";
       # lee (build_utils::include_artifacts) looks for a folder `artifacts` above its own crate. The Nix
       # vendor folder holds the crate alone, so this setup hook copies the folder from the same git
-      # revision (v0.4.0-rc3, pins.conf) into the build directory, above the vendor folder.
+      # revision (v0.4.1, pins.conf) into the build directory, above the vendor folder.
       artifactsHook = pkgs:
         let
           repo = builtins.fetchGit {
             url = "https://github.com/logos-blockchain/logos-execution-zone.git";
-            rev = "bafd07be0701398f9bc435f73ab05e9a7936c301";
+            rev = "347821138182b9daf09b5a8472ef003d959f51b2";
             allRefs = true;
           };
         in pkgs.makeSetupHook { name = "lez-artifacts-hook"; } (pkgs.writeText "lez-artifacts-hook.sh" ''
