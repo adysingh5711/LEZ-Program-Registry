@@ -4,7 +4,7 @@
 # Needs a running local sequencer (scripts/lez-local.sh start). Uses only the wallet in .lez/local.
 # Prints the program account ID and saves it to .lez/local/registry_id. Reruns reuse the saved ID
 # while the chain still holds a header with the committed image id; after a reset they redeploy.
-# SPEL upgrade (ADR-01), after SPEL pins LEZ rc3 or later and scripts/e2e-spel-send.sh prints PASS:
+# SPEL upgrade (ADR-01), after SPEL pins LEZ v0.4.1 or later and scripts/e2e-spel-send.sh prints PASS:
 #   1. bump SPEL_REV in pins.conf to that commit (scripts/spel.sh rebuilds the tool).
 #   2. switch the deploy line below to `scripts/spel.sh deploy` (spel.toml names the IDL and binary).
 #   3. regenerate the IDL: scripts/check-idl.sh --write, then commit it.
@@ -20,9 +20,9 @@ wallet() { "$W" "$@" </dev/null; }
 BIN=$REPO/artifacts/registry.bin
 IDF=$REPO/.lez/local/registry_id
 WANT=$(cat "$REPO/artifacts/image_id.txt")
-# Loader actor and public dev funder key: both public constants of LEZ v0.4.0-rc3 (see deploy-fixture.sh).
+# Loader actor and public dev funder key: both public constants of LEZ v0.4.1 (see deploy-fixture.sh).
 LOADER=JAQ5MVHbCkSYRzXunsrNuM2m1LS859PGveHfoYPAmcvZ
-FUNDER_KEY=7f273098f25b71e6c005a9519f2678da8d1c7f01f6a27778e2d9948abdf901fb
+FUNDER_KEY=10a26a9aec7d34b82364eeae45c5294dbb0a764b000b94eeb9b58511dc487c4d
 
 wallet check-health >/dev/null || { echo "sequencer not up: scripts/lez-local.sh start" >&2; exit 1; }
 [ -f "$BIN" ] || { echo "missing $BIN: scripts/build-guest.sh" >&2; exit 1; }
@@ -39,7 +39,7 @@ if [ -f "$IDF" ] && [ "$(chain_image_id "$(cat "$IDF")")" = "$WANT" ]; then
   echo "already deployed"; echo "PROGRAM_ID=$(cat "$IDF")"; exit 0
 fi
 
-wallet account import public --private-key "$FUNDER_KEY" >/dev/null 2>&1 || true
+wallet account import public --secret "$FUNDER_KEY" >/dev/null 2>&1 || true
 FUNDER=$(wallet account list 2>&1 | grep -o 'Public/[1-9A-HJ-NP-Za-km-z]*' | while read -r a; do
   wallet account get --account-id "$a" 2>&1 | grep -q 'Balance [1-9]' && { echo "$a"; break; }; done)
 [ -n "$FUNDER" ] || { echo "no funded account in wallet" >&2; exit 1; }

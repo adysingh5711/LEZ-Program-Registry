@@ -10,7 +10,7 @@ use lee_core::{
     RootCall,
     account::{Actor, ActorState},
     execution_state::{
-        ExecutionEnvironment, PublicExecutionContext, TransactionEntry, TransitionView,
+        Authority, ExecutionEnvironment, PublicExecutionContext, TransactionEntry, TransitionView,
         WholeExecution,
     },
     from_frame,
@@ -103,9 +103,18 @@ impl Runner {
         actors: &[RId],
     ) -> Result<Vec<Hop>> {
         let spk = self.spk;
-        let acts: Vec<Actor> = actors.iter().map(|a| Actor::new(lid(*a), spk)).collect();
         let mut auth = vec![lid(signer)];
         auth.extend(extra_auth.iter().map(|a| lid(*a)));
+        // v0.4.1: an actor declares its authority; only a declared Signer whose account is authorized
+        // holds a grant at the root.
+        let acts: Vec<(Actor, Authority)> = actors
+            .iter()
+            .map(|a| {
+                let id = lid(*a);
+                let authority = if auth.contains(&id) { Authority::Signer } else { Authority::None };
+                (Actor::new(id, spk), authority)
+            })
+            .collect();
         let ctx = PublicExecutionContext::new(acts, auth);
         let root = RootCall {
             to: Actor::new(lid(signer), spk),

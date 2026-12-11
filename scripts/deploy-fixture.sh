@@ -12,7 +12,7 @@ wallet() { "$W" "$@" </dev/null; }
 OUT=$REPO/.lez/build/hello-target
 BIN=${HELLO_BIN:-$OUT/riscv32im-risc0-zkvm-elf/docker/hello.bin}  # HELLO_BIN: deploy this exact .bin (docs/verify.md)
 # Public dev key from the LEZ Justfile (funded in the local genesis), used as fee payer.
-FUNDER_KEY=7f273098f25b71e6c005a9519f2678da8d1c7f01f6a27778e2d9948abdf901fb
+FUNDER_KEY=10a26a9aec7d34b82364eeae45c5294dbb0a764b000b94eeb9b58511dc487c4d
 
 wallet check-health >/dev/null || { echo "sequencer not up: scripts/lez-local.sh start" >&2; exit 1; }
 
@@ -24,7 +24,7 @@ fi
 ls -l "$BIN"
 
 # 2. accounts: funder (idempotent import), one header, N segments (N is reported by the wallet, see step 3)
-wallet account import public --private-key "$FUNDER_KEY" >/dev/null 2>&1 || true
+wallet account import public --secret "$FUNDER_KEY" >/dev/null 2>&1 || true
 FUNDER=$(wallet account list 2>&1 | grep -o 'Public/[1-9A-HJ-NP-Za-km-z]*' | while read -r a; do
   wallet account get --account-id "$a" 2>&1 | grep -q 'Balance [1-9]' && { echo "$a"; break; }; done)
 [ -n "$FUNDER" ] || { echo "no funded account in wallet" >&2; exit 1; }

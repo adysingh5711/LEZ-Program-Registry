@@ -2,8 +2,9 @@
 //!
 //! Reads and the raw send go straight to the sequencer JSON-RPC (the same
 //! `sequencer_service_rpc` client the LEZ wallet uses). A returned hash proves
-//! nothing: rc3 accepts a transaction outside its validity window and never
-//! runs it (spike T5). `wait` therefore reports `NotSeen` on timeout, and the
+//! nothing: the sequencer accepts a transaction outside its validity window and
+//! never applies it (spike T5, measured on rc3, not re-measured on v0.4.1).
+//! `wait` therefore reports `NotSeen` on timeout, and the
 //! caller confirms a write by reading the state back (ADR-17).
 
 use crate::config::Id;
@@ -185,7 +186,7 @@ mod tests {
     fn tx() -> LeeTransaction {
         let to = Actor::new(AccountId::new([1; 32]), AccountId::new([2; 32]));
         let m = Message::try_new(to, [], BTreeMap::new(), 7u8).unwrap();
-        let w = WitnessSet::for_message(&m, &[]);
+        let w = WitnessSet::sign(&m, &[0; 32], &[]);
         LeeTransaction::Public(PublicTransaction::new(m, w))
     }
 

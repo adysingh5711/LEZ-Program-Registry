@@ -24,7 +24,7 @@ pub fn tp_seed(p: &AccountId, a: &AccountId) -> [u8; 32] {
 }
 
 /// Public PDA of `owner` for `seed`. Same bytes as LEZ `AccountId::for_public_pda`
-/// (logos-execution-zone v0.4.0-rc3, lee/state_machine/core/src/program/mod.rs:152-168):
+/// (logos-execution-zone v0.4.1, lee/state_machine/core/src/program/mod.rs:196-215):
 /// sha256(prefix(32) || owner(32) || seed(32)).
 pub fn pda(owner: &AccountId, seed: &[u8; 32]) -> AccountId {
     const PREFIX: &[u8; 32] = b"/LEE/v0.2/AccountId/PDA/\x00\x00\x00\x00\x00\x00\x00\x00";

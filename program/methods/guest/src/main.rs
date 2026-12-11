@@ -24,7 +24,7 @@ fn run(input: &ReceiveInput) -> Response {
         receiver: id(input.receiver.account_id),
         from: input.from.map(|f| id(f.account_id)),
         from_own_program: input.from_own_program(),
-        is_authorized: input.is_authorized,
+        is_authorized: input.is_authorized(),
         pre_state: &input.pre_state,
         self_program: id(spk),
     };
@@ -59,8 +59,11 @@ fn run(input: &ReceiveInput) -> Response {
             Internal::Apply { .. } => apply_seed,
             Internal::Place { .. } => None,
         };
+        // LEZ v0.4.1 passes authority only as explicit grants. Hand on every grant this hop holds
+        // (the transaction signers), so a deployer entry's Place hop still sees the program account's.
         let sm = SyncMessage::new(Actor::new(LeeId::new(to.0), spk), &internal)
-            .with_pda_seeds(seed.map(PdaSeed::new));
+            .with_pda_seeds(seed.map(PdaSeed::new))
+            .with_grants(input.grants.iter().copied());
         resp = resp.send(sm);
     }
     if let Some((from, to)) = fx.window {

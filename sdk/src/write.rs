@@ -349,7 +349,7 @@ pub fn keys_available(wallet: &Wallet, author: Id, program: Id) -> KeysAvailable
     let has = |id: Id| {
         wallet
             .core
-            .get_account_public_signing_key(lee_core::account::AccountId::new(id))
+            .get_account_initial_key(lee_core::account::AccountId::new(id))
             .is_some()
     };
     KeysAvailable {
