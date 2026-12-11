@@ -23,9 +23,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # logosctl of logos-logoscore-cli at this commit reports logos-storage-module 7548f41 (= STORAGE_MODULE_TAG in
-  # pins.conf) as bundled in its daemon: `logosctl --version` prints it. Bump together with STORAGE_MODULE_TAG.
-  LOGOSCTL_REV: 66d098d3af1367cf831b69c13a5aa8345edeb682
+  # logos-logoscore-cli at this commit bundles storage_module v3.1.0; the nix build below overrides that input with
+  # STORAGE_MODULE_TAG of pins.conf (v3.1.1), and `logosctl --version` prints the bundled commit, which the step checks.
+  LOGOSCTL_REV: fb59b86edcf33548c3f73c55cce20921919f281c
   CORE_MODULE: ${{ (github.event_name == 'workflow_dispatch' && inputs.core_module) || startsWith(github.ref, 'refs/tags/v') }}
 
 defaults:
@@ -110,7 +110,8 @@ jobs:
 
       - name: Install logosctl with Nix
         run: |
-          nix build --accept-flake-config "github:logos-co/logos-logoscore-cli/$LOGOSCTL_REV#ctl" --out-link "$RUNNER_TEMP/logosctl" -L
+          . ./pins.conf
+          nix build --accept-flake-config "github:logos-co/logos-logoscore-cli/$LOGOSCTL_REV#ctl" --override-input logos-storage-module "github:logos-co/logos-storage-module/$STORAGE_MODULE_TAG" --out-link "$RUNNER_TEMP/logosctl" -L
           "$LOGOSCTL" --version | tee "$RUNNER_TEMP/logosctl.version"
           # The bundled storage_module must be the pinned one (STORAGE_MODULE_TAG in pins.conf, clone SHA in its comments).
           sha=$(sed -n 's/^# logos-storage-module \([0-9a-f]*\)$/\1/p' pins.conf)
@@ -190,7 +191,8 @@ jobs:
 
       - name: Install logosctl with Nix
         run: |
-          nix build --accept-flake-config "github:logos-co/logos-logoscore-cli/$LOGOSCTL_REV#ctl" --out-link "$RUNNER_TEMP/logosctl" -L
+          . ./pins.conf
+          nix build --accept-flake-config "github:logos-co/logos-logoscore-cli/$LOGOSCTL_REV#ctl" --override-input logos-storage-module "github:logos-co/logos-storage-module/$STORAGE_MODULE_TAG" --out-link "$RUNNER_TEMP/logosctl" -L
           echo "LOGOSCTL=$RUNNER_TEMP/logosctl/bin/logosctl" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/logosctl/bin/logosctl" --version
 

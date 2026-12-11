@@ -5,9 +5,9 @@ Final decisions only.
 ## G0: gate before the on-chain program (2026-11-14)
 
 Evidence comes from our own spikes on a local standalone sequencer at LEZ
-`v0.4.0-rc3`. All ADR-01 to ADR-31 are in this file. This gate resolves ADR-01,
+`v0.4.0-rc3`. All ADR-01 to ADR-32 are in this file. This gate resolves ADR-01,
 keeps ADR-02 and ADR-05, and adds ADR-15 to ADR-24. ADR-14 and ADR-25 come
-from later build work and sit at the end, and so do ADR-26 to ADR-31.
+from later build work and sit at the end, and so do ADR-26 to ADR-32.
 
 ### ADR-01 Framework and IDL (resolved): actor guest on `lee_core`, IDL from stock SPEL
 
@@ -1093,3 +1093,94 @@ Consequences:
   older ADRs describe rc3.
 - The note that rc3 accepts a transaction outside its validity window and never
   runs it (ADR-17) was measured on rc3 and was not measured again.
+
+### ADR-32 Module builder 0.4.0 and storage module v3.1.1
+
+What happened: `logos-module-builder` 0.4.0 and `logos-storage-module` v3.1.1
+are the latest stable tags (checked with `git ls-remote --tags`). We moved from
+0.3.3 and v3.0.2. The public surface is kept: the eleven Core Module methods
+and their `.lidl`, the CLI commands, flags and JSON, the SDK API, the IDL and
+the behaviour of the UI module. `pins.conf`, the three flakes with their locks,
+the README table, `docs/platforms.md` and the script headers carry the new tags
+(clone SHAs: builder `c1572d8f`, storage module `4ec6b55e`).
+
+What the builder 0.4.0 changed, read in its `docs/migration.md`,
+`configuration.md` and `nix-api.md`, and what it means for us:
+
+- `interface` is now required for a `core` module that ships a plugin. We
+  already declare `"interface": "cdylib"` with a committed `.lidl` (ADR-14), so
+  nothing moves. The decision of ADR-14 holds at 0.4.0.
+- `ui_qml` apps may run a `.rep` backend as a core module (`"backend":
+  "module"`); running it in `ui-host` is deprecated. `lez_registry_ui` has no
+  backend (one call funnel to `lez_registry`), so it is not touched.
+- `nix run` now runs Basecamp; `mkStandaloneApp` and `logosStandalone` are gone
+  from the builder. We use neither.
+- Intents for core modules and `optional_dependencies` loading are new. We use
+  neither.
+- `rust-overlay` is still an input of the builder, so the `follows` line in
+  `modules/lez_registry/flake.nix` (rustc 1.98.1, ADR-14) stays.
+
+Checks on aarch64-darwin: `nix build .#lgx-portable` for both modules, the
+manifest round trip, `scripts/check-core-lgx.sh` (dlopen and a `getConfig`
+call) and the integration example all pass. The one fix: LEZ v0.4.1 added the
+`system-configuration` crate to the dependency tree (libp2p network watcher).
+Rust drops its link flag in a staticlib and the macOS link allows undefined
+symbols, so the plugin had 34 undefined `SC*` symbols and
+`check-core-lgx.sh` failed. `modules/lez_registry/CMakeLists.txt` now names the
+framework, as it does for PCSC. This came with phase 1 (LEZ v0.4.1), not with
+the builder.
+
+What storage_module v3.1.1 changed for us:
+
+- Methods we call are unchanged (`isRunning`, `loadConfigOrDefault`, `init`,
+  `start`, `manifests`, `uploadUrl`, `downloadToUrl`, `exists`, `fetch`).
+- `no-bootstrap-node` is gone. A config with no `network` and no
+  `bootstrap-node` is a node with no bootstrap, which is what
+  `scripts/storage-local.sh` wants. It no longer writes the old key.
+- `stop` then `start` is not supported on one context any more (destroy, init,
+  start). The Core Module's `Node` already runs `loadConfigOrDefault`, `init`,
+  `start` once per process, so it is not affected.
+- The bundled storage node needs `logosctl` with 3.1.1. No logos-logoscore-cli
+  commit bundles it yet (`fb59b86` has v3.1.0), so CI and the local run build
+  `#ctl` of `fb59b86` with `--override-input logos-storage-module
+  github:logos-co/logos-storage-module/v3.1.1`. `logosctl --version` then
+  prints `logos-storage-module 4ec6b55e...`, which the CI step compares with
+  `pins.conf`. Drop the override once logoscore bundles v3.1.1 or later.
+
+Scripts changed so that the end-to-end run works on a machine that already runs
+a sequencer (Basecamp's `lez_core` holds 3040 and 9000) and with the stock
+v0.4.1 sequencer:
+
+- `scripts/lez-local.sh` reads `LEZ_RPC_PORT` (default 3040) and
+  `LEZ_METRICS_PORT` (default 9000) and passes them as
+  `SEQUENCER_RPC_LISTEN_ADDRESS` and `SEQUENCER_METRICS_LISTEN_ADDRESS`; the
+  wallet config gets the same RPC port. `e2e-local.sh` and `cli-smoke.sh` point
+  the CLI config and the module config at it. `STORAGE_PORT` already existed.
+- The local sequencer config has no `gossip` block. One local sequencer has no
+  peer, and the gossip actor fails on a scoped IPv6 nameserver in
+  `/etc/resolv.conf` (ADR-31). This replaces the scratch copy of the
+  sequencer used in ADR-31.
+
+Two defects of phase 1 that the end-to-end run found, now fixed:
+
+- The committed guest artifact did not reproduce. `artifacts/image_id.txt` was
+  `3d08f851...`; a clean `scripts/build-guest.sh` (twice) and `lez-registry
+  verify` both give `fbba32fe846d1ff53b4d87575bd4dd408b0841bef17c93e0bd4d858e92d77abd`
+  from the same source. The two binaries differ only in the hash suffix of
+  `.llvm.<n>` symbol names (4 bytes). `verify` of the registry's own entry
+  returned Mismatch. The artifact is rebuilt and `docs/cycles.md` carries the
+  new id. The id of ADR-31 is therefore superseded. Nothing was deployed outside
+  a local sequencer.
+- The step "unauthorised deployer entry" of `e2e-local.sh` funded the third
+  account for the rc3 fee reserve (about 16M per reverted send). The reserve
+  is about 80M on v0.4.1, so the second forced send failed with "Incorrect
+  fee". The account now gets 500M.
+
+Run on this Mac (aarch64-darwin, Docker, sequencer on 3041, storage node on
+18212 with storage_module v3.1.1 in `logosctl`): `scripts/e2e-local.sh` PASS
+for all 18 steps (including the Core Module in `logoscore` and `verify` to
+Match), `scripts/cli-smoke.sh` PASS on a fresh chain. The UI checks of
+`scripts/ui-shots.sh` pass except the greyscale step of `scripts/ui-seals.qml`,
+which hangs offscreen on this machine (Qt 6.9.2 from the pinned nixpkgs, no
+builder involved); that step was not shown to pass. Not run: Linux builds,
+Windows, and a load in Basecamp.
