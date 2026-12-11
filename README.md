@@ -115,11 +115,11 @@ From `pins.conf`:
 
 | Item | Value |
 | --- | --- |
-| LEZ | `v0.4.0-rc3` |
-| risc0 | `3.0.5` |
+| LEZ | `v0.4.1` |
+| risc0 | `3.1.0` |
 | Rust toolchain | `1.98.1` |
 | Builder image tag | `r0.1.91.1` |
-| SPEL branch | `refactor/lez-v0.4.x` |
+| SPEL | `v0.8.1` |
 | Module builder | `0.3.3` |
 | Storage module | `v3.0.2` |
 

@@ -1,6 +1,6 @@
 # Deployments
 
-## Local (standalone sequencer, LEZ v0.4.0-rc3)
+## Local (standalone sequencer, LEZ v0.4.1)
 
 The program account ID differs per machine and per sequencer reset. It lives in `.lez/local/registry_id`
 (git-ignored), written by `scripts/deploy.sh local`.

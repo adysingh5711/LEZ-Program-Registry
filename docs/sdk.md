@@ -17,7 +17,7 @@ registry_sdk = { path = "../lez-program-registry/sdk" }
 After the first tag, use `registry_sdk = { git = "<repository url>", tag = "<tag>" }`. The URL and the tag are not
 fixed yet.
 
-The SDK pins the LEZ crates at `v0.4.0-rc3` (see `pins.conf`). Your project must use the same tag, or Cargo will
+The SDK pins the LEZ crates at `v0.4.1` (see `pins.conf`). Your project must use the same tag, or Cargo will
 resolve two copies of the LEZ types.
 
 ## Quickstart
@@ -160,7 +160,7 @@ These need a wallet (`Wallet::open(cfg, author)`, with `LEE_WALLET_HOME_DIR` set
 | `verify(cfg, chain, blobs, program, &Opts)` | Rebuild from source and compare. Returns a `Report` with a `Verdict`. It records the result (see below). |
 | `set_result(cfg, &entry, &Outcome, at_ms)` | Record one result in `verified.json`. Returns `Ok(None)` when the record on file was kept. |
 
-A transaction hash proves nothing on rc3. Read `Receipt::effect`: `Applied`, `NotApplied` or `Unknown`.
+A transaction hash proves nothing. Read `Receipt::effect`: `Applied`, `NotApplied` or `Unknown`.
 `Verdict` is `Match`, `Mismatch`, `Stale`, `BuildFailed` or `SourceUnavailable`.
 `Match` means the bytecode was built from this source with this builder. It does not mean the source is safe.
 
