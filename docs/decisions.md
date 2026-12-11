@@ -1076,6 +1076,17 @@ Decision: bump the pins and fix only what the compiler and the tests showed.
   change of SPEL. The messages, events and types in the IDL are identical.
   Open: regenerate the file with `scripts/check-idl.sh --write` after review.
 
+- Checked on a local v0.4.1 sequencer with the CLI: the loader deploy of the
+  registry (chain image id equals `artifacts/image_id.txt`) and of the `hello`
+  fixture, then a deployer register, a deployer update, a third-party
+  register and a third-party update, all `applied`. `scripts/e2e-local.sh`
+  and `scripts/cli-smoke.sh` were not run (they need a Logos Storage node).
+- Known: the stock v0.4.1 sequencer does not start on a Mac whose
+  `/etc/resolv.conf` has a scoped IPv6 nameserver (`fe80::...%en0`): the
+  gossip actor fails with "failed to parse nameserver address". The check
+  above used a scratch copy with one line changed (`with_dns_config`). It is
+  an upstream issue, not ours.
+
 Consequences:
 
 - Everything built and tested here ran against v0.4.1 only. The rc3 numbers in
