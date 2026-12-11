@@ -57,9 +57,9 @@
       ]
     }
   ],
-  "state": {
-    "defined": "State"
-  },
+  "state_types": [
+    "State"
+  ],
   "events": [
     {
       "name": "Registered",
