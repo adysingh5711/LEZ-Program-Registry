@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local Logos Storage node (storage_module 3.0.2 inside a logoscore/logosctl daemon). Data under .lez/storage.
+# Local Logos Storage node (storage_module 3.1.1 inside a logoscore/logosctl daemon). Data under .lez/storage.
 # Usage: scripts/storage-local.sh start|stop|status
 # Override the binary with LOGOSCTL=/path/to/logosctl (needs a build that bundles storage_module).
 set -euo pipefail
@@ -16,8 +16,9 @@ case "${1:-}" in
 start)
   [[ -x "$LOGOSCTL" ]] || { echo "logosctl not found: $LOGOSCTL" >&2; exit 1; }
   mkdir -p "$S/data"
-  # single node on loopback, no bootstrap: enough for local put/get; fetching from other nodes needs a bootstrap SPR
-  printf '{"data-dir":"%s","nat":"extip:127.0.0.1","listen-port":%s,"no-bootstrap-node":true,"log-level":"INFO"}\n' "$S/data" "$PORT" > "$S/config.json"
+  # single node on loopback: enough for local put/get; fetching from other nodes needs a bootstrap SPR.
+  # No `network` and no `bootstrap-node`: since storage_module 3.1 that means no bootstrap (`no-bootstrap-node` is gone).
+  printf '{"data-dir":"%s","nat":"extip:127.0.0.1","listen-port":%s,"log-level":"INFO"}\n' "$S/data" "$PORT" > "$S/config.json"
   up || "$LOGOSCTL" -D -d >/dev/null
   if ! running; then
     # init may only run once per daemon; a failure here after a restart-less re-start is fine if the node is already configured

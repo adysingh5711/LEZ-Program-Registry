@@ -173,10 +173,10 @@ assert_eq "search --author finds the third-party entry" 1 \
 
 step "unauthorised deployer entry is rejected" 7,5 "A stranger tries to register as F's deployer without F's key: refused by the CLI, by the wallet simulation, and by the chain itself."
 # Mallory, a third account, claims to be F's deployer without F's key. A reverted transaction is charged its whole fee
-# reserve (~16M) and the SDK sends twice on NotApplied, so she is funded for two forced sends plus her third-party entry.
+# reserve (~80M on LEZ v0.4.1, ~16M on rc3) and the SDK sends twice on NotApplied, so she is funded for two forced sends plus her third-party entry.
 MALLORY=$(wallet account new public --label "e2e-mallory-$(date +%s)" 2>&1 | grep -o 'Public/[1-9A-HJ-NP-Za-km-z]*' | head -1); MALLORY=${MALLORY#Public/}
 [ -n "$MALLORY" ] || bad "could not create the third account"
-wallet auth-transfer send --from "Public/$AUTHOR" --to "Public/$MALLORY" --amount 100000000 >/dev/null
+wallet auth-transfer send --from "Public/$AUTHOR" --to "Public/$MALLORY" --amount 500000000 >/dev/null
 for _ in $(seq 30); do wallet account get --account-id "Public/$MALLORY" 2>&1 | grep -q 'Balance [1-9]' && break; sleep 1; done
 wallet account get --account-id "Public/$MALLORY" 2>&1 | grep -q 'Balance [1-9]' || bad "mallory was not funded"
 echo "mallory $MALLORY"
