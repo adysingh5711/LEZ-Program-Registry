@@ -41,7 +41,7 @@ else
   export LOGOSCTL
   if [ -x "$LOGOSCTL" ]; then have "logosctl ($LOGOSCTL)"
   else need "logosctl with storage_module" "build logoscore from https://github.com/logos-co/logos-logoscore-cli, then LOGOSCTL=/path/to/logosctl scripts/demo.sh"; fi
-  for port in 3040 "${STORAGE_PORT:-18211}"; do
+  for port in "${LEZ_RPC_PORT:-3040}" "${STORAGE_PORT:-18211}"; do
     if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
       need "free port $port" "stop what listens on it (a stale demo: scripts/storage-local.sh stop; scripts/lez-local.sh stop)"
     else have "port $port free"; fi

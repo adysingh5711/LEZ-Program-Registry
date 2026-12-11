@@ -55,6 +55,8 @@ step "deploy the registry through the program loader" 1,39 "The registry is an o
 REGP=$(scripts/deploy.sh local | grep '^PROGRAM_ID=' | tail -1); REGP=${REGP#PROGRAM_ID=}
 [ -n "$REGP" ] || bad "registry deploy printed no PROGRAM_ID"
 echo "registry program $REGP"
+# A sequencer on another port (LEZ_RPC_PORT): the CLI's saved config names it. Written after the deploy, which saves registry_id.
+[ "$LEZ_RPC_PORT" = 3040 ] || "$CLI" config set sequencer_url "http://127.0.0.1:$LEZ_RPC_PORT" >/dev/null
 # doctor needs the stack and the registry, so it runs here: after the build, once there is something to check
 [ -z "${E2E_DOCTOR:-}" ] || "$CLI" doctor || echo "(doctor reported problems above; the story goes on)"
 
@@ -126,7 +128,7 @@ else
   "$LOGOSCTL" package install --file "$LGX" -y >/dev/null
   "$LOGOSCTL" module load lez_registry | grep -q '"status":"ok"' || bad "lez_registry did not load in the daemon"
   mcall() { "$LOGOSCTL" call lez_registry "$@" | j "d['result']"; }
-  C=$(mcall setConfig "{\"sequencer_url\":\"http://127.0.0.1:3040\",\"registry_id\":\"$REGP\"}")
+  C=$(mcall setConfig "{\"sequencer_url\":\"http://127.0.0.1:$LEZ_RPC_PORT\",\"registry_id\":\"$REGP\"}")
   assert_match "setConfig" "$REGP" "$C"
   # The module reads the live chain by itself (no storage involved): metadata, kind and the third-party count.
   R=$(mcall resolveProgram "{\"program\":\"$P\"}")
@@ -228,7 +230,7 @@ if [ -n "${LGX:-}" ]; then
   "$LOGOSCTL" module load lez_registry | grep -q '"status":"ok"' || bad "lez_registry did not load in the daemon"
   CORE=1
   mcall() { "$LOGOSCTL" call lez_registry "$@" | j "d['result']"; }
-  mcall setConfig "{\"sequencer_url\":\"http://127.0.0.1:3040\",\"registry_id\":\"$REGP\"}" >/dev/null
+  mcall setConfig "{\"sequencer_url\":\"http://127.0.0.1:$LEZ_RPC_PORT\",\"registry_id\":\"$REGP\"}" >/dev/null
   # ADR-26 open question: the module reads the same config folder as the CLI (both XDG_CONFIG_HOME of this run).
   assert_eq "module config_path = CLI config folder" "$XDG_CONFIG_HOME/lez-registry/config.toml" "$(mcall getConfig '{}' | j "d['config_path']")"
 fi
@@ -397,7 +399,7 @@ if [ -n "${LGX:-}" ]; then
   "$LOGOSCTL" module load lez_registry | grep -q '"status":"ok"' || bad "lez_registry did not load in the daemon"
   CORE=1
   mcall() { "$LOGOSCTL" call lez_registry "$@" | j "d['result']"; }
-  mcall setConfig "{\"sequencer_url\":\"http://127.0.0.1:3040\",\"registry_id\":\"$REGP\"}" >/dev/null
+  mcall setConfig "{\"sequencer_url\":\"http://127.0.0.1:$LEZ_RPC_PORT\",\"registry_id\":\"$REGP\"}" >/dev/null
   row() { mcall listEntries '{}' | j "[e for e in d['entries'] if e['program']=='$REGP'][0]['$1']"; }
   assert_eq "row listing_cid" "$LCID" "$(row listing_cid)"
   assert_eq "icon_cached before any fetch" False "$(row icon_cached)"
@@ -438,7 +440,7 @@ if [ -n "${LGX:-}" ]; then
   "$LOGOSCTL" module load lez_registry | grep -q '"status":"ok"' || bad "lez_registry did not load in the daemon"
   CORE=1
   mcall() { "$LOGOSCTL" call lez_registry "$@" | j "d['result']"; }
-  mcall setConfig "{\"sequencer_url\":\"http://127.0.0.1:3040\",\"registry_id\":\"$REGP\"}" >/dev/null
+  mcall setConfig "{\"sequencer_url\":\"http://127.0.0.1:$LEZ_RPC_PORT\",\"registry_id\":\"$REGP\"}" >/dev/null
   L=$(mcall getListing "{\"cid\":\"$DEAD_CID\",\"sha256\":\"$DEAD_SHA\"}"); echo "$L" | cut -c1-300
   assert_match "module getListing status" '^(not-found|storage-unavailable)$' "$(echo "$L" | j "d['listing']['status']")"
   assert_match "module getListing fixed sentence" '^The listing file (was not found on storage|is not available from storage now)\.$' "$(echo "$L" | j "d['listing']['reason']")"

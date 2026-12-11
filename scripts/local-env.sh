@@ -12,3 +12,6 @@ if [ -z "${LOGOSCTL:-}" ]; then
   [ -n "$LOGOSCTL" ] || LOGOSCTL=$_LOCAL_LOGOS/cairn-catalog-test/logoscore/bin/logosctl
 fi
 unset _LOCAL_LOGOS _LOCAL_REPO
+# Sequencer RPC port (lez-local.sh listens there; Basecamp's own sequencer may already hold 3040). The CLI and the module are
+# pointed at it by e2e-local.sh and cli-smoke.sh when it is not the default.
+LEZ_RPC_PORT=${LEZ_RPC_PORT:-3040}

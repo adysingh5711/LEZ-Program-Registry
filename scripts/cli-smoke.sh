@@ -43,6 +43,8 @@ AUTHOR=$(wallet account list 2>&1 | grep -o 'Public/[1-9A-HJ-NP-Za-km-z]*' | whi
 
 cargo build -q -p lez-registry
 CLI=$REPO/target/debug/lez-registry
+# A sequencer on another port (LEZ_RPC_PORT): the CLI's saved config names it. Written after the deploy, which saves registry_id.
+[ "$LEZ_RPC_PORT" = 3040 ] || "$CLI" config set sequencer_url "http://127.0.0.1:$LEZ_RPC_PORT" >/dev/null
 j() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
 NAME=hello-smoke-$(date +%s)
 
